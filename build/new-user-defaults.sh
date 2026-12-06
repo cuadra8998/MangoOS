@@ -60,7 +60,9 @@ for widget in org.kde.mac.tahoe.liquid.globalmenu org.kde.mac-tahoe-liquid-kde.n
         org.kde.mac-tahoe-liquid-kde.bluetooth org.kde.mac-tahoe-liquid-kde.wifi \
         org.kde.mac-tahoe-liquid-kde.battery org.mangoos.spotlight \
         org.kde.mac-tahoe-liquid-kde.controlcenter org.kde.mac-tahoe-liquid-kde.launcher; do
-    test -f "/usr/share/plasma/plasmoids/$widget/metadata.json" || { echo "!! missing widget $widget" >&2; exit 1; }
+    # A widget is a package folder or, compiled, a plugin.
+    test -f "/usr/share/plasma/plasmoids/$widget/metadata.json" || test -f "/usr/lib64/qt6/plugins/plasma/applets/$widget.so" \
+        || { echo "!! missing widget $widget" >&2; exit 1; }
 done
 
 echo "==> No Bazzite Portal or announcements on first login"

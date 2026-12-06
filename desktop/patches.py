@@ -13,6 +13,13 @@ import sys
 TRASH = "offline/plasmoids/org.kde.mac-tahoe-liquid-kde.trashcan/contents/ui/main.qml"
 
 PATCHES = [
+    # MangoOS System Settings > Appearance saves the window buttons and shadow
+    # level where the theme switcher looks; let it keep them across light/dark.
+    ("scripts/theme_switch.py", "keep window buttons and shadows from Settings",
+     '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n    }\n',
+     '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n'
+     '        "window_controls": ("flat", "glassy"),\n'
+     '        "shadows": ("none", "soft", "medium", "hard"),\n    }\n'),
     # MangoOS ships no Apple files: Tahoe's fonts (SF Pro), wallpapers and
     # sounds are removed from the image, and MangoOS's free ones are the
     # system's. Keep those installer steps off, even if saved options say on.
@@ -247,6 +254,10 @@ REWRITES = [
     # Widgets running Tahoe's settings app by its home path.
     ((".qml", ".js"), "$HOME/.local/bin/mac-tahoe-settings",
      "$(command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings)"),
+    # ...and their "Settings…" items open MangoOS's System Settings instead
+    # (mangoos-settings-open picks the page; Tahoe's app if it's missing).
+    ((".qml", ".js"), "command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings",
+     "command -v mangoos-settings-open || command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings"),
     # Python helpers looking for the theme switcher in the home folder.
     ((".py",), 'Path.home() / ".local/bin/mac-tahoe-theme-switch"',
      '(Path("/usr/bin/mac-tahoe-theme-switch") if Path("/usr/bin/mac-tahoe-theme-switch").exists() '

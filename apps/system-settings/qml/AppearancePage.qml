@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Appearance, laid out as on macOS Tahoe: Auto / Light / Dark, the accent
-// colour, the folder colour (Finder), sidebar icon size and what a click
-// in the scroll bar does. Everything applies at once.
+// Appearance, laid out as on macOS Tahoe: Auto / Light / Dark, Liquid
+// Glass, the accent colour, icon & widget style, the folder colour
+// (Finder), sidebar icon size and what a click in the scroll bar does;
+// then MangoOS's window style (buttons, shadows, glass, corners). Everything
+// applies at once.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -61,7 +63,31 @@ SettingsPage {
         pageJumps = on;
         host.writeConfig("kdeglobals", "KDE", "ScrollbarLeftClickNavigatesByPage", on ? "true" : "false");
     }
-    Component.onCompleted: reload()
+    Component.onCompleted: { reload(); readLook(); }
+
+    // Tahoe's look options (icons, glass, window buttons, shadows...), read
+    // and applied by mangoos-appearance with Tahoe's own code.
+    property var look: ({ icons: "regular", glass: "clear", controls: "flat", buttons: "left",
+                          shadows: "medium", transparency: true, corners: true })
+    property bool lookBusy: false
+    readonly property var lookCommand: ["-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"$(command -v mangoos-appearance || echo /usr/libexec/mangoos-appearance)\" \"$@\"", "mangoos-appearance"]
+    function readLook() {
+        host.runAsync("sh", lookCommand.concat(["get"]), (code, out) => {
+            if (code === 0) {
+                try { look = JSON.parse(out); } catch (e) {}
+            }
+        });
+    }
+    function setLook(key, value, argument) {
+        const next = Object.assign({}, look);
+        next[key] = value;
+        look = next;
+        lookBusy = true;
+        host.runAsync("sh", lookCommand.concat([key, argument !== undefined ? argument : String(value)]), () => {
+            lookBusy = false;
+            readLook();
+        });
+    }
 
     function setMode(value) {
         mode = value;
@@ -158,6 +184,93 @@ SettingsPage {
         }
     }
 
+    // ---- Liquid Glass: a pane of glass over the wallpaper, clear or tinted --------------------
+    component GlassTile: ColumnLayout {
+        id: glassTile
+        property string glass
+        property string name
+        readonly property bool chosen: page.look.glass === glass
+        spacing: 5
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 78; implicitHeight: 52
+            radius: 7
+            clip: true
+            border.width: glassTile.chosen ? 3 : 0
+            border.color: Kirigami.Theme.highlightColor
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#2b54c9" }
+                GradientStop { position: 0.55; color: "#7b4fd6" }
+                GradientStop { position: 1; color: "#1c2f7a" }
+            }
+            Rectangle {
+                x: 14; y: 12; width: 50; height: 28; radius: 9
+                color: glassTile.glass === "tinted" ? Qt.rgba(0.12, 0.12, 0.2, 0.62) : Qt.rgba(1, 1, 1, 0.14)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, glassTile.glass === "tinted" ? 0.25 : 0.55)
+            }
+            TapHandler { onTapped: if (!glassTile.chosen) page.setLook("glass", glassTile.glass) }
+        }
+        QQC2.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: glassTile.name
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            font.weight: glassTile.chosen ? Font.DemiBold : Font.Normal
+            opacity: glassTile.chosen ? 1 : 0.7
+        }
+    }
+
+    // ---- Icon & widget style: a sample app icon in each style -------------------------------
+    component IconTile: ColumnLayout {
+        id: iconTile
+        property string style
+        property string name
+        readonly property bool chosen: page.look.icons === style
+        spacing: 5
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 38; implicitHeight: 38
+            radius: 10
+            color: "transparent"
+            border.width: iconTile.chosen ? 2 : 0
+            border.color: Kirigami.Theme.highlightColor
+            Rectangle {
+                anchors.centerIn: parent
+                width: 30; height: 30; radius: 8
+                color: iconTile.style === "dark" ? "#1c1c1e"
+                     : iconTile.style === "clear" ? Qt.rgba(0.85, 0.85, 0.9, 0.35)
+                     : iconTile.style === "glass" ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.55)
+                     : "transparent"
+                gradient: iconTile.style === "regular" ? defaultFill : null
+                border.width: iconTile.style === "clear" || iconTile.style === "glass" ? 1 : 0
+                border.color: Qt.rgba(1, 1, 1, 0.5)
+                Gradient {
+                    id: defaultFill
+                    GradientStop { position: 0; color: "#5ac8fa" }
+                    GradientStop { position: 1; color: "#007aff" }
+                }
+                // A little sun over a cloud, as macOS's sample icon.
+                Rectangle {
+                    x: 7; y: 7; width: 9; height: 9; radius: 4.5
+                    color: iconTile.style === "regular" ? "#ffd60a" : iconTile.style === "dark" ? "#ffd60a" : "white"
+                }
+                Rectangle {
+                    x: 9; y: 14; width: 15; height: 8; radius: 4
+                    color: iconTile.style === "dark" ? "#8e8e93" : "white"
+                }
+            }
+            TapHandler { onTapped: if (!iconTile.chosen) page.setLook("icons", iconTile.style) }
+        }
+        QQC2.Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: iconTile.name
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            font.weight: iconTile.chosen ? Font.DemiBold : Font.Normal
+            opacity: iconTile.chosen ? 1 : 0.7
+        }
+    }
+
     SettingsGroup {
         Layout.topMargin: 10
         SettingsRow {
@@ -168,6 +281,16 @@ SettingsPage {
                 ModeTile { mode: "auto"; name: i18n("Auto") }
                 ModeTile { mode: "light"; name: i18n("Light") }
                 ModeTile { mode: "dark"; name: i18n("Dark") }
+            }
+        }
+        SettingsRow {
+            label: i18n("Liquid Glass")
+            description: i18n("Choose your preferred look for Liquid Glass.")
+            separator: false
+            RowLayout {
+                spacing: 14
+                GlassTile { glass: "clear"; name: i18n("Clear") }
+                GlassTile { glass: "tinted"; name: i18n("Tinted") }
             }
         }
     }
@@ -239,6 +362,16 @@ SettingsPage {
             }
         }
         SettingsRow {
+            label: i18n("Icon & widget style")
+            RowLayout {
+                spacing: 12
+                IconTile { style: "regular"; name: i18n("Default") }
+                IconTile { style: "dark"; name: i18n("Dark") }
+                IconTile { style: "clear"; name: i18n("Clear") }
+                IconTile { style: "glass"; name: i18n("Tinted") }
+            }
+        }
+        SettingsRow {
             label: i18n("Folder colour")
             description: i18n("The colour of folders in Finder and on the desktop")
             separator: false
@@ -290,17 +423,76 @@ SettingsPage {
         }
     }
 
-    // Options the Tahoe theme still keeps in its own panels, until MangoOS
-    // has native pages for them; they open from here so there is one
-    // Settings app.
+    // ---- Window style (MangoOS: no macOS equivalent) ---------------------------------------
+    SettingsGroup {
+        title: i18n("Window Style")
+        SettingsRow {
+            label: i18n("Window buttons")
+            QQC2.ComboBox {
+                implicitWidth: 170
+                readonly property var keys: ["flat", "glassy"]
+                model: [i18n("Flat"), i18n("Glassy")]
+                currentIndex: Math.max(0, keys.indexOf(page.look.controls))
+                onActivated: page.setLook("controls", keys[currentIndex])
+            }
+        }
+        SettingsRow {
+            label: i18n("Window buttons position")
+            QQC2.ComboBox {
+                implicitWidth: 170
+                readonly property var keys: ["left", "right"]
+                model: [i18n("Left"), i18n("Right")]
+                currentIndex: Math.max(0, keys.indexOf(page.look.buttons))
+                onActivated: page.setLook("buttons", keys[currentIndex])
+            }
+        }
+        SettingsRow {
+            label: i18n("Window shadows")
+            description: i18n("Apps using GTK (such as Bazaar) keep medium shadows.")
+            QQC2.ComboBox {
+                implicitWidth: 170
+                readonly property var keys: ["none", "soft", "medium", "hard"]
+                model: [i18n("None"), i18n("Soft"), i18n("Medium"), i18n("Hard")]
+                currentIndex: Math.max(0, keys.indexOf(page.look.shadows))
+                onActivated: page.setLook("shadows", keys[currentIndex])
+            }
+        }
+        SettingsRow {
+            label: i18n("Glass material")
+            description: i18n("Liquid Glass's two looks, or Tahoe's other materials.")
+            QQC2.ComboBox {
+                implicitWidth: 170
+                readonly property var keys: ["clear", "tinted", "official", "water"]
+                model: [i18n("Clear"), i18n("Tinted"), i18n("Golden Gate"), i18n("Water")]
+                currentIndex: Math.max(0, keys.indexOf(page.look.glass))
+                onActivated: page.setLook("glass", keys[currentIndex])
+            }
+        }
+        SettingsRow {
+            label: i18n("Transparency and blur")
+            description: i18n("Glass behind menus, panels and windows.")
+            QQC2.Switch {
+                checked: page.look.transparency
+                onToggled: page.setLook("transparency", checked, checked ? "on" : "off")
+            }
+        }
+        SettingsRow {
+            label: i18n("Rounded window corners")
+            separator: false
+            QQC2.Switch {
+                checked: page.look.corners
+                onToggled: page.setLook("corners", checked, checked ? "on" : "off")
+            }
+        }
+    }
+
+    // Still in Tahoe's own panels until MangoOS has native pages for them.
     SettingsGroup {
         title: i18n("More")
         Repeater {
             model: [
-                { label: i18n("Icons & Fonts"), section: "theme" },
-                { label: i18n("Window Style"), description: i18n("Buttons, shadows and glass"), section: "windows" },
                 { label: i18n("Desktop Widgets"), section: "desktop" },
-                { label: i18n("Startup & Display"), description: i18n("Boot animation and OLED protection"), section: "startup" },
+                { label: i18n("Startup & Display"), description: i18n("OLED protection"), section: "startup" },
             ]
             delegate: SettingsRow {
                 id: moreRow

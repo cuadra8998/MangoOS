@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# MangoOS: "Settings…" in the menu bar's and Dock's right-click menus opens
+# MangoOS's System Settings at the matching page, not Tahoe's settings app.
+#
+# Tahoe's widgets run this the way they run Tahoe's settings app:
+#   mangoos-settings-open --available                  (is it there?)
+#   mangoos-settings-open --section=SECTION [--widget=ID]
+# The widget ID says which widget asked (Wi-Fi, Bluetooth...).
+set -u
+
+section="" widget=""
+for arg in "$@"; do
+    case "$arg" in
+        --available) exit 0 ;;
+        --section=*) section="${arg#--section=}" ;;
+        --widget=*) widget="${arg#--widget=}" ;;
+    esac
+done
+
+plugin=""
+appletsrc="${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc"
+if [[ -n "$widget" && -r "$appletsrc" ]]; then
+    plugin=$(awk -v id="$widget" '
+        /^\[/ { inside = ($0 ~ "\\[Applets\\]\\[" id "\\]$") ; next }
+        inside && /^plugin=/ { sub(/^plugin=/, ""); print; exit }' "$appletsrc")
+fi
+
+case "$plugin" in
+    *.wifi) page=wifi ;;
+    *.bluetooth) page=bluetooth ;;
+    *.battery) page=battery ;;
+    *.notifications) page=notifications ;;
+    *.controlcenter|*.globalmenu|org.mangoos.spotlight) page=menubar ;;
+    *.acrylicglass) page=appearance ;;
+    *.trashcan|*.downloads|*.dockseparator|*.taskmanager|*.icontasks|*.launcher) page=dock ;;
+    *)
+        case "$section" in
+            theme|acrylic_glass|windows|appearance) page=appearance ;;
+            desktop|wallpaper) page=wallpaper ;;
+            display|startup) page=displays ;;
+            volume|media) page=sound ;;
+            wifi|bluetooth|battery|notifications|focus) page="$section" ;;
+            *) page=dock ;;
+        esac ;;
+esac
+
+exec mangoos-system-settings "$page"

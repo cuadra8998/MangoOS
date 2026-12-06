@@ -91,6 +91,10 @@ echo "==> One app per job: hiding duplicates"
 bash "$HERE/one-of-everything.sh"
 grep -q MangoOS /usr/bin/systemsettings
 
+echo "==> Settings… in widget menus opens MangoOS System Settings"
+install -m755 /usr/share/mangoos/mangoos-settings-open /usr/bin/mangoos-settings-open
+install -m755 /usr/share/mangoos/appearance/mangoos-appearance /usr/libexec/mangoos-appearance
+
 echo "==> MangoOS first-login setup for new users"
 install -m755 /usr/share/mangoos/mangoos-first-login.sh /usr/libexec/mangoos-first-login
 install -Dm644 /usr/share/mangoos/mangoos-first-login.desktop /etc/xdg/autostart/mangoos-first-login.desktop

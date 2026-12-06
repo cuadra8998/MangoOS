@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""MangoOS System Settings > Appearance: the look options Tahoe keeps in
+its own settings app, applied with Tahoe's own code so both stay in step.
+
+  mangoos-appearance get                       JSON of the current choices
+  mangoos-appearance icons regular|dark|clear|glass
+  mangoos-appearance glass clear|tinted|official|water
+  mangoos-appearance controls flat|glassy      window buttons
+  mangoos-appearance buttons left|right        which side they are on
+  mangoos-appearance shadows none|soft|medium|hard
+  mangoos-appearance transparency on|off      Liquid Glass blur
+  mangoos-appearance corners on|off            rounded window corners
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+
+
+def tahoe_source() -> Path:
+    """Tahoe's code: the user's own copy (Tahoe's installer) or the image's."""
+    candidates = []
+    state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+    try:
+        candidates.append(Path((state / "mac-tahoe-liquid-kde/settings-source").read_text().strip()))
+    except OSError:
+        pass
+    candidates += [HOME / "macos-tahoe-liquid-kde", Path("/usr/share/mac-tahoe-liquid-kde-src")]
+    for root in candidates:
+        if (root / "src/scripts/theme_switch.py").is_file():
+            return root
+    sys.exit("Tahoe's theme code was not found")
+
+
+SRC = tahoe_source()
+sys.path.insert(0, str(SRC / "src/scripts"))
+os.environ.setdefault("OFFLINE", str(SRC / "src/offline"))
+sys.dont_write_bytecode = True
+
+
+def run(*cmd: str) -> str:
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    return result.stdout.strip()
+
+
+def kread(file: str, group: str, key: str, default: str = "") -> str:
+    return run("kreadconfig6", "--file", file, "--group", group, "--key", key, "--default", default)
+
+
+def kwrite(file: str, group: str, key: str, value: str) -> None:
+    subprocess.run(["kwriteconfig6", "--file", file, "--group", group, "--key", key, value], check=True)
+
+
+def qdbus(*args: str) -> None:
+    tool = shutil.which("qdbus6") or shutil.which("qdbus-qt6") or shutil.which("qdbus")
+    if tool:
+        subprocess.run([tool, *args], capture_output=True)
+
+
+def reconfigure_kwin() -> None:
+    qdbus("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+
+
+def mode() -> str:
+    """light or dark, as the theme is now."""
+    scheme = kread("kdeglobals", "General", "ColorScheme")
+    return "light" if scheme.endswith("Light") else "dark"
+
+
+# Choices Tahoe's theme switcher must keep through light/dark switches. It
+# reads them from its personalization file (the image's switcher is patched
+# to accept these keys) and, for a switcher Tahoe's installer put in the
+# home folder, from the options written into it.
+def remember(key: str, value: str) -> None:
+    import theme_switch
+    path = theme_switch.personalization_file()
+    try:
+        saved = json.loads(path.read_text())
+    except (OSError, ValueError):
+        saved = {}
+    saved[key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved))
+    binary = HOME / ".local/bin/mac-tahoe-theme-switch"
+    if binary.is_file() and not binary.is_symlink():
+        text = binary.read_text()
+        match = re.search(r"^INSTALLER_OPTIONS = (.*)$", text, re.MULTILINE)
+        if match:
+            import ast
+            try:
+                options = ast.literal_eval(match[1])
+            except (ValueError, SyntaxError):
+                options = None
+            if isinstance(options, dict) and options.get(key) != value:
+                options[key] = value
+                binary.write_text(text.replace(match[0], "INSTALLER_OPTIONS = " + repr(options), 1))
+
+
+def remembered(key: str, default: str) -> str:
+    import theme_switch
+    value = theme_switch._installer_options().get(key)
+    try:
+        value = json.loads(theme_switch.personalization_file().read_text()).get(key, value)
+    except (OSError, ValueError):
+        pass
+    return value or default
+
+
+# ── reading ──────────────────────────────────────────────────────────────
+def current() -> dict:
+    icon_theme = kread("kdeglobals", "Icons", "Theme")
+    icons = "regular"
+    for style in ("glass", "clear", "dark", "regular"):
+        if f"-Icons-{style.title()}" in icon_theme:
+            icons = style
+            break
+    preset = kread("kwinrc", "Effect-liquidglass", "MaterialPreset", "1")
+    tint = kread("kwinrc", "Effect-liquidglass", "BackingTint", "0")
+    glass = {"2": "official", "3": "water"}.get(preset, "tinted" if tint == "1" else "clear")
+    theme = kread("kwinrc", "org.kde.kdecoration2", "theme")
+    left = kread("kwinrc", "org.kde.kdecoration2", "ButtonsOnLeft", "XIA")
+    return {
+        "icons": icons,
+        "glass": glass,
+        "controls": "glassy" if "MacGoldenGate" in theme else "flat",
+        "buttons": "left" if "X" in left else "right",
+        "shadows": remembered("shadows", "medium"),
+        "transparency": kread("kwinrc", "Plugins", "liquidglassEnabled", "true") == "true",
+        "corners": kread("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled", "true") == "true",
+    }
+
+
+# ── applying ─────────────────────────────────────────────────────────────
+def set_personalization(key: str, value: str) -> None:
+    """Icons and button side: what Tahoe's own Settings applies live."""
+    import personalization_settings
+    personalization_settings.apply({key: value})
+
+
+def set_glass(choice: str) -> None:
+    from installer_choices import GLASS_PRESETS
+    # Liquid Glass's "Clear" is Tahoe's classic material.
+    tahoe = {"clear": "classic"}.get(choice, choice)
+    preset = next(p for p in GLASS_PRESETS if p["choice"] == tahoe)
+    values = preset["values"]
+    components = {"general": dict(values)}
+    for name, overrides in preset.get("components", {}).items():
+        components[name] = dict(values) | overrides
+    for key, value in values.items():
+        kwrite("kwinrc", "Effect-liquidglass", key, str(value).lower() if isinstance(value, bool) else str(value))
+    kwrite("kwinrc", "Effect-liquidglass", "ComponentMaterials", json.dumps(components, separators=(",", ":")))
+    kwrite("kwinrc", "Effect-liquidglass", "BackingTint", str(preset["variant"]))
+    # The selector last, as Tahoe does: a failed write can't announce it.
+    kwrite("kwinrc", "Effect-liquidglass", "MaterialPreset", str(preset["value"]))
+    qdbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "liquidglass")
+
+
+def set_controls(style: str) -> None:
+    remember("window_controls", style)
+    family = "MacGoldenGate" if style == "glassy" else "MacTahoe"
+    kwrite("kwinrc", "org.kde.kdecoration2", "theme", f"__aurorae__svg__{family}LiquidKde-{mode().title()}")
+    reconfigure_kwin()
+
+
+def set_shadows(level: str) -> None:
+    """Rebuild the window decorations in the home folder at this level (they
+    take the place of the system's), from Tahoe's original frames."""
+    from window_controls import EDITIONS, assemble_aurorae
+    from window_shadows import LEVELS, aurorae_svg
+    if level not in LEVELS:
+        raise ValueError(level)
+    remember("shadows", level)
+    source = SRC / "src/offline/aurorae"
+    for edition in EDITIONS:
+        for variant in ("Light", "Dark"):
+            dest = DATA / "aurorae/themes" / f"{edition}LiquidKde-{variant}"
+            assemble_aurorae(source, dest, variant, edition)
+            svg = dest / "decoration.svg"
+            if svg.is_file():
+                svg.write_text(aurorae_svg(svg.read_text(), level))
+    # KWin keeps a decoration's pictures until the theme changes: switch away
+    # and back so the new shadows show at once.
+    theme = kread("kwinrc", "org.kde.kdecoration2", "theme")
+    kwrite("kwinrc", "org.kde.kdecoration2", "theme", "__aurorae__svg__MacTahoeLiquidKde-Light"
+           if not theme.endswith("MacTahoeLiquidKde-Light") else "__aurorae__svg__MacTahoeLiquidKde-Dark")
+    reconfigure_kwin()
+    kwrite("kwinrc", "org.kde.kdecoration2", "theme", theme)
+    reconfigure_kwin()
+
+
+def set_effect(plugin: str, on: bool) -> None:
+    kwrite("kwinrc", "Plugins", plugin + "Enabled", "true" if on else "false")
+    qdbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects." + ("loadEffect" if on else "unloadEffect"), plugin)
+    reconfigure_kwin()
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] == "get":
+        print(json.dumps(current()))
+        return 0
+    if len(argv) != 2:
+        sys.exit(__doc__)
+    what, value = argv
+    if what == "icons" and value in ("regular", "dark", "clear", "glass"):
+        set_personalization("icons", value)
+    elif what == "buttons" and value in ("left", "right"):
+        set_personalization("button_position", value)
+    elif what == "glass" and value in ("clear", "tinted", "official", "water"):
+        set_glass(value)
+    elif what == "controls" and value in ("flat", "glassy"):
+        set_controls(value)
+    elif what == "shadows":
+        set_shadows(value)
+    elif what == "transparency" and value in ("on", "off"):
+        set_effect("liquidglass", value == "on")
+    elif what == "corners" and value in ("on", "off"):
+        set_effect("kwin4_effect_shapecorners", value == "on")
+    else:
+        sys.exit(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

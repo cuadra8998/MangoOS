@@ -51,3 +51,20 @@ if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/macziterc" ] || [ -d "${XDG_DATA_HOME
     _mangoos_migrate
 fi
 unset -f _mangoos_migrate
+
+# Tahoe's widgets installed in the home folder (people who ran Tahoe's
+# installer): their "Settings…" items open MangoOS's System Settings.
+for _f in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/main.qml \
+          "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/SettingsEntry.qml \
+          "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/qml/SystemMenuSettingsLink.qml; do
+    [ -f "$_f" ] || continue
+    grep -q 'mac-tahoe-settings' "$_f" 2>/dev/null || continue
+    grep -q 'mangoos-settings-open' "$_f" && continue
+    if grep -q 'command -v mac-tahoe-settings || echo' "$_f"; then
+        sed -i 's/command -v mac-tahoe-settings || echo/command -v mangoos-settings-open || command -v mac-tahoe-settings || echo/' "$_f"
+    else
+        # Older copies run it by its home path.
+        sed -i 's|\$HOME/\.local/bin/mac-tahoe-settings|$(command -v mangoos-settings-open \|\| echo $HOME/.local/bin/mac-tahoe-settings)|' "$_f"
+    fi
+done
+unset _f

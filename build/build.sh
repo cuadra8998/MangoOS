@@ -26,6 +26,11 @@ ln -sf /usr/share/mangoos/about-info.py /usr/bin/mangoos-about-info
 echo "==> Building and installing Tahoe system components"
 python3 -I "$HERE/system-install.py" "$SRC"
 
+echo "==> Installing Tahoe's per-user pieces for every user"
+python3 -I "$HERE/promote-home.py" /tmp/tahoe-home
+test -d /usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter
+test -x /usr/bin/mac-tahoe-theme-switch
+
 bash "$HERE/bootsplash.sh" "$SRC"
 
 echo "==> Building the MangoOS Genie minimize effect"
@@ -85,6 +90,9 @@ bash "$HERE/branding.sh"
 echo "==> One app per job: hiding duplicates"
 bash "$HERE/one-of-everything.sh"
 grep -q MangoOS /usr/bin/systemsettings
+
+echo "==> Free fonts, wallpapers and sounds; no Apple files"
+bash "$HERE/free-assets.sh" "$SRC"
 
 echo "==> Cleaning up"
 rm -rf "$SRC/build" /tmp/tahoe-home /tmp/tahoe-build /tmp/mangoos-*-build

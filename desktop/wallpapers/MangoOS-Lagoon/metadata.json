@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Id": "MangoOS-Lagoon",
+        "Name": "Lagoon",
+        "Description": "MangoOS wallpaper (changes with Light and Dark appearance)",
+        "Authors": [{ "Name": "MangoOS" }],
+        "License": "GPL-3.0-or-later"
+    }
+}

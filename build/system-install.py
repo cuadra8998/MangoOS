@@ -13,6 +13,12 @@ from pathlib import Path
 
 SRC = Path(sys.argv[1]).resolve()
 SYSTEM_FEATURES = ["kvantum", "plasmoids", "globalmenu", "acrylic_glass", "rounded_corners"]
+# MangoOS installs these for everyone too: they run into the throwaway HOME
+# and promote-home.py moves the result into /usr and /etc. Fonts, wallpapers
+# and sounds are left out (Apple's; MangoOS ships free ones instead), and so
+# is anything that needs a live session (layout, apply, portals...).
+USER_FEATURES = ["color_schemes", "plasma_theme", "window_decorations", "gtk", "icons", "cursors",
+                 "global_theme", "kconf_update", "clipboard", "theme_switch"]
 
 home = Path("/tmp/tahoe-home")
 (home / ".config").mkdir(parents=True, exist_ok=True)
@@ -32,12 +38,13 @@ import cli  # noqa: E402
 from log import errors  # noqa: E402
 from step_runner import run_phase, step_has_phase, step_module  # noqa: E402
 
-feat = {k: (k in SYSTEM_FEATURES) for k in cli.ALL_FEATURES}
+ALL = SYSTEM_FEATURES + USER_FEATURES
+feat = {k: (k in ALL) for k in cli.ALL_FEATURES}
 feat["theme_mode"] = "auto"
 cli.export_env(feat)
 
-ordered = [f for f in cli.INSTALL_ORDER if f in SYSTEM_FEATURES]
-missing = set(SYSTEM_FEATURES) - set(ordered)
+ordered = [f for f in cli.INSTALL_ORDER if f in ALL] + [f for f in ALL if f not in cli.INSTALL_ORDER]
+missing = set(ALL) - set(ordered)
 if missing:
     sys.exit(f"features not in INSTALL_ORDER: {sorted(missing)}")
 
@@ -76,7 +83,10 @@ import re  # noqa: E402
 
 LIVE_SESSION_ONLY = re.compile(
     r"live (unload|reload|load)|could not be (verified|loaded|reloaded|unloaded)"
-    r"|running KWin|log out and back in|D-?Bus|qdbus|plasmashell",
+    r"|running KWin|log out and back in|D-?Bus|qdbus|plasmashell"
+    # OLED care and the theme switcher try to switch on their user timers;
+    # MangoOS enables those for every user (promote-home.py) instead.
+    r"|scheduler could not be enabled|systemctl --user",
     re.IGNORECASE,
 )
 

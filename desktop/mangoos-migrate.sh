@@ -68,3 +68,30 @@ for _f in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/
     fi
 done
 unset _f
+
+# Accounts set up before MangoOS's own defaults (Tahoe's installer, or an
+# earlier MangoOS) get them once: MangoOS's sounds instead of Tahoe's, and no
+# login splash. Anything else the user chose stays.
+_mangoos_account() {
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+    data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    mark="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/account-defaults-1"
+    [ -e "$mark" ] && return
+    [ -f "$cfg/kdeglobals" ] || return   # a new account: the image's defaults apply
+    sounds=$(kreadconfig6 --file kdeglobals --group Sounds --key Theme 2>/dev/null)
+    case "$sounds" in
+        MacTahoeLiquidKde|ocean|"") kwriteconfig6 --file kdeglobals --group Sounds --key Theme MangoOS ;;
+    esac
+    for rc in "$cfg/ksplashrc" "$cfg/kdedefaults/ksplashrc"; do
+        [ -e "$rc" ] && kwriteconfig6 --file "$rc" --group KSplash --key Engine none \
+            && kwriteconfig6 --file "$rc" --group KSplash --key Theme None
+    done
+    # Tahoe's look in the home folder (Tahoe's installer) shadows the image's.
+    for defaults in "$data"/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.*/contents/defaults; do
+        [ -f "$defaults" ] || continue
+        grep -q '^\[ksplashrc\]' "$defaults" || printf '\n[ksplashrc][KSplash]\nEngine=none\nTheme=None\n' >> "$defaults"
+    done
+    mkdir -p "$(dirname "$mark")" && touch "$mark"
+}
+_mangoos_account
+unset -f _mangoos_account

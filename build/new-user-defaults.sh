@@ -45,6 +45,13 @@ for lnf in org.kde.mac-tahoe-liquid-kde.dark org.kde.mac-tahoe-liquid-kde.light;
         "/usr/share/plasma/look-and-feel/$lnf/contents/layouts/org.kde.plasma.desktop-layout.js"
 done
 grep -q "MangoOS" /usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/layouts/org.kde.plasma.desktop-layout.js
+# Applying the look writes its defaults for the user; it has no splash, so
+# say so (otherwise KDE falls back to a generic one at login).
+for lnf in org.kde.mac-tahoe-liquid-kde.dark org.kde.mac-tahoe-liquid-kde.light; do
+    defaults="/usr/share/plasma/look-and-feel/$lnf/contents/defaults"
+    grep -q '^\[ksplashrc\]' "$defaults" || printf '\n[ksplashrc][KSplash]\nEngine=none\nTheme=None\n' >> "$defaults"
+done
+grep -q 'Engine=none' /usr/share/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.dark/contents/defaults
 
 echo "==> Menu bar glass (Panel Colorizer) and Control Center's transition"
 if [[ ! -d /usr/share/plasma/plasmoids/luisbocanegra.panel.colorizer ]]; then

@@ -85,6 +85,8 @@ SettingsPage {
         lookBusy = true;
         host.runAsync("sh", lookCommand.concat([key, argument !== undefined ? argument : String(value)]), () => {
             lookBusy = false;
+            // The sidebar follows the icon style too.
+            if (key === "icons") applicationWindow().iconStyle = value;
             readLook();
         });
     }

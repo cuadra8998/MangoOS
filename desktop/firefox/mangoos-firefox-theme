@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""MangoOS: Firefox wears Tahoe's Safari-style theme for every user.
+
+Tahoe's Firefox step themes existing Firefox profiles, and a new account has
+none until Firefox first runs. At each login this:
+  1. lets Firefox create its profile, if it has none yet (started once,
+     invisibly, the way it would on a first launch)
+  2. runs Tahoe's own Firefox step on every profile that isn't themed yet
+and does nothing once they all are. Firefox picks the theme up when it next
+starts. If Firefox isn't installed yet (Bazzite installs its apps in the
+background after the first boot), a later login catches up.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HOME = Path.home()
+FLATPAK = "org.mozilla.firefox"
+
+
+def tahoe_source() -> Path | None:
+    state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+    candidates = []
+    try:
+        candidates.append(Path((state / "mac-tahoe-liquid-kde/settings-source").read_text().strip()))
+    except OSError:
+        pass
+    candidates += [HOME / "macos-tahoe-liquid-kde", Path("/usr/share/mac-tahoe-liquid-kde-src")]
+    for root in candidates:
+        if (root / "src/scripts/steps/firefox.py").is_file():
+            return root
+    return None
+
+
+def firefox_command() -> list[str] | None:
+    if shutil.which("flatpak") and subprocess.run(["flatpak", "info", FLATPAK], capture_output=True).returncode == 0:
+        return ["flatpak", "run", FLATPAK]
+    if shutil.which("firefox"):
+        return ["firefox"]
+    return None
+
+
+def firefox_running() -> bool:
+    """This user's Firefox (another account's doesn't matter)."""
+    uid = str(os.getuid())
+    return any(subprocess.run(["pgrep", "-u", uid, *args], capture_output=True).returncode == 0
+               for args in (["-x", "firefox"], ["-f", "^/app/lib/firefox/firefox"]))
+
+
+def create_profile(command: list[str]) -> None:
+    """Start Firefox once, headless, so it sets up its profile as on a first
+    launch (and quits by itself after taking a screenshot of a blank page)."""
+    with tempfile.TemporaryDirectory() as work:
+        try:
+            subprocess.run(command + ["--headless", "--screenshot", str(Path(work) / "first-run.png"), "about:blank"],
+                           capture_output=True, timeout=90)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def main() -> int:
+    source = tahoe_source()
+    if source is None:
+        return 0
+    sys.path.insert(0, str(source / "src/scripts"))
+    os.environ.setdefault("OFFLINE", str(source / "src/offline"))
+    sys.dont_write_bytecode = True
+    from steps import firefox
+
+    profiles = firefox.discover_profiles()
+    if not profiles:
+        command = firefox_command()
+        if command is None or firefox_running():
+            return 0
+        create_profile(command)
+        profiles = firefox.discover_profiles()
+        if not profiles:
+            return 0
+    if all(firefox._has_managed_theme(p) for p in profiles):
+        return 0
+    firefox.install()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

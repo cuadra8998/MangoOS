@@ -340,7 +340,8 @@ Item {
 				// MangoOS: Spotlight's Apps, Files and Actions browsing view.
 				SpotlightSections {
 					anchors.fill: parent
-					visible: main.spotlightBrowsing
+					// Apps shows Launchpad's own grid instead (below), as on macOS.
+					visible: main.spotlightBrowsing && main.spotlightScope !== "apps"
 					rows: main.spotlightScope === "actions"
 					emptyText: main.spotlightScope === "files" ? i18n("No Recent Files") : i18n("Nothing Here Yet")
 					sections: main.spotlightScope === "apps" ? main.appSections
@@ -352,7 +353,9 @@ Item {
 				AllAppsList {
 					id: appList
 					anchors.fill: parent
-					opacity: main.searching || main.spotlight ? 0 : 1
+					// In Spotlight, the Apps scope is Launchpad's layout: the
+					// category pills and the app grid.
+					opacity: main.searching || (main.spotlight && !(main.spotlightBrowsing && main.spotlightScope === "apps")) ? 0 : 1
 					visible: opacity > 0
 					enabled: !main.searching
 					Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutQuart } }

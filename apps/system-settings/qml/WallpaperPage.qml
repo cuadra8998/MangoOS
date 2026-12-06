@@ -86,10 +86,13 @@ SettingsPage {
     }
 
     // The same picture for the lock screen, as on macOS.
+    // The login screen at boot follows the lock screen (copied to the system
+    // by mangoos-login-wallpaper-sync), so both are written before it runs.
     function lockScreen(plugin, key, value) {
-        host.launch("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", plugin]);
-        host.launch("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
-                                      "--group", plugin, "--group", "General", "--key", key, value]);
+        host.runText("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", plugin]);
+        host.runText("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
+                                       "--group", plugin, "--group", "General", "--key", key, value]);
+        host.launch("sh", ["-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"$(command -v mangoos-login-wallpaper-sync || echo /usr/libexec/mangoos-login-wallpaper-sync)\""]);
     }
 
     function setImage(url) {

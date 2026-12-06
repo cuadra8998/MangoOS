@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MangoOS login screen wallpaper
+Comment=Gives the login screen the lock screen's wallpaper
+Exec=/usr/libexec/mangoos-login-wallpaper-sync
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

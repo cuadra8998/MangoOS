@@ -83,6 +83,14 @@ python3 "$HERE/login-greeter.py"
 mkdir -p /usr/lib/systemd/user/plasma-login.service.d
 cp /usr/share/mangoos/login/plasma-login-mangoos.conf /usr/lib/systemd/user/plasma-login.service.d/50-mangoos.conf
 test -f /usr/share/mangoos/login-qml/org/kde/breeze/components/MangoClock.qml
+# Its wallpaper: MangoOS's Mango by default, then the lock screen's (synced
+# from each user's session; no password for the person at the computer).
+sed -i 's|^Image=.*|Image=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|; s|^PreviewImage=.*|PreviewImage=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|' /usr/lib/plasmalogin/defaults.conf
+grep -q MangoOS-Mango /usr/lib/plasmalogin/defaults.conf
+install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper /usr/libexec/mangoos-login-wallpaper
+install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper-sync /usr/libexec/mangoos-login-wallpaper-sync
+install -Dm644 /usr/share/mangoos/login/org.mangoos.login-wallpaper.policy /usr/share/polkit-1/actions/org.mangoos.login-wallpaper.policy
+install -Dm644 /usr/share/mangoos/login/mangoos-login-wallpaper-sync.desktop /etc/xdg/autostart/mangoos-login-wallpaper-sync.desktop
 
 echo "==> Naming the system MangoOS"
 bash "$HERE/branding.sh"

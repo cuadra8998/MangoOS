@@ -98,7 +98,8 @@ SettingsPage {
         const entry = host.wallpapers().find(w => w.url === image || w.lightImage === image || w.darkImage === image
                                                   || (w.variants || []).some(v => v.url === image || v.image === image));
         page.wallpaperName = entry ? entry.name : decodeURIComponent(String(image).split("/").filter(p => p).pop() || "");
-        if (!entry) return image;
+        // Plasma may store a photo as a plain path; an Image needs a URL.
+        if (!entry) return String(image).startsWith("/") ? "file://" + image : image;
         // Pinned to one version (Light/Dark Still), or following the appearance.
         if (image === entry.lightImage || image === entry.darkImage) return image;
         const still = (entry.variants || []).find(v => v.url === image || v.image === image);
@@ -136,9 +137,11 @@ SettingsPage {
                 + 'const image = String(d.readConfig("Image", "")); d.currentConfigGroup = ["Wallpaper", "org.kde.color", "General"];'
                 + 'print(JSON.stringify({ plugin: d.wallpaperPlugin, image: image, color: String(d.readConfig("Color", "")) }));') || {};
             const plugin = state.plugin === "org.kde.color" ? "org.kde.color" : "org.kde.image";
-            host.launch("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", plugin]);
-            host.launch("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", plugin, "--group", "General",
-                                          "--key", plugin === "org.kde.color" ? "Color" : "Image", plugin === "org.kde.color" ? state.color : state.image]);
+            host.runText("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", plugin]);
+            host.runText("kwriteconfig6", ["--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", plugin, "--group", "General",
+                                           "--key", plugin === "org.kde.color" ? "Color" : "Image", plugin === "org.kde.color" ? state.color : state.image]);
+            // The login screen at boot follows the lock screen.
+            host.launch("sh", ["-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"$(command -v mangoos-login-wallpaper-sync || echo /usr/libexec/mangoos-login-wallpaper-sync)\""]);
         }
         readWallpaper();
     }

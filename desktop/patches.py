@@ -13,6 +13,13 @@ import sys
 TRASH = "offline/plasmoids/org.kde.mac-tahoe-liquid-kde.trashcan/contents/ui/main.qml"
 
 PATCHES = [
+    # macOS's pointer is the black arrow in Light and Dark mode alike; Tahoe
+    # swaps in a white one for Dark. Keep the black one in both.
+    ("scripts/theme_switch.py", "black cursor in dark mode too (switcher)",
+     '    cursor = "MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde"\n',
+     '    cursor = "MacTahoeLiquidKde"   # MangoOS: macOS keeps the black pointer in Dark mode\n'),
+    ("offline/look-and-feel/MacTahoeLiquidKde-Dark/contents/defaults", "black cursor in dark mode too (look)",
+     'cursorTheme=MacTahoeLiquidKde-Dark\n', 'cursorTheme=MacTahoeLiquidKde\n'),
     # MangoOS System Settings > Appearance saves the window buttons and shadow
     # level where the theme switcher looks; let it keep them across light/dark.
     ("scripts/theme_switch.py", "keep window buttons and shadows from Settings",

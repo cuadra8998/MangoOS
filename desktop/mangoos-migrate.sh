@@ -95,3 +95,15 @@ _mangoos_account() {
 }
 _mangoos_account
 unset -f _mangoos_account
+
+# macOS keeps the black pointer in Dark mode; Tahoe's switcher and dark look
+# in the home folder (Tahoe's installer) swap in a white one.
+_bin="$HOME/.local/bin/mac-tahoe-theme-switch"
+if [ -f "$_bin" ] && grep -q 'cursor = "MacTahoeLiquidKde-Dark" if mode == "dark"' "$_bin"; then
+    sed -i 's/cursor = "MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde"/cursor = "MacTahoeLiquidKde"   # MangoOS: black pointer in Dark mode too/' "$_bin"
+fi
+for _d in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.*/contents/defaults \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/kcminputrc" "${XDG_CONFIG_HOME:-$HOME/.config}/kcminputrc"; do
+    [ -f "$_d" ] && grep -q '^cursorTheme=MacTahoeLiquidKde-Dark$' "$_d" && sed -i 's/^cursorTheme=MacTahoeLiquidKde-Dark$/cursorTheme=MacTahoeLiquidKde/' "$_d"
+done
+unset _bin _d

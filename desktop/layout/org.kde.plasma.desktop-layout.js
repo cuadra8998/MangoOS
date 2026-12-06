@@ -108,7 +108,8 @@ for (var screen = 0; screen < screenCount; screen++) {
         clock.currentConfigGroup = ["Appearance"];
         clock.writeConfig("autoFontAndSize", "false");
         clock.writeConfig("fontFamily", "Inter");
-        clock.writeConfig("fontSize", 10);
+        // Inter at 7 is the size macOS's clock (SF Pro at 10) shows at here.
+        clock.writeConfig("fontSize", 7);
         clock.writeConfig("fontWeight", 500);
         clock.writeConfig("showDate", "true");
         clock.writeConfig("use24hFormat", 1);

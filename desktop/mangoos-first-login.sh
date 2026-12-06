@@ -51,7 +51,7 @@ fi
 # The clock's font is Medium, as macOS's. Plasma's update scripts run on a
 # new account after the layout and turn that weight (500) into Regular.
 clock='for (const p of panels()) for (const w of p.widgets()) if (w.type === "org.kde.plasma.digitalclock") {
-    w.currentConfigGroup = ["Appearance"]; w.writeConfig("fontWeight", 500); w.reloadConfig(); }'
+    w.currentConfigGroup = ["Appearance"]; w.writeConfig("fontWeight", 500); w.writeConfig("fontSize", 7); w.reloadConfig(); }'
 "$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$clock" >/dev/null || true
 
 # A Plasma dock left over from Tahoe hands its apps to the MangoOS Dock.

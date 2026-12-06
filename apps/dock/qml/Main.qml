@@ -528,10 +528,35 @@ Window {
             if (middle) { tasksModel.requestNewInstance(index); return; }
             const item = taskRepeater.itemAt(i);
             if (item && item.isWindow && item.isActive && !item.isGroup) tasksModel.requestToggleMinimized(index);
+            else if (item && item.isGroup && !item.isActive) bringForward(index);
             else tasksModel.requestActivate(index);
             return;
         }
         }
+    }
+    // macOS: clicking an app with several windows brings them all forward,
+    // the one used last on top (and focused). Minimized ones stay in the
+    // Dock, unless every window is minimized: then the last used comes back.
+    // (Plasma's model does nothing when asked to activate a whole group.)
+    function bringForward(group) {
+        const role = TaskManager.AbstractTasksModel;
+        const windows = [];
+        for (let row = 0; row < tasksModel.rowCount(group); ++row) {
+            const child = tasksModel.makeModelIndex(group.row, row);
+            windows.push({
+                index: child,
+                minimized: tasksModel.data(child, role.IsMinimized) === true,
+                last: Number(tasksModel.data(child, role.LastActivated) || 0)
+            });
+        }
+        windows.sort((a, b) => a.last - b.last);   // oldest first, last used last
+        const open = windows.filter(w => !w.minimized);
+        if (open.length === 0) {
+            if (windows.length) tasksModel.requestActivate(windows[windows.length - 1].index);
+            return;
+        }
+        for (const w of open)
+            tasksModel.requestActivate(w.index);
     }
     function windowItem(wid) {
         for (let i = 0; i < windowRepeater.count; ++i) {

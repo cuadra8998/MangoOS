@@ -22,6 +22,8 @@ GridView {
     topMargin: 10
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
     WheelHandler {
+        // Touchpads too (by default only mice reach a WheelHandler).
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
             const delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 2;
             grid.contentY = Math.max(grid.originY - grid.topMargin,

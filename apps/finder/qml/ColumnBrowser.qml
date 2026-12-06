@@ -43,6 +43,8 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     QQC2.ScrollBar.horizontal: QQC2.ScrollBar {}
     WheelHandler {
+        // Touchpads too (by default only mice reach a WheelHandler).
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         // Sideways swipes scroll between columns.
         orientation: Qt.Horizontal
         onWheel: event => {
@@ -81,6 +83,8 @@ Flickable {
                     boundsBehavior: Flickable.StopAtBounds
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     WheelHandler {
+                        // Touchpads too (by default only mice reach a WheelHandler).
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                         onWheel: event => {
                             const delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 2;
                             list.contentY = Math.max(list.originY, Math.min(list.contentY - delta, list.originY + list.contentHeight - list.height));

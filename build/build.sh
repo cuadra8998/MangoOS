@@ -98,6 +98,9 @@ install -Dm644 /usr/share/mangoos/mangoos-first-login.desktop /etc/xdg/autostart
 echo "==> Free fonts, wallpapers and sounds; no Apple files"
 bash "$HERE/free-assets.sh" "$SRC"
 
+echo "==> MangoOS for new users from the first frame"
+bash "$HERE/new-user-defaults.sh" "$SRC"
+
 echo "==> Cleaning up"
 rm -rf "$SRC/build" /tmp/tahoe-home /tmp/tahoe-build /tmp/mangoos-*-build
 chmod -R a+rX "$SRC"   # readable by the desktop-side installer run

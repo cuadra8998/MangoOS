@@ -116,19 +116,45 @@ static QStringList withRequired(const QStringList &list)
     return out;
 }
 
-QStringList DockHost::launchers() const
+static QStringList readLauncherFile(const QString &path)
 {
-    QFile file(launchersPath());
-    QStringList own;
+    QFile file(path);
+    QStringList list;
     if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QTextStream in(&file);
         while (!in.atEnd()) {
             const QString line = in.readLine().trimmed();
-            if (!line.isEmpty())
-                own << line;
+            if (!line.isEmpty() && !line.startsWith(QLatin1Char('#')))
+                list << line;
         }
     }
-    return withRequired(own.isEmpty() ? plasmaLaunchers() : own);
+    return list;
+}
+
+// Apps that aren't installed (yet: Flatpaks arrive after the first boot) are
+// left out instead of showing as blank icons; they appear once installed.
+static bool launcherAvailable(const QString &launcher)
+{
+    if (!launcher.startsWith(QLatin1String("applications:")))
+        return true;
+    return !QStandardPaths::locate(QStandardPaths::ApplicationsLocation, launcher.mid(13)).isEmpty();
+}
+
+QStringList DockHost::launchers() const
+{
+    // The user's own Dock, else one carried over from Tahoe's Plasma dock,
+    // else MangoOS's default Dock (/usr/share/mangoos/dock-apps.default).
+    QStringList list = readLauncherFile(launchersPath());
+    if (list.isEmpty())
+        list = plasmaLaunchers();
+    if (list.isEmpty())
+        list = readLauncherFile(QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                       QStringLiteral("mangoos/dock-apps.default")));
+    QStringList shown;
+    for (const QString &launcher : withRequired(list))
+        if (launcherAvailable(launcher))
+            shown << launcher;
+    return shown;
 }
 
 void DockHost::setLaunchers(const QStringList &launchers)
@@ -186,7 +212,7 @@ void DockHost::emptyTrash() const
 {
     // Only reached from the Dock's "Empty Trash" confirmation.
     QProcess::startDetached(QStringLiteral("ktrash6"), {QStringLiteral("--empty")});
-    const QString sound = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("sounds/MacTahoeLiquidKde/stereo/trash-empty.oga"));
+    const QString sound = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("sounds/MangoOS/stereo/trash-empty.oga"));
     if (!sound.isEmpty()) QProcess::startDetached(QStringLiteral("pw-play"), {sound});
 }
 

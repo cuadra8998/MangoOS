@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# MangoOS: set up a new user's desktop the first time they log in, from the
-# pieces the image installs for everyone (nothing is downloaded or copied
-# into the home folder). Runs once (autostart); people who set up their
-# desktop with Tahoe's installer before are left as they are.
+# MangoOS: the last touches for a new user, the first time they log in.
 #
-#   1. Tahoe's look (dark): colours, icons, cursor, window decorations,
-#      Plasma theme, and its menu bar layout
-#   2. Tahoe's theme switcher: light/dark following the system, glass,
+# Most of MangoOS is already there before this runs: the image sets the
+# defaults every new account starts with (Tahoe's look, Inter, the MangoOS
+# sounds, the Genie, no splash; /etc/xdg) and Plasma builds the MangoOS
+# menu bar and wallpaper on the first start (the look-and-feel's layout).
+# The MangoOS Dock gives new users its default apps. What's left needs the
+# user's own session:
+#
+#   1. Tahoe's theme switcher: light/dark following the time of day, glass,
 #      Kvantum and GTK
-#   3. MangoOS's own touches: macOS app names, text rendering, Spotlight,
-#      Finder as the file manager, the MangoOS Dock, the Genie effect,
-#      the Mango wallpaper and the MangoOS sounds
+#   2. macOS app names, text rendering, Finder as the file manager
+#   3. Finder restarted, so its menus go to the menu bar
+#
+# Runs once (autostart). People who set up their desktop with Tahoe's
+# installer before are left as they are.
 set -u
 
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
@@ -21,7 +25,6 @@ LOG="$STATE/mangoos/first-login.log"
 exec >>"$LOG" 2>&1
 echo "== MangoOS first login: $(date)"
 
-# Set up before (Tahoe's installer, or an earlier MangoOS): leave it.
 if [[ -e "$STATE/mac-tahoe-liquid-kde/layout-installed" ]]; then
     echo "already set up by Tahoe's installer; nothing to do"
     touch "$MARK"
@@ -37,26 +40,33 @@ for _ in $(seq 1 60); do
     sleep 1
 done
 
-echo "-> Tahoe's look and menu bar"
-plasma-apply-lookandfeel --apply org.kde.mac-tahoe-liquid-kde.dark --resetLayout
-sleep 3
+# The menu bar should be there already. If this account's desktop was made
+# some other way (it existed before MangoOS), build MangoOS's now.
+has_bar='print(panels().some(p => p.widgets().some(w => w.type === "org.kde.mac.tahoe.liquid.globalmenu")))'
+if [[ "$("$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$has_bar")" != "true" ]]; then
+    echo "-> No MangoOS menu bar yet: applying MangoOS's layout"
+    plasma-apply-lookandfeel --apply org.kde.mac-tahoe-liquid-kde.dark --resetLayout
+    sleep 3
+fi
+# A Plasma dock left over from Tahoe hands its apps to the MangoOS Dock.
+bash "$OURS/dock-handover.sh" || true
 
-echo "-> Theme switcher (light/dark follows the system)"
+echo "-> Theme switcher (light/dark follows the time of day)"
 mac-tahoe-theme-switch auto install || echo "   theme switcher reported a problem"
 
-echo "-> MangoOS's touches"
+echo "-> App names, text rendering, Finder as the file manager"
 bash "$OURS/rename-apps.sh" || true
 bash "$OURS/font-rendering.sh" || true
 xdg-mime default org.mangoos.Finder.desktop inode/directory || true
-bash "$OURS/dock-handover.sh" || true
-bash "$OURS/add-spotlight.sh" || true
-kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled false
-kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
-kwriteconfig6 --file kwinrc --group Plugins --key mangoos_genieEnabled true
-kwriteconfig6 --file kwinrc --group Effect-mangoos_genie --key AnimationDuration 400
-kwriteconfig6 --file kdeglobals --group Sounds --key Theme MangoOS
-plasma-apply-wallpaperimage /usr/share/wallpapers/MangoOS-Mango || true
-dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure || true
+
+echo "-> Finder's menus in the menu bar"
+# Finder started with the session, possibly before the menu bar could take
+# its menus; started again, it hands them over.
+if pgrep -x mangoos-finder >/dev/null; then
+    pkill -x mangoos-finder
+    sleep 1
+fi
+setsid mangoos-finder --desktop >/dev/null 2>&1 < /dev/null &
 
 touch "$MARK"
 echo "== done: $(date)"

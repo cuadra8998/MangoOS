@@ -9,6 +9,7 @@ HOME (see system-install.py) into the system, so every user gets it:
   ~/.config/Kvantum/<t>   -> /usr/share/Kvantum/<t>  (kvantum.kvconfig -> /etc/xdg/Kvantum)
   ~/.config/autostart     -> /etc/xdg/autostart
   ~/.config/systemd/user  -> /usr/lib/systemd/user   (enabled for every user)
+  ~/.config/plasma-workspace -> /etc/xdg/plasma-workspace  (login environment)
 
 Paths that pointed into the throwaway HOME are rewritten to the system ones.
 Settings files (~/.config/*rc) are not copied here; MangoOS's defaults for
@@ -40,6 +41,8 @@ MOVES = [
     (".local/lib/qt6", "usr/lib64/qt6"),
     (".config/autostart", "etc/xdg/autostart"),
     (".config/systemd/user", "usr/lib/systemd/user"),
+    # Login environment (GTK apps' menus in the menu bar).
+    (".config/plasma-workspace", "etc/xdg/plasma-workspace"),
 ]
 # Home paths inside promoted files, and what they become.
 REWRITES = [
@@ -116,7 +119,7 @@ def main() -> int:
             print(f"==> enabled for every user: {unit.name}")
 
     leftovers = sorted(p.name for p in (HOME / ".config").iterdir()
-                       if p.name not in ("Kvantum", "autostart", "systemd")) if (HOME / ".config").is_dir() else []
+                       if p.name not in ("Kvantum", "autostart", "systemd", "plasma-workspace")) if (HOME / ".config").is_dir() else []
     print("==> settings left for MangoOS's defaults:", ", ".join(leftovers) or "none")
     return 0
 

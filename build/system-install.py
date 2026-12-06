@@ -86,7 +86,9 @@ LIVE_SESSION_ONLY = re.compile(
     r"|running KWin|log out and back in|D-?Bus|qdbus|plasmashell"
     # OLED care and the theme switcher try to switch on their user timers;
     # MangoOS enables those for every user (promote-home.py) instead.
-    r"|scheduler could not be enabled|systemctl --user",
+    r"|scheduler could not be enabled|systemctl --user"
+    # The clipboard step installs, then waits for its user service to start.
+    r"|service did not become ready",
     re.IGNORECASE,
 )
 

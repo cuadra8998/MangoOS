@@ -299,6 +299,10 @@ PATCHES = [
      '        Keys.onReturnPressed: calendar.toggle()\n'
      '        acceptedButtons: Qt.LeftButton\n'
      '        onClicked: calendar.toggle()\n'),
+    # The menu bar's app name in bold, as macOS sets it (Tahoe: semibold).
+    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/main.qml", "menu bar app name in bold",
+     '            text: appMenuModel.activeAppName\n            font.weight: Font.DemiBold\n',
+     '            text: appMenuModel.activeAppName\n            font.weight: Font.Bold  // MangoOS\n'),
 ]
 
 

@@ -78,7 +78,8 @@ Window {
 
     title: translations.i18n("About This Computer")
     readonly property real fontScale: Math.max(1, Kirigami.Theme.defaultFont.pointSize / 10)
-    readonly property int fixedWidth: Math.round(330 * fontScale)
+    // macOS 26's About This Mac: 280 points wide.
+    readonly property int fixedWidth: Math.round(280 * fontScale)
     readonly property int fixedHeight: Math.min(Screen.desktopAvailableHeight || 600,
                                                  Math.ceil(contentColumn.implicitHeight))
     width: fixedWidth
@@ -167,6 +168,8 @@ Window {
     component Caption: Text {
         font.family: aboutWindow.fontFamily
         font.pixelSize: 11
+        lineHeightMode: Text.FixedHeight
+        lineHeight: 14
         renderType: Text.QtRendering
     }
 
@@ -174,6 +177,9 @@ Window {
     Rectangle {
         id: surface
         anchors.fill: parent
+        // macOS 26's About window has a 16-point corner. KWin's own rounding
+        // leaves the shell's windows alone (Round-Corners Exclusions), so this
+        // is the shape, edge line and all.
         radius: 16
         // macOS: tinted glass while the window is focused, solid when it isn't.
         readonly property color solid: aboutWindow.isDarkTheme ? "#2a2c2e" : "#ececec"
@@ -198,7 +204,7 @@ Window {
         component ButtonRow: Row {
             required property var buttons
             anchors.top: parent.top
-            anchors.topMargin: 12
+            anchors.topMargin: 9
             spacing: 8
             z: 1
             Repeater {
@@ -236,12 +242,12 @@ Window {
         }
         ButtonRow {
             anchors.left: parent.left
-            anchors.leftMargin: 12
+            anchors.leftMargin: 10
             buttons: aboutWindow.windowControlPaths.left || ["close", "minimize", "maximize"]
         }
         ButtonRow {
             anchors.right: parent.right
-            anchors.rightMargin: 12
+            anchors.rightMargin: 10
             buttons: aboutWindow.windowControlPaths.right || []
         }
 
@@ -250,12 +256,15 @@ Window {
             width: parent.width
             spacing: 0
 
-            Item { Layout.preferredHeight: 56 }
+            // Laid over macOS 26's About This Mac (in points): the picture in a
+            // 167-point box from 47 down, the name's capitals at 237, the first
+            // detail's at 297, details 16 apart.
+            Item { Layout.preferredHeight: 47 }
 
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: aboutWindow.laptop ? 176 : 132
-                Layout.preferredHeight: aboutWindow.laptop ? 106 : 132
+                Layout.preferredWidth: aboutWindow.laptop ? 200 : 153
+                Layout.preferredHeight: 167
                 sourceSize.width: Layout.preferredWidth * 2
                 sourceSize.height: Layout.preferredHeight * 2
                 fillMode: Image.PreserveAspectFit
@@ -263,7 +272,7 @@ Window {
                 source: aboutWindow.laptop ? Qt.resolvedUrl("about-laptop.svg") : Qt.resolvedUrl("about-computer.svg")
             }
 
-            Item { Layout.preferredHeight: 44 }
+            Item { Layout.preferredHeight: 18 }
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
@@ -291,19 +300,20 @@ Window {
                 Behavior on opacity { NumberAnimation { duration: 200 } }
             }
 
-            Item { Layout.preferredHeight: 24 }
+            Item { Layout.preferredHeight: 19 }
 
             GridLayout {
                 id: details
-                Layout.alignment: Qt.AlignHCenter
+                Layout.alignment: Qt.AlignLeft
                 columns: 2
-                columnSpacing: 8
-                rowSpacing: 3
+                columnSpacing: 9
+                rowSpacing: 2
                 opacity: aboutWindow.infoReady ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 240 } }
 
-                readonly property int labelWidth: 112
-                readonly property int valueWidth: 118
+                // Labels end 104 points in, values run 112 wide (macOS's columns).
+                readonly property int labelWidth: 104
+                readonly property int valueWidth: 112
 
                 Repeater {
                     model: [
@@ -319,7 +329,7 @@ Window {
                         required property var modelData
                         required property int index
                         // The OS row: MangoOS's logo in a circle beside its name, as macOS does.
-                        readonly property bool osRow: index === 5
+                        readonly property bool osRow: false  // macOS 26 shows no logo here
                         Layout.preferredWidth: details.labelWidth
                         Layout.preferredHeight: Math.max(labelText.implicitHeight, osRow ? 16 : 0)
                         Layout.alignment: Qt.AlignTop

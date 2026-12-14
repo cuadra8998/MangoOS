@@ -16,7 +16,7 @@ GridView {
     signal contextMenu(int row, point at)
     readonly property real iconSize: 64
     cellWidth: Math.max(104, width / Math.max(1, Math.floor(width / 104)))
-    cellHeight: 124
+    cellHeight: 116  // macOS 26, 64-point icons
     clip: true
     // Mouse and touchpad drags select or move files; scrolling is the wheel's.
     interactive: false

@@ -13,6 +13,34 @@ import sys
 TRASH = "offline/plasmoids/org.kde.mac-tahoe-liquid-kde.trashcan/contents/ui/main.qml"
 
 PATCHES = [
+    # macOS's pointer is the black arrow in Light and Dark mode alike; Tahoe
+    # swaps in a white one for Dark. Keep the black one in both.
+    ("scripts/theme_switch.py", "black cursor in dark mode too (switcher)",
+     '    cursor = "MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde"\n',
+     '    cursor = "MacTahoeLiquidKde"   # MangoOS: macOS keeps the black pointer in Dark mode\n'),
+    ("offline/look-and-feel/MacTahoeLiquidKde-Dark/contents/defaults", "black cursor in dark mode too (look)",
+     'cursorTheme=MacTahoeLiquidKde-Dark\n', 'cursorTheme=MacTahoeLiquidKde\n'),
+    # MangoOS System Settings > Appearance saves the window buttons and shadow
+    # level where the theme switcher looks; let it keep them across light/dark.
+    ("scripts/theme_switch.py", "keep window buttons and shadows from Settings",
+     '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n    }\n',
+     '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n'
+     '        "window_controls": ("flat", "glassy"),\n'
+     '        "shadows": ("none", "soft", "medium", "hard"),\n    }\n'),
+    # MangoOS ships no Apple files: Tahoe's fonts (SF Pro), wallpapers and
+    # sounds are removed from the image, and MangoOS's free ones are the
+    # system's. Keep those installer steps off, even if saved options say on.
+    ("scripts/cli.py", "no Apple fonts, wallpapers or sounds (defaults)",
+     'DEFAULT_FEATURES["oled_care"] = False\n',
+     'DEFAULT_FEATURES["oled_care"] = False\n'
+     '# MangoOS: no Apple fonts, wallpapers or sounds (MangoOS ships free ones).\n'
+     'MANGOOS_OFF = ("fonts", "wallpapers", "sounds")\n'
+     'for _feature in MANGOOS_OFF:\n'
+     '    DEFAULT_FEATURES[_feature] = False\n'),
+    ("scripts/cli.py", "no Apple fonts, wallpapers or sounds (saved options)",
+     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES:\n            out[k] = v\n    return out\n',
+     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES:\n            out[k] = v\n'
+     '    for k in MANGOOS_OFF:\n        out[k] = False\n    return out\n'),
     # The menu bar logo: by default Tahoe shows the icon theme's
     # start-here-symbolic (an Apple logo). Default to its built-in logo
     # instead, which MangoOS replaces with the mango (menu-icons/apple.svg),
@@ -225,9 +253,48 @@ def apply_overrides(root: pathlib.Path) -> None:
         print(f"==> Replaced: {source.relative_to(OVERRIDES)}")
 
 
+# Tahoe's tools live in ~/.local/bin for a per-user install; MangoOS installs
+# them system-wide (/usr/bin). These rewrites, applied across Tahoe's widgets
+# and scripts, find the system copy first and fall back to the home one, so
+# both kinds of install keep working.
+REWRITES = [
+    # Widgets running Tahoe's settings app by its home path.
+    ((".qml", ".js"), "$HOME/.local/bin/mac-tahoe-settings",
+     "$(command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings)"),
+    # ...and their "Settings…" items open MangoOS's System Settings instead
+    # (mangoos-settings-open picks the page; Tahoe's app if it's missing).
+    ((".qml", ".js"), "command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings",
+     "command -v mangoos-settings-open || command -v mac-tahoe-settings || echo $HOME/.local/bin/mac-tahoe-settings"),
+    # Python helpers looking for the theme switcher in the home folder.
+    ((".py",), 'Path.home() / ".local/bin/mac-tahoe-theme-switch"',
+     '(Path("/usr/bin/mac-tahoe-theme-switch") if Path("/usr/bin/mac-tahoe-theme-switch").exists() '
+     'else Path.home() / ".local/bin/mac-tahoe-theme-switch")'),
+    ((".py",), 'home / ".local/bin/mac-tahoe-theme-switch"',
+     '(Path("/usr/bin/mac-tahoe-theme-switch") if Path("/usr/bin/mac-tahoe-theme-switch").exists() '
+     'else home / ".local/bin/mac-tahoe-theme-switch")'),
+]
+
+
+def apply_rewrites(root: pathlib.Path) -> None:
+    for suffixes, old, new in REWRITES:
+        count = 0
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix not in suffixes or path.is_symlink():
+                continue
+            try:
+                text = path.read_text()
+            except UnicodeDecodeError:
+                continue
+            if old in text and new not in text:
+                path.write_text(text.replace(old, new))
+                count += 1
+        print(f"==> Rewrote {count} file(s): {old}")
+
+
 def main() -> int:
     root = pathlib.Path(sys.argv[1])
     apply_overrides(root)
+    apply_rewrites(root)
     for name, label, old, new in PATCHES:
         path = root / name
         text = path.read_text()

@@ -34,33 +34,33 @@ Kirigami.AbstractApplicationWindow {
     //       "tahoe" = Tahoe Liquid KDE settings section (until MangoOS's own page exists)
     readonly property var sections: [
         { header: true, title: "" },
-        { id: "wifi", title: i18n("Wi-Fi"), icon: "network-wireless-symbolic", color: "#1e88f6", kind: "page", target: "WifiPage.qml", fallback: "kcm_mobile_wifi" },
-        { id: "bluetooth", title: i18n("Bluetooth"), icon: "network-bluetooth-symbolic", color: "#1e88f6", kind: "page", target: "BluetoothPage.qml", fallback: "kcm_bluetooth" },
-        { id: "network", title: i18n("Network"), icon: "network-wired-symbolic", color: "#1e88f6", kind: "page", target: "NetworkPage.qml", fallback: "kcm_networkmanagement" },
-        { id: "vpn", title: i18n("VPN"), icon: "network-vpn-symbolic", color: "#1e88f6", kind: "page", target: "VpnPage.qml" },
-        { id: "battery", title: i18n("Battery"), icon: "battery-full-symbolic", color: "#34c759", kind: "page", target: "BatteryPage.qml", fallback: "kcm_powerdevilprofilesconfig" },
+        { id: "wifi", title: i18n("Wi-Fi"), icon: Qt.resolvedUrl("../images/sidebar/wifi.svg"), color: "#1e88f6", kind: "page", target: "WifiPage.qml", fallback: "kcm_mobile_wifi" },
+        { id: "bluetooth", title: i18n("Bluetooth"), icon: Qt.resolvedUrl("../images/sidebar/bluetooth.svg"), color: "#1e88f6", kind: "page", target: "BluetoothPage.qml", fallback: "kcm_bluetooth" },
+        { id: "network", title: i18n("Network"), icon: Qt.resolvedUrl("../images/sidebar/network.svg"), color: "#1e88f6", kind: "page", target: "NetworkPage.qml", fallback: "kcm_networkmanagement" },
+        { id: "vpn", title: i18n("VPN"), icon: Qt.resolvedUrl("../images/sidebar/vpn.svg"), color: "#1e88f6", kind: "page", target: "VpnPage.qml" },
+        { id: "battery", title: i18n("Battery"), icon: Qt.resolvedUrl("../images/sidebar/battery.svg"), color: "#34c759", kind: "page", target: "BatteryPage.qml", fallback: "kcm_powerdevilprofilesconfig" },
         { header: true, title: "" },
-        { id: "general", title: i18n("General"), icon: "configure-symbolic", color: "#8e8e93", kind: "page", target: "GeneralPage.qml" },
-        { id: "accessibility", title: i18n("Accessibility"), icon: "preferences-desktop-accessibility-symbolic", color: "#1e88f6", kind: "kcm", target: "kcm_access" },
-        { id: "appearance", title: i18n("Appearance"), icon: "preferences-desktop-theme-global-symbolic", color: "#1c1c1e", kind: "page", target: "AppearancePage.qml" },
-        { id: "dock", title: i18n("Desktop & Dock"), icon: "preferences-desktop-symbolic", color: "#1c1c1e", kind: "page", target: "DockPage.qml" },
-        { id: "displays", title: i18n("Displays"), icon: "video-display-symbolic", color: "#1e88f6", kind: "page", target: "DisplaysPage.qml", fallback: "kcm_kscreen" },
-        { id: "menubar", title: i18n("Menu Bar"), icon: "view-split-top-bottom-symbolic", color: "#1c1c1e", kind: "page", target: "MenuBarPage.qml" },
-        { id: "wallpaper", title: i18n("Wallpaper"), icon: "preferences-desktop-wallpaper-symbolic", color: "#32ade6", kind: "page", target: "WallpaperPage.qml" },
+        { id: "general", title: i18n("General"), icon: Qt.resolvedUrl("../images/sidebar/general.svg"), color: "#8e8e93", kind: "page", target: "GeneralPage.qml" },
+        { id: "accessibility", title: i18n("Accessibility"), icon: Qt.resolvedUrl("../images/sidebar/accessibility.svg"), color: "#1e88f6", kind: "kcm", target: "kcm_access" },
+        { id: "appearance", title: i18n("Appearance"), icon: Qt.resolvedUrl("../images/sidebar/appearance.svg"), color: "#1c1c1e", kind: "page", target: "AppearancePage.qml" },
+        { id: "dock", title: i18n("Desktop & Dock"), icon: Qt.resolvedUrl("../images/sidebar/dock.svg"), color: "#1c1c1e", kind: "page", target: "DockPage.qml" },
+        { id: "displays", title: i18n("Displays"), icon: Qt.resolvedUrl("../images/sidebar/displays.svg"), color: "#1e88f6", kind: "page", target: "DisplaysPage.qml", fallback: "kcm_kscreen" },
+        { id: "menubar", title: i18n("Menu Bar"), icon: Qt.resolvedUrl("../images/sidebar/menubar.svg"), color: "#1c1c1e", kind: "page", target: "MenuBarPage.qml" },
+        { id: "wallpaper", title: i18n("Wallpaper"), icon: Qt.resolvedUrl("../images/sidebar/wallpaper.svg"), color: "#32ade6", kind: "page", target: "WallpaperPage.qml" },
         { header: true, title: "" },
-        { id: "notifications", title: i18n("Notifications"), icon: "notifications-symbolic", color: "#ff3b30", kind: "page", target: "NotificationsPage.qml", fallback: "kcm_notifications" },
-        { id: "sound", title: i18n("Sound"), icon: "audio-volume-high-symbolic", color: "#ff2d55", kind: "page", target: "SoundPage.qml", fallback: "kcm_pulseaudio" },
+        { id: "notifications", title: i18n("Notifications"), icon: Qt.resolvedUrl("../images/sidebar/notifications.svg"), color: "#ff3b30", kind: "page", target: "NotificationsPage.qml", fallback: "kcm_notifications" },
+        { id: "sound", title: i18n("Sound"), icon: Qt.resolvedUrl("../images/sidebar/sound.svg"), color: "#ff2d55", kind: "page", target: "SoundPage.qml", fallback: "kcm_pulseaudio" },
         { id: "focus", title: i18n("Focus"), icon: Qt.resolvedUrl("../images/focus-moon.svg"), color: "#5e5ce6", kind: "page", target: "FocusPage.qml" },
         { header: true, title: "" },
-        { id: "lockscreen", title: i18n("Lock Screen"), icon: "system-lock-screen-symbolic", color: "#1c1c1e", kind: "page", target: "LockScreenPage.qml", fallback: "kcm_screenlocker" },
-        { id: "privacy", title: i18n("Privacy & Security"), icon: "security-high-symbolic", color: "#1e88f6", kind: "page", target: "PrivacyPage.qml", fallback: "kcm_app-permissions" },
-        { id: "users", title: i18n("Users & Groups"), icon: "system-users-symbolic", color: "#1e88f6", kind: "page", target: "UsersPage.qml", fallback: "kcm_users" },
+        { id: "lockscreen", title: i18n("Lock Screen"), icon: Qt.resolvedUrl("../images/sidebar/lockscreen.svg"), color: "#1c1c1e", kind: "page", target: "LockScreenPage.qml", fallback: "kcm_screenlocker" },
+        { id: "privacy", title: i18n("Privacy & Security"), icon: Qt.resolvedUrl("../images/sidebar/privacy.svg"), color: "#1e88f6", kind: "page", target: "PrivacyPage.qml", fallback: "kcm_app-permissions" },
+        { id: "users", title: i18n("Users & Groups"), icon: Qt.resolvedUrl("../images/sidebar/users.svg"), color: "#1e88f6", kind: "page", target: "UsersPage.qml", fallback: "kcm_users" },
         { header: true, title: "" },
-        { id: "keyboard", title: i18n("Keyboard"), icon: "input-keyboard-symbolic", color: "#8e8e93", kind: "page", target: "KeyboardPage.qml", fallback: "kcm_keyboard" },
-        { id: "mouse", title: i18n("Mouse"), icon: "input-mouse-symbolic", color: "#8e8e93", kind: "page", target: "MousePage.qml", fallback: "kcm_mouse" },
-        { id: "trackpad", title: i18n("Trackpad"), icon: "input-touchpad-symbolic", color: "#8e8e93", kind: "page", target: "TrackpadPage.qml", fallback: "kcm_touchpad" },
-        { id: "printers", title: i18n("Printers & Scanners"), icon: "printer-symbolic", color: "#8e8e93", kind: "kcm", target: "kcm_printer_manager" },
-        { id: "gamecontrollers", title: i18n("Game Controllers"), icon: "input-gamepad-symbolic", color: "#8e8e93", kind: "kcm", target: "kcm_gamecontroller" },
+        { id: "keyboard", title: i18n("Keyboard"), icon: Qt.resolvedUrl("../images/sidebar/keyboard.svg"), color: "#8e8e93", kind: "page", target: "KeyboardPage.qml", fallback: "kcm_keyboard" },
+        { id: "mouse", title: i18n("Mouse"), icon: Qt.resolvedUrl("../images/sidebar/mouse.svg"), color: "#8e8e93", kind: "page", target: "MousePage.qml", fallback: "kcm_mouse" },
+        { id: "trackpad", title: i18n("Trackpad"), icon: Qt.resolvedUrl("../images/sidebar/trackpad.svg"), color: "#8e8e93", kind: "page", target: "TrackpadPage.qml", fallback: "kcm_touchpad" },
+        { id: "printers", title: i18n("Printers & Scanners"), icon: Qt.resolvedUrl("../images/sidebar/printers.svg"), color: "#8e8e93", kind: "kcm", target: "kcm_printer_manager" },
+        { id: "gamecontrollers", title: i18n("Game Controllers"), icon: Qt.resolvedUrl("../images/sidebar/gamecontrollers.svg"), color: "#8e8e93", kind: "kcm", target: "kcm_gamecontroller" },
         { header: true, title: "" },
         { id: "linux", title: i18n("Linux"), icon: Qt.resolvedUrl("../images/linux-penguin.svg"), color: "#1c1c1e", kind: "page", target: "LinuxPage.qml" },
     ]
@@ -68,6 +68,14 @@ Kirigami.AbstractApplicationWindow {
     // "Sidebar icon size" (Appearance): small, medium or large; Finder too.
     property string sidebarIconSize: moduleHost.readConfig("mangoosrc", "Appearance", "SidebarIconSize", "medium")
     readonly property int sidebarTile: sidebarIconSize === "small" ? 17 : sidebarIconSize === "large" ? 24 : 20
+    // Appearance > Icon & widget style, which the sidebar follows as on macOS:
+    // "regular" (colour tiles), "dark", "clear" or "glass" (Tinted: tiles in
+    // the accent colour). Read from the icon theme's name.
+    property string iconStyle: {
+        const theme = moduleHost.readConfig("kdeglobals", "Icons", "Theme", "");
+        const m = theme.match(/-Icons-(Glass|Clear|Dark)-/);
+        return m ? m[1].toLowerCase() : "regular";
+    }
     property var currentSection: null
     property string searchText: ""
     property QtObject currentModule: null
@@ -330,26 +338,37 @@ Kirigami.AbstractApplicationWindow {
                     anchors.leftMargin: 8
                     spacing: 10
                     Rectangle {
+                        id: tile
                         Layout.preferredWidth: window.sidebarTile
                         Layout.preferredHeight: window.sidebarTile
                         radius: window.sidebarTile / 4.2
-                        color: row.modelData.color || "#8e8e93"
-                        // A faint top light, as Tahoe's icon tiles have.
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: parent.radius
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.22) }
-                                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-                            }
+                        // Tahoe's tiles: lighter at the top, the colour below. The
+                        // icon style recolours them: Tinted takes the accent colour,
+                        // Dark puts the colour in the glyph, Clear is see-through.
+                        readonly property color own: row.modelData.color || "#8e8e93"
+                        readonly property bool neutral: Qt.colorEqual(own, "#1c1c1e") || Qt.colorEqual(own, "#8e8e93")
+                        readonly property color tint: window.iconStyle === "glass" ? Kirigami.Theme.highlightColor
+                            : window.iconStyle === "dark" ? "#232325"
+                            : window.iconStyle === "clear" ? (window.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.6))
+                            : own
+                        readonly property color glyph: window.iconStyle === "dark" ? (neutral ? "#e5e5ea" : Qt.lighter(own, 1.15))
+                            : window.iconStyle === "clear" ? (window.dark ? "#f2f2f7" : "#3a3a3c")
+                            : "white"
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: window.iconStyle === "clear" ? tile.tint : Qt.lighter(tile.tint, window.iconStyle === "dark" ? 1.6 : 1.25) }
+                            GradientStop { position: 1; color: tile.tint }
                         }
+                        border.width: window.iconStyle === "clear" ? 1 : 0
+                        border.color: Qt.rgba(1, 1, 1, window.dark ? 0.22 : 0.7)
+                        // MangoOS's own glyphs, drawn centred in a square, so each
+                        // sits in the middle of its tile at any size.
                         Kirigami.Icon {
                             anchors.centerIn: parent
-                            width: Math.round(window.sidebarTile * 0.65)
-                            height: Math.round(window.sidebarTile * 0.65)
+                            width: Math.round(window.sidebarTile * 0.66)
+                            height: width
                             source: row.modelData.icon || ""
                             isMask: true
-                            color: "white"
+                            color: tile.glyph
                         }
                     }
                     QQC2.Label {

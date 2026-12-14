@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- MangoOS: the login screen shows the lock screen's wallpaper. The person
+     at the computer can set it without a password (as the wallpaper itself);
+     remote sessions are asked. -->
+<policyconfig>
+  <vendor>MangoOS</vendor>
+  <action id="org.mangoos.login-wallpaper">
+    <description>Set the login screen wallpaper</description>
+    <message>Authentication is required to change the login screen wallpaper</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mangoos-login-wallpaper</annotate>
+  </action>
+</policyconfig>

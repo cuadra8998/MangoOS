@@ -1,0 +1,20 @@
+# MangoOS defaults for every user: Tahoe's window buttons and decoration,
+# Liquid Glass, rounded corners and the MangoOS Genie.
+[org.kde.kdecoration2]
+BorderSize=Tiny
+ButtonsOnLeft=XIA
+ButtonsOnRight=
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__MacTahoeLiquidKde-Dark
+
+[Plugins]
+blurEnabled=false
+liquidglassEnabled=true
+kwin4_effect_shapecornersEnabled=true
+mttkde_controlcenter_transitionEnabled=true
+magiclampEnabled=false
+squashEnabled=false
+mangoos_genieEnabled=true
+
+[Effect-mangoos_genie]
+AnimationDuration=400

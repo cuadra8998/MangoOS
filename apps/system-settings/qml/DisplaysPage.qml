@@ -51,7 +51,9 @@ SettingsPage {
             + 'print(JSON.stringify({ plugin: d.wallpaperPlugin, image: String(d.readConfig("Image", "")) }));');
         if (!state || state.plugin !== "org.kde.image") return;
         const entry = host.wallpapers().find(w => w.url === state.image || w.lightImage === state.image || w.darkImage === state.image);
-        page.wallpaper = entry ? (page.dark && entry.dark ? entry.darkImage : entry.thumb) : state.image;
+        // Plasma may store a photo as a plain path; an Image needs a URL.
+        const image = state.image.startsWith("/") ? "file://" + state.image : state.image;
+        page.wallpaper = entry ? (page.dark && entry.dark ? entry.darkImage : entry.thumb) : image;
     }
     Component.onCompleted: {
         read();

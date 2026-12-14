@@ -102,6 +102,8 @@ Item {
         highlightFollowsCurrentItem: false
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
         WheelHandler {
+            // Touchpads too (by default only mice reach a WheelHandler).
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
                 const delta = event.pixelDelta.x || event.pixelDelta.y || (event.angleDelta.y || event.angleDelta.x) / 2;
                 strip.contentX = Math.max(strip.originX - strip.leftMargin,

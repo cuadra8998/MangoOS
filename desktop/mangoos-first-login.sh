@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# MangoOS: the last touches for a new user, the first time they log in.
+#
+# Most of MangoOS is already there before this runs: the image sets the
+# defaults every new account starts with (Tahoe's look, Inter, the MangoOS
+# sounds, the Genie, no splash; /etc/xdg) and Plasma builds the MangoOS
+# menu bar and wallpaper on the first start (the look-and-feel's layout).
+# The MangoOS Dock gives new users its default apps. What's left needs the
+# user's own session:
+#
+#   1. Tahoe's theme switcher: light/dark following the time of day, glass,
+#      Kvantum and GTK
+#   2. macOS app names, text rendering, Finder as the file manager
+#   3. Finder restarted, so its menus go to the menu bar
+#
+# Runs once (autostart). People who set up their desktop with Tahoe's
+# installer before are left as they are.
+set -u
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
+MARK="$STATE/mangoos/first-login-done"
+[[ -e "$MARK" ]] && exit 0
+mkdir -p "$STATE/mangoos"
+LOG="$STATE/mangoos/first-login.log"
+exec >>"$LOG" 2>&1
+echo "== MangoOS first login: $(date)"
+
+if [[ -e "$STATE/mac-tahoe-liquid-kde/layout-installed" ]]; then
+    echo "already set up by Tahoe's installer; nothing to do"
+    touch "$MARK"
+    exit 0
+fi
+
+OURS=/usr/share/mangoos
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus)
+
+# Wait for the desktop (plasmashell) to be up.
+for _ in $(seq 1 60); do
+    "$QDBUS" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 && break
+    sleep 1
+done
+
+# The menu bar should be there already. If this account's desktop was made
+# some other way (it existed before MangoOS), build MangoOS's now.
+has_bar='print(panels().some(p => p.widgets().some(w => w.type === "org.kde.mac.tahoe.liquid.globalmenu")))'
+if [[ "$("$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$has_bar")" != "true" ]]; then
+    echo "-> No MangoOS menu bar yet: applying MangoOS's layout"
+    plasma-apply-lookandfeel --apply org.kde.mac-tahoe-liquid-kde.dark --resetLayout
+    sleep 3
+fi
+# The clock's font is Medium, as macOS's. Plasma's update scripts run on a
+# new account after the layout and turn that weight (500) into Regular.
+clock='for (const p of panels()) for (const w of p.widgets()) if (w.type === "org.kde.plasma.digitalclock") {
+    w.currentConfigGroup = ["Appearance"]; w.writeConfig("fontWeight", 500); w.writeConfig("fontSize", 7); w.reloadConfig(); }'
+"$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$clock" >/dev/null || true
+
+# A Plasma dock left over from Tahoe hands its apps to the MangoOS Dock.
+bash "$OURS/dock-handover.sh" || true
+
+echo "-> Theme switcher (light/dark follows the time of day)"
+mac-tahoe-theme-switch auto install || echo "   theme switcher reported a problem"
+
+echo "-> App names, text rendering, Finder as the file manager"
+bash "$OURS/rename-apps.sh" || true
+bash "$OURS/font-rendering.sh" || true
+xdg-mime default org.mangoos.Finder.desktop inode/directory || true
+
+echo "-> Finder's menus in the menu bar"
+# Finder started with the session, possibly before the menu bar could take
+# its menus; started again, it hands them over.
+if pgrep -x mangoos-finder >/dev/null; then
+    pkill -x mangoos-finder
+    sleep 1
+fi
+setsid mangoos-finder --desktop >/dev/null 2>&1 < /dev/null &
+
+touch "$MARK"
+echo "== done: $(date)"

@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""MangoOS: the login screen at boot shows the lock screen's wallpaper (as
+on macOS). Reads this user's lock screen wallpaper and, if it changed since
+last time, hands it to the system (mangoos-login-wallpaper, through pkexec).
+Runs at login and whenever System Settings changes the lock screen.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+HOME = Path.home()
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "mangoos/login-wallpaper"
+HELPER = "/usr/libexec/mangoos-login-wallpaper"
+PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".jxl", ".avif")
+
+
+def read(*groups: str, key: str, default: str = "") -> str:
+    args = ["kreadconfig6", "--file", "kscreenlockerrc"]
+    for group in groups:
+        args += ["--group", group]
+    result = subprocess.run(args + ["--key", key, "--default", default], capture_output=True, text=True)
+    return result.stdout.strip()
+
+
+def dark() -> bool:
+    scheme = subprocess.run(["kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"],
+                            capture_output=True, text=True).stdout.strip()
+    return not scheme.endswith("Light")
+
+
+def picture(value: str) -> Path | None:
+    """The picture file for a wallpaper setting: a file, or a wallpaper
+    package (its dark or light version, the largest size)."""
+    path = Path(unquote(urlparse(value).path) if value.startswith("file:") else value)
+    if path.is_file():
+        return path
+    if (path / "contents").is_dir():
+        folders = ["images_dark", "images"] if dark() else ["images", "images_dark"]
+        for folder in folders:
+            files = [f for f in (path / "contents" / folder).glob("*") if f.suffix.lower() in PICTURES]
+            if files:
+                def area(f: Path) -> int:
+                    try:
+                        w, h = f.stem.split("x")
+                        return int(w) * int(h)
+                    except ValueError:
+                        return 0
+                return max(files, key=area)
+    return None
+
+
+def main() -> int:
+    plugin = read("Greeter", key="WallpaperPlugin", default="org.kde.image")
+    if plugin == "org.kde.color":
+        color = read("Greeter", "Wallpaper", "org.kde.color", "General", key="Color", default="0,0,0")
+        try:
+            r, g, b = (int(c) for c in color.split(",")[:3])
+            color = f"#{r:02x}{g:02x}{b:02x}"
+        except ValueError:
+            pass
+        token, run = "color " + color, [HELPER, "color", color]
+        data = None
+    else:
+        source = picture(read("Greeter", "Wallpaper", "org.kde.image", "General", key="Image"))
+        if source is None:
+            return 0   # nothing to show (or a kind of wallpaper the login screen can't)
+        data = source.read_bytes()
+        token, run = "image " + hashlib.sha256(data).hexdigest(), [HELPER, "image"]
+    try:
+        if STATE.read_text() == token and "--force" not in sys.argv:
+            return 0
+    except OSError:
+        pass
+    result = subprocess.run(["pkexec", *run], input=data)
+    if result.returncode == 0:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.write_text(token)
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

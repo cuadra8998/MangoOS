@@ -1,0 +1,10 @@
+# MangoOS's default Dock for new users (Finder and Launchpad always come
+# first). Apps that aren't installed are skipped until they are.
+preferred://filemanager
+applications:org.mangoos.Launchpad.desktop
+applications:org.mozilla.firefox.desktop
+applications:org.kde.gwenview.desktop
+applications:org.kde.haruna.desktop
+applications:io.github.kolunmi.Bazaar.desktop
+applications:steam.desktop
+applications:org.mangoos.SystemSettings.desktop

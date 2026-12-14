@@ -1,0 +1,22 @@
+# MangoOS defaults for every user (merged over Bazzite's /etc/xdg/kdeglobals
+# at build time). A user's own ~/.config/kdeglobals still wins.
+[KDE]
+LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark
+widgetStyle=MacTahoeDark
+SingleClick=false
+
+[General]
+ColorScheme=MacTahoeLiquidKdeDark
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+taskbarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=Adwaita Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=MacTahoeLiquidKde-Icons-dark
+
+[Sounds]
+Enable=true
+Theme=MangoOS

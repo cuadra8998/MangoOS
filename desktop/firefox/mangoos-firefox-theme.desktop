@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MangoOS Firefox theme
+Comment=Gives Firefox Tahoe's Safari-style theme
+Exec=/usr/libexec/mangoos-firefox-theme
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

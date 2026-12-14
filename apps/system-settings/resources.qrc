@@ -45,5 +45,27 @@
     <file>images/focus-moon.svg</file>
     <file>images/linux-penguin.svg</file>
     <file>images/mangoos-logo.svg</file>
+    <file>images/sidebar/wifi.svg</file>
+    <file>images/sidebar/bluetooth.svg</file>
+    <file>images/sidebar/network.svg</file>
+    <file>images/sidebar/vpn.svg</file>
+    <file>images/sidebar/battery.svg</file>
+    <file>images/sidebar/general.svg</file>
+    <file>images/sidebar/accessibility.svg</file>
+    <file>images/sidebar/appearance.svg</file>
+    <file>images/sidebar/dock.svg</file>
+    <file>images/sidebar/displays.svg</file>
+    <file>images/sidebar/menubar.svg</file>
+    <file>images/sidebar/wallpaper.svg</file>
+    <file>images/sidebar/notifications.svg</file>
+    <file>images/sidebar/sound.svg</file>
+    <file>images/sidebar/lockscreen.svg</file>
+    <file>images/sidebar/privacy.svg</file>
+    <file>images/sidebar/users.svg</file>
+    <file>images/sidebar/keyboard.svg</file>
+    <file>images/sidebar/mouse.svg</file>
+    <file>images/sidebar/trackpad.svg</file>
+    <file>images/sidebar/printers.svg</file>
+    <file>images/sidebar/gamecontrollers.svg</file>
   </qresource>
 </RCC>

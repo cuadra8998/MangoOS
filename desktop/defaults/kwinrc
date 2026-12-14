@@ -1,5 +1,5 @@
 # MangoOS defaults for every user: Tahoe's window buttons and decoration,
-# Liquid Glass, rounded corners and the MangoOS Genie.
+# Liquid Glass, rounded corners and the MangoOS Genie; no Sliding Notifications.
 [org.kde.kdecoration2]
 BorderSize=Tiny
 ButtonsOnLeft=XIA
@@ -15,6 +15,9 @@ mttkde_controlcenter_transitionEnabled=true
 magiclampEnabled=false
 squashEnabled=false
 mangoos_genieEnabled=true
+# Notification Center is a notification window: this effect flew it in
+# across the screen from the left. (Banners then appear without sliding.)
+slidingnotificationsEnabled=false
 
 [Effect-mangoos_genie]
 AnimationDuration=400

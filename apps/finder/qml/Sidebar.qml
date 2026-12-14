@@ -104,8 +104,10 @@ Item {
             readonly property string iconName: modelData.iconName
             readonly property bool ejectable: modelData.ejectable
             readonly property int placeRow: modelData.row
-            readonly property bool current: String(url) === String(sidebar.currentUrl)
-                || (String(url) === "file:///" && String(sidebar.currentUrl) === String(host.macintoshHD()))
+            // Unmounted drives have no URL yet: never "current", or every one of
+            // them would light up together.
+            readonly property bool current: String(url) !== "" && (String(url) === String(sidebar.currentUrl)
+                || (String(url) === "file:///" && String(sidebar.currentUrl) === String(host.macintoshHD())))
             width: list.width
             height: sidebar.rowHeight + (firstInSection ? 30 : 0)
             Text {

@@ -34,31 +34,13 @@ SettingsPage {
     function appName(id) { return info(id).name; }
 
     // ---- Heading ---------------------------------------------------------------------------
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: 10
-        Layout.bottomMargin: 6
-        spacing: 6
-        Rectangle {
-            Layout.alignment: Qt.AlignHCenter
-            implicitWidth: 56; implicitHeight: 56
-            radius: 14
-            color: "#5e5ce6"
-            Kirigami.Icon { anchors.centerIn: parent; width: 30; height: 30; source: Qt.resolvedUrl("../images/focus-moon.svg"); isMask: true; color: "white" }
-        }
-        QQC2.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: i18n("Focus")
-            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-            font.weight: Font.DemiBold
-        }
-        QQC2.Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            opacity: 0.6
-            text: i18n("Silence notifications while you work or play. Focus can turn on by itself when you start a game or share your screen.")
-        }
+    hasHeader: true
+    PageHeader {
+        title: i18n("Focus")
+        tint: "#5e5ce6"
+        iconSource: Qt.resolvedUrl("../images/focus-moon.svg")
+        iconScale: 0.54
+        text: i18n("Silence notifications while you work or play. Focus can turn on by itself when you start a game or share your screen.")
     }
 
     // ---- Do Not Disturb ------------------------------------------------------------------------

@@ -14,37 +14,45 @@ QQC2.ItemDelegate {
     property color tint: "#8e8e93"
     property bool separator: true
     Layout.fillWidth: true
-    implicitHeight: 40
+    // macOS 26: 43-point rows, 20-point tiles; 13-point Inter takes the
+    // width SF Pro's text does there.
+    implicitHeight: 43
     leftPadding: 10; rightPadding: 10
     hoverEnabled: true
-    background: Rectangle {
-        color: Kirigami.Theme.textColor
-        opacity: row.down ? 0.10 : row.hovered ? 0.05 : 0
+    readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            color: Kirigami.Theme.textColor
+            opacity: row.down ? 0.10 : row.hovered ? 0.05 : 0
+        }
+        // The divider spans the row, inset like the content (as on macOS).
+        // (Inside the hover fill above it was as transparent as that.)
         Rectangle {
             visible: row.separator
             anchors.bottom: parent.bottom
-            anchors.left: parent.left; anchors.leftMargin: 44
-            anchors.right: parent.right; anchors.rightMargin: 12
+            anchors.left: parent.left; anchors.leftMargin: row.leftPadding
+            anchors.right: parent.right; anchors.rightMargin: row.rightPadding
             height: 1
-            color: Qt.rgba(0.5, 0.5, 0.5, 0.18)
+            color: row.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.1)
         }
     }
     contentItem: RowLayout {
         spacing: 10
         Rectangle {
-            implicitWidth: 24; implicitHeight: 24
-            radius: 6
+            implicitWidth: 21; implicitHeight: 21
+            radius: 5.5
             color: row.tint
             Kirigami.Icon {
                 anchors.centerIn: parent
-                width: 16; height: 16
+                width: 14; height: 14
                 source: row.iconName
                 isMask: true
                 color: "white"
             }
         }
-        QQC2.Label { text: row.label; Layout.fillWidth: true; elide: Text.ElideRight }
-        QQC2.Label { visible: row.value !== ""; text: row.value; opacity: 0.55 }
+        QQC2.Label { text: row.label; Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 13 }
+        QQC2.Label { visible: row.value !== ""; text: row.value; opacity: 0.55; font.pixelSize: 13 }
         Kirigami.Icon {
             implicitWidth: 14; implicitHeight: 14
             source: "go-next-symbolic"

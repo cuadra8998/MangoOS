@@ -11,7 +11,7 @@ ColumnLayout {
     property string footer
     default property alias rows: inner.data
     Layout.fillWidth: true
-    Layout.topMargin: title ? 18 : 8
+    Layout.topMargin: title ? 18 : 4  // groups 10 points apart, as on macOS
     spacing: 6
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
 

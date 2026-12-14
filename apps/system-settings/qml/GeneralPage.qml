@@ -12,31 +12,11 @@ SettingsPage {
 
     function open(target, title) { applicationWindow().openSubpage(target, title); }
 
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: 10
-        Layout.bottomMargin: 6
-        spacing: 6
-        Rectangle {
-            Layout.alignment: Qt.AlignHCenter
-            implicitWidth: 56; implicitHeight: 56
-            radius: 14
-            color: "#8e8e93"
-            Kirigami.Icon { anchors.centerIn: parent; width: 34; height: 34; source: "configure-symbolic"; isMask: true; color: "white" }
-        }
-        QQC2.Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: i18n("General")
-            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-            font.weight: Font.DemiBold
-        }
-        QQC2.Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            opacity: 0.6
-            text: i18n("Manage your overall setup and preferences, such as software updates, language, startup items and more.")
-        }
+    hasHeader: true
+    PageHeader {
+        title: i18n("General")
+        iconSource: "configure-symbolic"
+        text: i18n("Manage your overall setup and preferences, such as software updates, language, startup items and more.")
     }
 
     SettingsGroup {

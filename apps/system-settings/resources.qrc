@@ -3,6 +3,7 @@
   <qresource prefix="/">
     <file>qml/Main.qml</file>
     <file>qml/GeneralPage.qml</file>
+    <file>qml/PageHeader.qml</file>
     <file>qml/AboutPage.qml</file>
     <file>qml/SettingsLinkRow.qml</file>
     <file>qml/SoftwareUpdatePage.qml</file>

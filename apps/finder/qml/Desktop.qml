@@ -78,7 +78,7 @@ Window {
     Component.onCompleted: { fadeInTimer.start(); host.hidePlasmaDesktopIcons(); positions = host.readJson("desktop-layout") || ({}); }
 
     // ---- Contents --------------------------------------------------------------------
-    // MangoOS shows Macintosh HD on the desktop by default.
+    // MangoOS shows Mango HD on the desktop by default.
     readonly property var defaults: ({ harddisks: true, external: true, cds: true, servers: false })
     property var volumes: []
     function refreshVolumes() {

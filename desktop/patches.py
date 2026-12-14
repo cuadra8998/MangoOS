@@ -240,6 +240,65 @@ PATCHES = [
      '    system = [Path(p) / "kwinrc" for p in reversed(\n'
      '        (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":")) if p]  # MangoOS\n'
      '    for path in (*system, config / "kdedefaults/kwinrc", config / "kwinrc"):\n'),
+    # Notification Center's clear button, as on macOS: an ⊗ that widens into
+    # "Clear All" while the pointer is on it. (Control Center's list keeps
+    # the plain ⊗.) Its glass grows with it.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (glass)",
+     '        areas.push({x:clear.mapToItem(view,0,0).x, y:clear.mapToItem(view,0,0).y, width:20, height:20, radius:10});\n',
+     '        areas.push({x:clear.mapToItem(view,0,0).x, y:clear.mapToItem(view,0,0).y, width:clear.width, height:20, radius:10});\n'),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (size)",
+     '            implicitWidth: 20; implicitHeight: 20\n            Accessible.name: i18n("Clear History")\n',
+     '            readonly property bool expanded: view.standalone && (hovered || visualFocus)  // MangoOS\n'
+     '            implicitWidth: expanded ? clearText.implicitWidth + 20 : 20; implicitHeight: 20\n'
+     '            Behavior on implicitWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }\n'
+     '            Accessible.name: view.standalone ? i18n("Clear All") : i18n("Clear History")\n'),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (label)",
+     '            contentItem: Kirigami.Icon {\n                id: clearMark\n',
+     '            contentItem: Item {\n'
+     '              Text {\n'
+     '                id: clearText\n'
+     '                anchors.centerIn: parent\n'
+     '                visible: clear.expanded\n'
+     '                text: i18n("Clear All")\n'
+     '                color: clearMark.color\n'
+     '                font.family: "SF Pro Text"; font.pixelSize: 11; font.weight: Font.DemiBold\n'
+     '              }\n'
+     '              Kirigami.Icon {\n'
+     '                id: clearMark\n'
+     '                anchors.fill: parent\n'
+     '                visible: !clear.expanded\n'),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (close)",
+     '                        ? popup.foregroundFor(clearMark, base) : base;\n                }\n            }\n'
+     '            onClicked: view.history.clear(Notifications.Notifications.ClearExpired)\n',
+     '                        ? popup.foregroundFor(clearMark, base) : base;\n                }\n            }\n'
+     '            }  // MangoOS: end of the Clear All label\n'
+     '            onClicked: view.history.clear(Notifications.Notifications.ClearExpired)\n'),
+    # The menu bar's date and time opens Notification Center, as on macOS
+    # (the calendar is one of its widgets), instead of Tahoe's calendar popup.
+    # Without the notifications widget on the panel, the calendar popup stays.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/StatusTrayStyle.qml", "clock opens Notification Center (find it)",
+     '                clock: style.clock\n',
+     '                clock: style.clock\n'
+     '                notificationCenter: style.applet("org.kde.mac-tahoe-liquid-kde.notifications")  // MangoOS\n'),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/PanelCalendar.qml", "clock opens Notification Center (open it)",
+     '    required property Item clock\n',
+     '    required property Item clock\n'
+     '    property Item notificationCenter: null  // MangoOS\n'
+     '    function toggle() {\n'
+     '        if (notificationCenter?.plasmoid) notificationCenter.plasmoid.activated();\n'
+     '        else popup.visible = !popup.visible;\n'
+     '    }\n'),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/PanelCalendar.qml", "clock opens Notification Center (click)",
+     '        Accessible.onPressAction: popup.visible = !popup.visible\n'
+     '        Keys.onSpacePressed: popup.visible = !popup.visible\n'
+     '        Keys.onReturnPressed: popup.visible = !popup.visible\n'
+     '        acceptedButtons: Qt.LeftButton\n'
+     '        onClicked: popup.visible = !popup.visible\n',
+     '        Accessible.onPressAction: calendar.toggle()\n'
+     '        Keys.onSpacePressed: calendar.toggle()\n'
+     '        Keys.onReturnPressed: calendar.toggle()\n'
+     '        acceptedButtons: Qt.LeftButton\n'
+     '        onClicked: calendar.toggle()\n'),
 ]
 
 

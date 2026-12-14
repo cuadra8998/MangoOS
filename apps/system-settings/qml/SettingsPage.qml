@@ -20,6 +20,10 @@ Kirigami.ScrollablePage {
         try { return JSON.parse(out); } catch (e) { return null; }
     }
 
+    // Content 20 points in from the sidebar and the window's edge, as on
+    // macOS (the scroll bar floats over it rather than taking room).
+    leftPadding: 14; rightPadding: 13
+
     ColumnLayout {
         id: column
         width: Math.min(page.width - 40, 680)

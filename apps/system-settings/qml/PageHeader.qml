@@ -17,9 +17,9 @@ Rectangle {
     property real iconScale: 0.6
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     Layout.fillWidth: true
-    Layout.topMargin: 0
-    Layout.bottomMargin: 4
-    implicitHeight: column.implicitHeight + 40
+    Layout.topMargin: -6
+    Layout.bottomMargin: -5
+    implicitHeight: column.implicitHeight + 42
     radius: 14
     // The same fill as the groups below it.
     color: dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.04)
@@ -28,7 +28,7 @@ Rectangle {
 
     ColumnLayout {
         id: column
-        x: 24; y: 20
+        x: 24; y: 24
         width: parent.width - 48
         spacing: 6
         Rectangle {
@@ -46,7 +46,7 @@ Rectangle {
         }
         QQC2.Label {
             Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: 2
+            Layout.topMargin: 4
             text: header.title
             font.pixelSize: 21
             font.weight: Font.Bold
@@ -54,6 +54,7 @@ Rectangle {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
+            Layout.topMargin: -6
             wrapMode: Text.Wrap
             opacity: 0.6
             font.pixelSize: 12

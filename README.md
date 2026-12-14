@@ -54,10 +54,10 @@ MangoOS moves those system parts into the image itself:
 | Where | What |
 | --- | --- |
 | **Image** (`Containerfile`, `build/`) | Tahoe's build and runtime packages, plus its compiled system components: Liquid dock and widgets, global menu, acrylic glass and rounded-corner KWin effects, Kvantum engine. |
-| **Your desktop** (`desktop-install.sh`) | The regular Tahoe installer for everything per-user: layout, themes, icons, fonts, Firefox, GTK, wallpapers. |
+| **Image, as defaults for every user** (`build/new-user-defaults.sh`, `build/free-assets.sh`) | Everything Tahoe's installer used to set up per user: layout, themes, icons, fonts, sounds, wallpapers, Firefox. KDE reads these when a user has no settings of their own, so your own `~/.config` always wins. |
+| **First login** (`desktop/mangoos-first-login.sh`, runs once) | The last touches that need your own session: Tahoe's light/dark switcher, Kvantum and GTK, macOS app names, Finder as the file manager. |
 
-Both sides use the same pinned Tahoe commit (`TAHOE_COMMIT` in the
-`Containerfile`).
+There is no installer to run on the desktop any more.
 
 ## Install
 
@@ -75,14 +75,12 @@ Both sides use the same pinned Tahoe commit (`TAHOE_COMMIT` in the
    systemctl reboot
    ```
 
-2. **Run the desktop part** (it asks for your password once to unlock `/usr`
-   temporarily, then opens the Tahoe installer; choose **Express**):
+2. **Log in.** That's it: MangoOS is there from the first frame, and the
+   first-login step finishes the rest in the background.
 
-   ```bash
-   mangoos-desktop-install
-   ```
-
-3. **Reboot** once the installer finishes.
+> **`mangoos-desktop-install` is deprecated.** Older MangoOS builds needed
+> it to run Tahoe's installer on the desktop; everything it did now ships in
+> the image. It's still included for now, but you don't need to run it.
 
 ### Going back
 
@@ -109,8 +107,7 @@ GitHub Actions rebuilds the image every day from the latest Bazzite
 (`.github/workflows/build.yml`), so `rpm-ostree upgrade` / Bazzite's
 automatic updates keep working once you are rebased onto the published image.
 
-To move to a newer Tahoe release, bump `TAHOE_COMMIT` in the `Containerfile`,
-then rerun `desktop-install.sh` after updating.
+To move to a newer Tahoe release, bump `TAHOE_COMMIT` in the `Containerfile`.
 
 ## Credits
 

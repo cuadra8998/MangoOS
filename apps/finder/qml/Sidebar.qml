@@ -12,7 +12,7 @@ Item {
     // Sizes measured off macOS 26 (Medium: 32-point rows, 19-point symbols).
     readonly property int rowIcon: iconSizeName === "small" ? 16 : iconSizeName === "large" ? 22 : 19
     readonly property int rowHeight: iconSizeName === "small" ? 27 : iconSizeName === "large" ? 38 : 32
-    readonly property int rowFont: iconSizeName === "small" ? 13 : iconSizeName === "large" ? 16 : 15
+    readonly property int rowFont: iconSizeName === "small" ? 12 : iconSizeName === "large" ? 15 : 13  // as wide as macOS's (Inter runs wider than SF Pro)
     property url currentUrl
     signal placeClicked(url url)
     // Finder Settings > Sidebar: which kinds of entries show. Defaults follow

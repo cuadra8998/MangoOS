@@ -6,12 +6,14 @@ widgetStyle=MacTahoeDark
 SingleClick=false
 
 [General]
+# Inter Medium: at 13 points it takes the weight macOS's text has (regular
+# Inter looks thin and gray beside it).
 ColorScheme=MacTahoeLiquidKdeDark
-font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-taskbarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
-smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+font=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
+taskbarFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 fixed=Adwaita Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
 [Icons]

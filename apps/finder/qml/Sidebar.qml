@@ -26,6 +26,32 @@ Item {
     property var entries: []
     Component.onCompleted: refresh()
     Connections { target: places; function onSidebarChanged() { sidebar.refresh(); } }
+
+    // ---- Drives that aren't mounted yet ---------------------------------------------
+    // Clicking one mounts it, then opens it once it's ready (as on macOS).
+    property int pendingOpenRow: -1
+    function openPlace(entry) {
+        if (entry.tag) { placeClicked(host.tagFolder(entry.tag)); return; }
+        if (entry.mountable) { mountPlace(entry, true); return; }
+        placeClicked(entry.url);
+    }
+    function mountPlace(entry, openAfter) {
+        pendingOpenRow = openAfter ? entry.row : -1;
+        places.mount(entry.row);
+    }
+    Connections {
+        target: places
+        function onVolumeMounted(row, url) {
+            if (row !== sidebar.pendingOpenRow) return;
+            sidebar.pendingOpenRow = -1;
+            sidebar.placeClicked(url);
+        }
+        function onMountFailed(message) {
+            sidebar.pendingOpenRow = -1;
+            mountError.text = message;
+            mountError.open();
+        }
+    }
     Connections { target: host; function onSettingsChanged() { sidebar.refresh(); } }
 
     // ---- Traffic lights -------------------------------------------------------
@@ -97,7 +123,17 @@ Item {
                 width: parent.width
                 height: sidebar.rowHeight
                 HoverHandler { id: rowHover }
-                TapHandler { onTapped: sidebar.placeClicked(place.modelData.tag ? host.tagFolder(place.modelData.tag) : place.url) }
+                TapHandler { onTapped: sidebar.openPlace(place.modelData) }
+                // Drives get Open, Mount and Eject on a right-click.
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    enabled: place.modelData.mountable || place.ejectable
+                    onTapped: (eventPoint) => {
+                        driveMenu.entry = place.modelData;
+                        const p = rowBox.mapToItem(sidebar, eventPoint.position.x, eventPoint.position.y);
+                        driveMenu.popup(p.x, p.y);
+                    }
+                }
                 FolderDrop { id: placeDrop; anchors.fill: parent; target: place.url }
             }
             Rectangle {
@@ -148,6 +184,46 @@ Item {
                 color: Ink.wash(0.55)
                 TapHandler { onTapped: places.eject(place.placeRow) }
             }
+        }
+    }
+
+    FinderMenu {
+        id: driveMenu
+        property var entry: null
+        FinderMenuItem {
+            text: qsTr("Open")
+            icon.name: "document-open-symbolic"
+            onTriggered: sidebar.openPlace(driveMenu.entry)
+        }
+        FinderMenuItem {
+            visible: !!driveMenu.entry && driveMenu.entry.mountable
+            text: qsTr("Mount “%1”").arg(driveMenu.entry ? driveMenu.entry.name : "")
+            icon.name: "drive-harddisk-symbolic"
+            onTriggered: sidebar.mountPlace(driveMenu.entry, false)
+        }
+        FinderSeparator { visible: !!driveMenu.entry && driveMenu.entry.ejectable }
+        FinderMenuItem {
+            visible: !!driveMenu.entry && driveMenu.entry.ejectable
+            text: qsTr("Eject “%1”").arg(driveMenu.entry ? driveMenu.entry.name : "")
+            icon.name: "media-eject-symbolic"
+            onTriggered: places.eject(driveMenu.entry.row)
+        }
+    }
+
+    // Why a drive couldn't be mounted (wrong password, unsupported format...).
+    QQC2.Popup {
+        id: mountError
+        property alias text: errorText.text
+        x: 10; y: sidebar.height - height - 10
+        width: sidebar.width - 20
+        padding: 10
+        closePolicy: QQC2.Popup.CloseOnPressOutside | QQC2.Popup.CloseOnEscape
+        background: Rectangle { radius: 10; color: Ink.tint(0.97); border.color: Ink.wash(0.13) }
+        contentItem: Text {
+            id: errorText
+            wrapMode: Text.Wrap
+            color: Ink.text
+            font.pixelSize: 12
         }
     }
 }

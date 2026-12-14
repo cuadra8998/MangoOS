@@ -372,9 +372,24 @@ Window {
         if (v.category === "servers") return "network-server";
         return v.iconName || "media-optical";
     }
+    // A drive that isn't mounted has no folder yet: mount it, then open it.
+    property int pendingOpenRow: -1
     function openVolume(v) {
-        if (!v.mounted) places.mount(v.row);
+        if (!v.mounted) {
+            pendingOpenRow = v.row;
+            places.mount(v.row);
+            return;
+        }
         host.newWindow(String(v.url) === "file:///" ? host.macintoshHD() : v.url);
+    }
+    Connections {
+        target: places
+        function onVolumeMounted(row, url) {
+            if (row !== desk.pendingOpenRow) return;
+            desk.pendingOpenRow = -1;
+            host.newWindow(url);
+        }
+        function onMountFailed(message) { desk.pendingOpenRow = -1; }
     }
 
     // ---- The icons ------------------------------------------------------------------------
@@ -772,6 +787,12 @@ Window {
         id: volumeMenu
         property var volume: null
         FinderMenuItem { text: qsTr("Open"); icon.name: "document-open-symbolic"; onTriggered: desk.openVolume(volumeMenu.volume) }
+        FinderMenuItem {
+            visible: !!volumeMenu.volume && !volumeMenu.volume.mounted
+            text: qsTr("Mount “%1”").arg(volumeMenu.volume ? volumeMenu.volume.name : "")
+            icon.name: "drive-harddisk-symbolic"
+            onTriggered: places.mount(volumeMenu.volume.row)
+        }
         FinderSeparator { visible: !!volumeMenu.volume && volumeMenu.volume.ejectable }
         FinderMenuItem {
             visible: !!volumeMenu.volume && volumeMenu.volume.ejectable

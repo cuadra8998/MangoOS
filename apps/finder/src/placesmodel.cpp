@@ -18,6 +18,12 @@ PlacesModel::PlacesModel(QObject *parent)
         connect(this, signal, this, &PlacesModel::sidebarChanged);
     connect(this, &QAbstractItemModel::dataChanged, this, &PlacesModel::sidebarChanged);
     connect(this, &QAbstractItemModel::modelReset, this, &PlacesModel::sidebarChanged);
+    // A drive only has a folder to open once it's mounted.
+    connect(this, &KFilePlacesModel::setupDone, this, [this](const QModelIndex &i, bool success) {
+        if (success)
+            Q_EMIT volumeMounted(i.row(), url(i));
+    });
+    connect(this, &KFilePlacesModel::errorMessage, this, &PlacesModel::mountFailed);
 }
 
 // Which Finder Settings > Sidebar switch an entry belongs to.
@@ -107,8 +113,12 @@ QVariantList PlacesModel::volumes() const
 void PlacesModel::mount(int row)
 {
     const QModelIndex i = index(row, 0);
+    if (!i.isValid())
+        return;
     if (setupNeeded(i))
         requestSetup(i);
+    else
+        Q_EMIT volumeMounted(row, url(i)); // already mounted: open it right away
 }
 
 QVariantList PlacesModel::sidebar() const
@@ -135,6 +145,7 @@ QVariantList PlacesModel::sidebar() const
                           {QStringLiteral("name"), name}, {QStringLiteral("url"), u},
                           {QStringLiteral("iconName"), data(i, IconRole2)}, {QStringLiteral("row"), r},
                           {QStringLiteral("ejectable"), data(i, EjectableRole)},
+                          {QStringLiteral("mountable"), isDevice(i) && setupNeeded(i)},
                           {QStringLiteral("category"), category(i)}};
         // Recents leads the Favorites, as on macOS.
         if (u.scheme() == QLatin1String("recentdocuments")) favorites.prepend(entry);
@@ -147,7 +158,8 @@ QVariantList PlacesModel::sidebar() const
         tags << QVariantMap{{QStringLiteral("section"), tr("Tags")}, {QStringLiteral("name"), name},
                             {QStringLiteral("url"), QUrl(QStringLiteral("tags:/") + name)}, {QStringLiteral("iconName"), QString()},
                             {QStringLiteral("tag"), name}, {QStringLiteral("row"), -1},
-                            {QStringLiteral("ejectable"), false}, {QStringLiteral("category"), QStringLiteral("tags")}};
+                            {QStringLiteral("ejectable"), false}, {QStringLiteral("mountable"), false},
+                            {QStringLiteral("category"), QStringLiteral("tags")}};
     }
     return favorites + locations + tags;
 }

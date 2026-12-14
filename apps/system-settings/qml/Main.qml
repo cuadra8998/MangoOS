@@ -16,10 +16,20 @@ import org.kde.mac.tahoe.launcher as Native
 Kirigami.AbstractApplicationWindow {
     id: window
     title: currentSection ? currentSection.title : i18n("System Settings")
-    width: 920
-    height: 660
-    minimumWidth: 760
+    // macOS 26's size; as there, the width is fixed and only the height changes.
+    width: 723
+    height: 625
+    minimumWidth: 723
+    maximumWidth: 723
     minimumHeight: 480
+    // Zoom (the green light, or a double-click on the toolbar) makes the
+    // window as tall as the screen allows, and back.
+    property int unzoomedHeight: 625
+    function zoom() {
+        const full = Screen.desktopAvailableHeight - 20;
+        if (height < full - 2) { unzoomedHeight = height; y = Math.max(0, Screen.virtualY + 10); height = full; }
+        else height = unzoomedHeight;
+    }
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
@@ -271,7 +281,7 @@ Kirigami.AbstractApplicationWindow {
                 model: [
                     { color: "#ff5f57", glyph: "×", action: () => window.close() },
                     { color: "#febc2e", glyph: "−", action: () => window.showMinimized() },
-                    { color: "#28c840", glyph: "+", action: () => window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized() },
+                    { color: "#28c840", glyph: "+", action: () => window.zoom() },
                 ]
                 delegate: Rectangle {
                     required property var modelData
@@ -290,17 +300,18 @@ Kirigami.AbstractApplicationWindow {
             }
         }
 
-        // The search pill.
+        // The search pill. (Positions laid over macOS 26: search centred 75
+        // points down, the account 120, the first section 173.)
         QQC2.TextField {
             id: search
-            x: 10; y: 44
+            x: 10; y: 54
             width: parent.width - 20
-            height: 30
+            height: 28
             leftPadding: 30
             placeholderText: i18n("Search")
             onTextChanged: window.searchText = text.toLowerCase()
             background: Rectangle {
-                radius: 15
+                radius: 14
                 color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
                 Kirigami.Icon {
                     x: 9; anchors.verticalCenter: parent.verticalCenter
@@ -311,10 +322,56 @@ Kirigami.AbstractApplicationWindow {
             }
         }
 
+        // The account, under the search as on macOS: picture, name, "Account".
+        // Opens Users & Groups.
+        Item {
+            id: account
+            readonly property var me: moduleHost.users().find(p => p.current) || null
+            x: 8; y: 91
+            width: parent.width - 16
+            height: 44
+            visible: window.searchText === "" && me !== null
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                color: Kirigami.Theme.textColor
+                opacity: accountTap.pressed ? 0.10 : accountHover.hovered ? 0.05 : 0
+            }
+            Kirigami.Avatar {
+                id: picture
+                x: 9
+                anchors.verticalCenter: parent.verticalCenter
+                width: 36; height: 36
+                source: account.me ? account.me.icon : ""
+                name: account.me ? (account.me.realName || account.me.userName) : ""
+            }
+            Column {
+                anchors.left: picture.right
+                anchors.leftMargin: 9
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 1
+                QQC2.Label {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: account.me ? (account.me.realName || account.me.userName) : ""
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                }
+                QQC2.Label {
+                    text: i18n("Account")
+                    opacity: 0.55
+                    font.pixelSize: 11
+                }
+            }
+            HoverHandler { id: accountHover }
+            TapHandler { id: accountTap; onTapped: window.openPage("users") }
+        }
+
         ListView {
             id: list
             anchors.fill: parent
-            anchors.topMargin: 84
+            anchors.topMargin: window.searchText === "" ? 136 : 84
             anchors.leftMargin: 8
             anchors.rightMargin: 8
             anchors.bottomMargin: 8
@@ -396,7 +453,7 @@ Kirigami.AbstractApplicationWindow {
         anchors.top: parent.top
         height: 58
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }
-        TapHandler { onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized() }
+        TapHandler { onDoubleTapped: window.zoom() }
 
         component NavButton: Item {
             id: nav
@@ -512,12 +569,8 @@ Kirigami.AbstractApplicationWindow {
     // ---- Resizing from the edges (the window has no frame) --------------------------------------------
     Repeater {
         model: [
-            { edges: Qt.LeftEdge, x: 0, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
-            { edges: Qt.RightEdge, x: -6, y: 8, w: 6, h: -16, cursor: Qt.SizeHorCursor },
             { edges: Qt.BottomEdge, x: 8, y: -6, w: -16, h: 6, cursor: Qt.SizeVerCursor },
             { edges: Qt.TopEdge, x: 8, y: 0, w: -16, h: 4, cursor: Qt.SizeVerCursor },
-            { edges: Qt.BottomEdge | Qt.RightEdge, x: -12, y: -12, w: 12, h: 12, cursor: Qt.SizeFDiagCursor },
-            { edges: Qt.BottomEdge | Qt.LeftEdge, x: 0, y: -12, w: 12, h: 12, cursor: Qt.SizeBDiagCursor },
         ]
         delegate: MouseArea {
             required property var modelData

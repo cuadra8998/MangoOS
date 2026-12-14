@@ -90,7 +90,9 @@ Item {
     ListView {
         id: list
         anchors.fill: parent
-        anchors.topMargin: 48
+        // Laid over macOS 26: first heading centred 63 points down, rows 32
+        // apart, a heading 8 points above each section's first row.
+        anchors.topMargin: 31  // the sidebar panel itself starts 8 points down
         anchors.leftMargin: 10
         anchors.rightMargin: 10
         clip: true
@@ -112,14 +114,14 @@ Item {
             readonly property bool current: String(url) !== "" && (String(url) === String(sidebar.currentUrl)
                 || (String(url) === "file:///" && String(sidebar.currentUrl) === String(host.macintoshHD())))
             width: list.width
-            height: sidebar.rowHeight + (firstInSection ? 34 : 0)
+            height: sidebar.rowHeight + (firstInSection ? 32 : 0)
             Text {
                 visible: place.firstInSection
                 x: 8
-                y: place.index === 0 ? 8 : 12
+                y: 24 - height / 2
                 text: place.modelData.section
                 color: Ink.wash(0.42)
-                font.pixelSize: 13
+                font.pixelSize: 11
                 font.weight: Font.DemiBold
             }
             Item {
@@ -164,7 +166,7 @@ Item {
                 source: (place.iconName || "folder") + "-symbolic"
                 fallback: place.iconName || "folder"
                 isMask: true
-                color: place.current ? Kirigami.Theme.highlightColor : Ink.text
+                color: place.current ? Ink.accent : Ink.text
             }
             Text {
                 anchors.left: placeIcon.right
@@ -174,7 +176,7 @@ Item {
                 anchors.verticalCenter: rowBox.verticalCenter
                 text: place.name
                 elide: Text.ElideRight
-                color: place.current ? Kirigami.Theme.highlightColor : Ink.text
+                color: place.current ? Ink.accent : Ink.text
                 font.pixelSize: sidebar.rowFont
             }
             Kirigami.Icon {

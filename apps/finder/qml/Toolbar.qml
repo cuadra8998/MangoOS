@@ -50,9 +50,9 @@ Item {
 
     Row {
         id: left
-        x: 12
+        x: 2
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 12
+        spacing: 8
         Capsule {
             width: navRow.width + 4
             Row {
@@ -67,7 +67,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: toolbar.title
             color: Ink.text
-            font.pixelSize: 17
+            font.pixelSize: 14  // as wide as macOS's title (Inter runs wider than SF Pro)
             font.weight: Font.Bold
             width: Math.min(implicitWidth, toolbar.width - right.width - 140)
             elide: Text.ElideRight

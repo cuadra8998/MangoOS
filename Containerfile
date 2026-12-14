@@ -5,7 +5,8 @@
 # macos-tahoe-liquid-kde installer would normally write into /usr with sudo:
 # its build/runtime packages and its compiled components (Liquid dock and
 # widgets, global menu, acrylic glass KWin effect, Kvantum engine, rounded
-# corners). The per-user part of the installer still runs on the desktop.
+# corners). Its per-user setup ships as defaults for every user (see
+# build/new-user-defaults.sh), so nothing has to run on the desktop.
 #
 # Build:   podman build -t localhost/bazzite-tahoe:latest .
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
@@ -18,6 +19,7 @@ ARG TAHOE_COMMIT=3875c00f5403916d7ea1b032335d119d72c42f10
 # Software Update, Startup Disk and About.
 ARG MANGOOS_VERSION=dev
 
+# Deprecated: everything it set up now ships in the image. Kept for now.
 COPY desktop-install.sh /usr/bin/mangoos-desktop-install
 COPY desktop/ /usr/share/mangoos/
 COPY desktop/mangoos-rename-apps.desktop /etc/xdg/autostart/mangoos-rename-apps.desktop

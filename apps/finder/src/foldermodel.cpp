@@ -145,7 +145,7 @@ QString FolderModel::title() const
     if (m_url.scheme() == QLatin1String("trash"))
         return tr("Trash");
     const QString name = m_url.fileName();
-    return name.isEmpty() ? (m_url.isLocalFile() ? tr("Macintosh HD") : m_url.toDisplayString()) : name;
+    return name.isEmpty() ? (m_url.isLocalFile() ? tr("Mango HD") : m_url.toDisplayString()) : name;
 }
 
 void FolderModel::setSortKey(const QString &key)

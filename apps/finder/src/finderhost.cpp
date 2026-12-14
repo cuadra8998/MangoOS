@@ -285,7 +285,7 @@ QVariantList FinderHost::pathParts(const QUrl &url) const
 {
     QVariantList parts;
     const QString hd = macintoshHD().toLocalFile();
-    const QVariantMap disk{{QStringLiteral("name"), tr("Macintosh HD")}, {QStringLiteral("url"), macintoshHD()}};
+    const QVariantMap disk{{QStringLiteral("name"), tr("Mango HD")}, {QStringLiteral("url"), macintoshHD()}};
     if (url.isLocalFile()) {
         QString path = QDir::cleanPath(url.toLocalFile());
         if (path == hd) return {disk};
@@ -309,7 +309,7 @@ QVariantList FinderHost::pathParts(const QUrl &url) const
     QUrl u = url.adjusted(QUrl::StripTrailingSlash);
     while (u.isValid() && !u.isEmpty()) {
         QString name = u.fileName();
-        if (name.isEmpty()) name = u.isLocalFile() ? tr("Macintosh HD") : (u.scheme() == QLatin1String("trash") ? tr("Trash") : u.toDisplayString());
+        if (name.isEmpty()) name = u.isLocalFile() ? tr("Mango HD") : (u.scheme() == QLatin1String("trash") ? tr("Trash") : u.toDisplayString());
         parts.prepend(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("url"), u.isLocalFile() && u.path() == QLatin1String("/") ? macintoshHD() : u}});
         const QUrl up = parentUrl(u);
         if (!up.isValid() || up == u) break;
@@ -747,7 +747,7 @@ void FinderHost::stopOperation(int id) const
 QUrl FinderHost::macintoshHD() const
 {
     // A folder of links standing for the disk's top level, like macOS.
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/mangoos/Macintosh HD");
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/mangoos/Macintosh HD");  // (shown as Mango HD; the folder keeps its name so saved places still open)
     QDir().mkpath(base);
     const QString apps = QDir::home().exists(QStringLiteral("Applications")) ? QDir::home().filePath(QStringLiteral("Applications"))
                                                                               : QStringLiteral("/usr/share/applications");

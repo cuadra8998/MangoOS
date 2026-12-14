@@ -75,7 +75,7 @@ SettingsPage {
                     Kirigami.Icon { implicitWidth: 36; implicitHeight: 36; source: "drive-harddisk" }
                     ColumnLayout {
                         spacing: 0
-                        QQC2.Label { text: i18n("Macintosh HD"); font.weight: Font.DemiBold }
+                        QQC2.Label { text: i18n("Mango HD"); font.weight: Font.DemiBold }
                         QQC2.Label {
                             opacity: 0.6
                             text: page.total ? i18n("%1 of %2 used", page.bytes(page.used), page.bytes(page.total)) : i18n("Calculating…")

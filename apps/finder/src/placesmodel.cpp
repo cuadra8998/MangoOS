@@ -32,7 +32,7 @@ QString PlacesModel::category(const QModelIndex &i) const
     const QUrl u = url(i);
     if (u.scheme() == QLatin1String("recentdocuments")) return QStringLiteral("recents");
     if (u.scheme() == QLatin1String("remote") || u.scheme() == QLatin1String("network")) return QStringLiteral("network");
-    // The system disk is Macintosh HD, whatever device backs "/".
+    // The system disk is Mango HD (macOS's Macintosh HD), whatever device backs "/".
     if (u.isLocalFile() && u.toLocalFile() == QLatin1String("/"))
         return QStringLiteral("harddisks");
     if (isDevice(i)) {
@@ -90,7 +90,7 @@ QVariantList PlacesModel::volumes() const
             continue; // unmounted internal partitions
         const QUrl u = url(i);
         QString name = KFilePlacesModel::data(i, Qt::DisplayRole).toString();
-        if (u.isLocalFile() && u.path() == QLatin1String("/")) name = tr("Macintosh HD");
+        if (u.isLocalFile() && u.path() == QLatin1String("/")) name = tr("Mango HD");
         // "494 GB, 422 GB free", like macOS's desktop item info (decimal units).
         QString capacity;
         if (u.isLocalFile() && !setupNeeded(i)) {
@@ -139,7 +139,7 @@ QVariantList PlacesModel::sidebar() const
             continue;
         QString name = KFilePlacesModel::data(i, Qt::DisplayRole).toString();
         if (u.isLocalFile() && u.path() == QLatin1String("/"))
-            name = tr("Macintosh HD");
+            name = tr("Mango HD");
         if (u.scheme() == QLatin1String("recentdocuments"))
             name = tr("Recents");
         if (name.isEmpty())

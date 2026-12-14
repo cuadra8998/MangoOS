@@ -25,12 +25,12 @@ AnimationDuration=400
 # Rounded Corners as Tahoe's installer sets it (MangoOS installs Tahoe
 # system-wide, so its per-user preset never ran): no outlines - KWin's
 # defaults drew a square black line round every window - and macOS 26's
-# 26-point squircle corners.
+# 26-point corners. A plain curve: Tahoe's 0.55 squircle came out as tight
+# as a 20-point one, where macOS's measure as a 26-point circle.
 [Round-Corners]
 Size=26
 InactiveCornerRadius=26
-UseSquircleShape=true
-Squircleness=0.55
+UseSquircleShape=false
 IncludeDialogs=false
 OutlineThickness=0
 InactiveOutlineThickness=0

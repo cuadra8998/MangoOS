@@ -10,6 +10,8 @@ GridView {
     id: grid
     property var selection
     property var folderModel
+    // "Show item info" ("3 items" under folders): off in windows, as on macOS.
+    property bool showItemInfo: false
     signal activated(int row)
     signal contextMenu(int row, point at)
     readonly property real iconSize: 64
@@ -122,7 +124,7 @@ GridView {
             elide: Text.ElideMiddle
         }
         Text {
-            visible: cell.itemInfo !== ""
+            visible: grid.showItemInfo && cell.itemInfo !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             y: label.y + label.contentHeight + 1
             text: cell.itemInfo

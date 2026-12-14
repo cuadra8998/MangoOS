@@ -9,8 +9,10 @@ Item {
     // "Sidebar icon size" (System Settings > Appearance): small, medium, large.
     property string iconSizeName: String(host.appearance("SidebarIconSize", "medium"))
     Connections { target: host; function onSettingsChanged() { sidebar.iconSizeName = String(host.appearance("SidebarIconSize", "medium")); } }
-    readonly property int rowIcon: iconSizeName === "small" ? 14 : iconSizeName === "large" ? 20 : 16
-    readonly property int rowHeight: iconSizeName === "small" ? 24 : iconSizeName === "large" ? 34 : 28
+    // Sizes measured off macOS 26 (Medium: 32-point rows, 19-point symbols).
+    readonly property int rowIcon: iconSizeName === "small" ? 16 : iconSizeName === "large" ? 22 : 19
+    readonly property int rowHeight: iconSizeName === "small" ? 27 : iconSizeName === "large" ? 38 : 32
+    readonly property int rowFont: iconSizeName === "small" ? 13 : iconSizeName === "large" ? 16 : 15
     property url currentUrl
     signal placeClicked(url url)
     // Finder Settings > Sidebar: which kinds of entries show. Defaults follow
@@ -57,8 +59,9 @@ Item {
     // ---- Traffic lights -------------------------------------------------------
     Row {
         id: lights
-        x: 18; y: 18
-        spacing: 8
+        // Centred 26 points from the window's corner, 23 apart, as on macOS.
+        x: 11; y: 11
+        spacing: 9
         HoverHandler { id: lightsHover }
         Repeater {
             model: [
@@ -68,7 +71,7 @@ Item {
             ]
             delegate: Rectangle {
                 required property var modelData
-                width: 13; height: 13; radius: 6.5
+                width: 14; height: 14; radius: 7
                 color: window.active || lightsHover.hovered ? modelData.color : Ink.wash(0.18)
                 Text {
                     anchors.centerIn: parent
@@ -109,14 +112,14 @@ Item {
             readonly property bool current: String(url) !== "" && (String(url) === String(sidebar.currentUrl)
                 || (String(url) === "file:///" && String(sidebar.currentUrl) === String(host.macintoshHD())))
             width: list.width
-            height: sidebar.rowHeight + (firstInSection ? 30 : 0)
+            height: sidebar.rowHeight + (firstInSection ? 34 : 0)
             Text {
                 visible: place.firstInSection
                 x: 8
                 y: place.index === 0 ? 8 : 12
                 text: place.modelData.section
                 color: Ink.wash(0.42)
-                font.pixelSize: 11
+                font.pixelSize: 13
                 font.weight: Font.DemiBold
             }
             Item {
@@ -140,7 +143,7 @@ Item {
             }
             Rectangle {
                 anchors.fill: rowBox
-                radius: 8
+                radius: 10
                 color: placeDrop.containsDrag ? Ink.wash(0.2)
                     : place.current ? Ink.wash(0.12) : (rowHover.hovered ? Ink.wash(0.05) : "transparent")
             }
@@ -157,11 +160,11 @@ Item {
                 x: 8
                 anchors.verticalCenter: rowBox.verticalCenter
                 width: sidebar.rowIcon; height: sidebar.rowIcon
-                // Finder's sidebar symbols are accent-tinted outlines.
+                // Outlines in the text colour; the current place's in the accent colour.
                 source: (place.iconName || "folder") + "-symbolic"
                 fallback: place.iconName || "folder"
                 isMask: true
-                color: Kirigami.Theme.highlightColor
+                color: place.current ? Kirigami.Theme.highlightColor : Ink.text
             }
             Text {
                 anchors.left: placeIcon.right
@@ -171,8 +174,8 @@ Item {
                 anchors.verticalCenter: rowBox.verticalCenter
                 text: place.name
                 elide: Text.ElideRight
-                color: Ink.text
-                font.pixelSize: 13
+                color: place.current ? Kirigami.Theme.highlightColor : Ink.text
+                font.pixelSize: sidebar.rowFont
             }
             Kirigami.Icon {
                 id: ejectButton

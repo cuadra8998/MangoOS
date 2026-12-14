@@ -21,3 +21,27 @@ slidingnotificationsEnabled=false
 
 [Effect-mangoos_genie]
 AnimationDuration=400
+
+# Rounded Corners as Tahoe's installer sets it (MangoOS installs Tahoe
+# system-wide, so its per-user preset never ran): no outlines - KWin's
+# defaults drew a square black line round every window - and macOS 26's
+# 26-point squircle corners.
+[Round-Corners]
+Size=26
+InactiveCornerRadius=26
+UseSquircleShape=true
+Squircleness=0.55
+IncludeDialogs=false
+OutlineThickness=0
+InactiveOutlineThickness=0
+SecondOutlineThickness=0
+InactiveSecondOutlineThickness=0
+OuterOutlineThickness=0
+InactiveOuterOutlineThickness=0
+
+# Liquid Glass follows the same corners (without these it blurred the
+# whole square behind each window, a halo outside the curve).
+[Effect-liquidglass]
+WindowCornerRadius=26
+DockCornerRadius=20
+PopupCornerRadius=6

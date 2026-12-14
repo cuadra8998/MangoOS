@@ -24,8 +24,8 @@ Kirigami.AbstractApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
 
-    readonly property int radius: visibility === Window.Maximized ? 0 : 22
-    readonly property int sidebarWidth: 224
+    readonly property int radius: visibility === Window.Maximized ? 0 : 18  // inside KWin's 26-point squircle, which gives the final shape
+    readonly property int sidebarWidth: 215  // measured off macOS 26
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     property alias pageStack: pages
 
@@ -243,12 +243,14 @@ Kirigami.AbstractApplicationWindow {
     }
     Rectangle {
         id: sidebarPanel
-        x: 8; y: 8
-        width: window.sidebarWidth
-        height: window.height - 16
-        radius: 18
-        // A light tint on the glass, so the wallpaper's colour shows through.
-        color: window.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.32) : Qt.rgba(1, 1, 1, 0.32)
+        // One point past the glass on every side, covering its bright rim.
+        x: 7; y: 7
+        width: window.sidebarWidth + 2
+        height: window.height - 14
+        radius: 19
+        // A tint on the glass: light in light mode, so the wallpaper's colour
+        // shows through; in dark mode mostly dark gray, as on macOS.
+        color: window.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.92) : Qt.rgba(1, 1, 1, 0.32)
         border.color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
         // Drag the window by the sidebar's empty top.
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }
@@ -261,8 +263,9 @@ Kirigami.AbstractApplicationWindow {
 
         Row {
             id: lights
-            x: 14; y: 14
-            spacing: 8
+            // Centred 26 points from the window's corner, 23 apart, as on macOS.
+            x: 12; y: 12
+            spacing: 9
             HoverHandler { id: lightsHover }
             Repeater {
                 model: [
@@ -272,7 +275,7 @@ Kirigami.AbstractApplicationWindow {
                 ]
                 delegate: Rectangle {
                     required property var modelData
-                    width: 13; height: 13; radius: 6.5
+                    width: 14; height: 14; radius: 7
                     color: window.active || lightsHover.hovered ? modelData.color : (window.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.15))
                     Text {
                         anchors.centerIn: parent
@@ -375,6 +378,7 @@ Kirigami.AbstractApplicationWindow {
                         Layout.fillWidth: true
                         text: row.modelData.title || ""
                         elide: Text.ElideRight
+                        font.pixelSize: 15
                         color: row.selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                     }
                 }

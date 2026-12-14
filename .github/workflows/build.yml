@@ -19,6 +19,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false   # one variant failing doesn't stop the other from publishing
+      matrix:
+        include:
+          - image: mangoos
+            base: ghcr.io/ublue-os/bazzite:stable
+          - image: mangoos-nvidia
+            base: ghcr.io/ublue-os/bazzite-nvidia-open:stable
     steps:
       - uses: actions/checkout@v4
 
@@ -36,9 +44,11 @@ jobs:
       - name: Build image
         run: |
           podman build --pull=newer \
+            --build-arg BASE_IMAGE="${{ matrix.base }}" \
             --build-arg MANGOOS_VERSION="$(date -u +%Y.%m.%d)" \
-            -t mangoos:latest \
-            -t "mangoos:$(date -u +%Y%m%d)" .
+            --label org.opencontainers.image.source="https://github.com/${{ github.repository }}" \
+            -t "${{ matrix.image }}:latest" \
+            -t "${{ matrix.image }}:$(date -u +%Y%m%d)" .
 
       - name: Push to GitHub Container Registry
         env:
@@ -49,12 +59,12 @@ jobs:
           echo "$REGISTRY_PASSWORD" | podman login ghcr.io -u "$REGISTRY_USER" --password-stdin
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             for tag in latest "$(date -u +%Y%m%d)"; do
-              podman push "mangoos:$tag" "ghcr.io/$owner/mangoos:$tag"
+              podman push "${{ matrix.image }}:$tag" "ghcr.io/$owner/${{ matrix.image }}:$tag"
             done
           else
             # Test branches: only under their own tag (test-<branch>), never
             # latest, so nobody's updates pick them up.
             tag="test-$(echo '${{ github.ref_name }}' | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.\n-' '-')"
-            podman push mangoos:latest "ghcr.io/$owner/mangoos:$tag"
-            echo "Test image: ghcr.io/$owner/mangoos:$tag"
+            podman push "${{ matrix.image }}:latest" "ghcr.io/$owner/${{ matrix.image }}:$tag"
+            echo "Test image: ghcr.io/$owner/${{ matrix.image }}:$tag"
           fi

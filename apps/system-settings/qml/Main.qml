@@ -24,7 +24,7 @@ Kirigami.AbstractApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
 
-    readonly property int radius: visibility === Window.Maximized ? 0 : 26
+    readonly property int radius: visibility === Window.Maximized ? 0 : 18  // inside KWin's 26-point squircle, which gives the final shape
     readonly property int sidebarWidth: 215  // measured off macOS 26
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     property alias pageStack: pages

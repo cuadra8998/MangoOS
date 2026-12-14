@@ -24,7 +24,7 @@ QQC2.ApplicationWindow {
     color: "transparent"
     title: folder.title
 
-    readonly property int radius: visibility === Window.Maximized ? 0 : 26
+    readonly property int radius: visibility === Window.Maximized ? 0 : 18  // inside KWin's 26-point squircle, which gives the final shape
     readonly property int sidebarWidth: 160
     property string viewMode: "icon"
     property bool showPathBar: false  // off by default, as on macOS

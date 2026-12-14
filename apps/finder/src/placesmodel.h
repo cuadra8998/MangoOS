@@ -16,8 +16,11 @@ public:
     // The sidebar in macOS order: [{section, name, url, iconName, row, ejectable}].
     Q_INVOKABLE QVariantList sidebar() const;
     Q_INVOKABLE QVariantList volumes() const;
+    // Mounts a drive that isn't mounted yet; volumeMounted or mountFailed follows.
     Q_INVOKABLE void mount(int row);
     QString category(const QModelIndex &index) const;
 Q_SIGNALS:
     void sidebarChanged();
+    void volumeMounted(int row, const QUrl &url);
+    void mountFailed(const QString &message);
 };

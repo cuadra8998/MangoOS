@@ -40,9 +40,14 @@ QString PlacesModel::category(const QModelIndex &i) const
         // of Macintosh HD; macOS doesn't list them separately.
         if (u.isLocalFile()) {
             const QString path = u.toLocalFile();
-            for (const char *system : {"/boot", "/sysroot", "/etc", "/var", "/usr", "/efi"})
-                if (path == QLatin1String(system) || path.startsWith(QLatin1String(system) + QLatin1Char('/')))
-                    return QStringLiteral("system");
+            // Except drives mounted under /var/mnt or /var/media: on an image-based
+            // system /mnt and /media are /var/mnt and /var/media, where extra
+            // drives go (fstab, Bazzite's automount).
+            const bool userMount = path.startsWith(QLatin1String("/var/mnt/")) || path.startsWith(QLatin1String("/var/media/"));
+            if (!userMount)
+                for (const char *system : {"/boot", "/sysroot", "/etc", "/var", "/usr", "/efi"})
+                    if (path == QLatin1String(system) || path.startsWith(QLatin1String(system) + QLatin1Char('/')))
+                        return QStringLiteral("system");
         }
         Solid::Device device = deviceForIndex(i);
         if (device.is<Solid::OpticalDisc>()) return QStringLiteral("cds");
@@ -196,9 +201,11 @@ QVariant PlacesModel::data(const QModelIndex &index, int role) const
 
 void PlacesModel::eject(int row)
 {
+    // The *ActionForIndex() actions are only labels for a menu; nothing is
+    // connected to them. The request functions do the work.
     const QModelIndex i = index(row, 0);
-    if (QAction *action = ejectActionForIndex(i))
-        action->trigger();
-    else if (QAction *action = teardownActionForIndex(i))
-        action->trigger();
+    if (ejectActionForIndex(i))
+        requestEject(i);       // removable media: unmount and power off
+    else if (teardownActionForIndex(i))
+        requestTeardown(i);    // other drives: unmount
 }

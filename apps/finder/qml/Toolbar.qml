@@ -30,15 +30,15 @@ Item {
         property bool active: true
         property bool checked: false
         signal clicked()
-        width: 34; height: 30
+        width: 36; height: 30
         Rectangle {
             anchors.centerIn: parent
-            width: 30; height: 26; radius: 13
+            width: 32; height: 28; radius: 14
             color: tool.checked ? Ink.wash(0.16) : (hover.hovered && tool.active ? Ink.wash(0.08) : "transparent")
         }
         Kirigami.Icon {
             anchors.centerIn: parent
-            width: 16; height: 16
+            width: 18; height: 18
             source: tool.icon
             isMask: true
             color: Ink.text
@@ -67,7 +67,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: toolbar.title
             color: Ink.text
-            font.pixelSize: 15
+            font.pixelSize: 17
             font.weight: Font.Bold
             width: Math.min(implicitWidth, toolbar.width - right.width - 140)
             elide: Text.ElideRight
@@ -77,9 +77,9 @@ Item {
     Row {
         id: right
         anchors.right: parent.right
-        anchors.rightMargin: 12
+        anchors.rightMargin: 9
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 10
+        spacing: 18
         Capsule {
             width: viewRow.width + 4
             Row {
@@ -89,7 +89,7 @@ Item {
                 Repeater {
                     model: [
                         { mode: "icon", icon: "view-list-icons-symbolic" },
-                        { mode: "list", icon: "view-list-details-symbolic" },
+                        { mode: "list", icon: "view-list-symbolic" },
                         { mode: "column", icon: "view-file-columns-symbolic" },
                         { mode: "gallery", icon: "view-preview-symbolic" },
                     ]
@@ -104,12 +104,22 @@ Item {
         }
         Capsule {
             width: groupIcon.width + 4
+            // A grid and a chevron, as on macOS.
             ToolIcon {
                 id: groupIcon
                 x: 2
+                width: 44
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "view-group-symbolic"
+                icon: "view-list-icons-symbolic"
                 onClicked: toolbar.groupMenu(mapToItem(toolbar, width / 2, height))
+                Kirigami.Icon {
+                    anchors.right: parent.right; anchors.rightMargin: 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 10
+                    source: "arrow-down-symbolic"
+                    isMask: true
+                    color: Ink.text
+                }
             }
         }
         Capsule {
@@ -126,20 +136,27 @@ Item {
                 }
             }
         }
+        // Search: a round button that opens into a field, as on macOS.
         Capsule {
-            width: 180
+            id: searchBox
+            readonly property bool open: search.activeFocus || search.text !== ""
+            width: open ? 180 : 34
+            Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            clip: true
+            TapHandler { enabled: !searchBox.open; onTapped: search.forceActiveFocus() }
             Kirigami.Icon {
-                x: 11
+                x: searchBox.open ? 11 : 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: 15; height: 15
+                width: searchBox.open ? 15 : 18; height: width
                 source: "search-symbolic"
                 isMask: true
-                color: Ink.wash(0.6)
+                color: searchBox.open ? Ink.wash(0.6) : Ink.text
             }
             TextInput {
                 id: search
                 x: 32
-                width: parent.width - 44
+                opacity: searchBox.open ? 1 : 0
+                width: 180 - 44
                 anchors.verticalCenter: parent.verticalCenter
                 color: Ink.text
                 font.pixelSize: 13

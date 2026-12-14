@@ -24,10 +24,10 @@ QQC2.ApplicationWindow {
     color: "transparent"
     title: folder.title
 
-    readonly property int radius: visibility === Window.Maximized ? 0 : 22
-    readonly property int sidebarWidth: 210
+    readonly property int radius: visibility === Window.Maximized ? 0 : 26
+    readonly property int sidebarWidth: 160
     property string viewMode: "icon"
-    property bool showPathBar: true
+    property bool showPathBar: false  // off by default, as on macOS
     // Remembered between windows, like macOS.
     Settings {
         category: "Finder"
@@ -137,7 +137,7 @@ QQC2.ApplicationWindow {
     Native.ControlGlass {
         window: window
         maskWindow: false
-        surfaces: [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 16 }]
+        surfaces: [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
     }
 
     // The window: an opaque body with rounded corners, with the sidebar's
@@ -157,7 +157,7 @@ QQC2.ApplicationWindow {
             fillRule: Shapes.ShapePath.OddEvenFill
             PathSvg {
                 path: window.roundedRect(0, 0, window.width, window.height, window.radius)
-                    + " " + window.roundedRect(8, 8, window.sidebarWidth, window.height - 16, 16)
+                    + " " + window.roundedRect(8, 8, window.sidebarWidth, window.height - 16, 18)
             }
         }
     }
@@ -168,12 +168,15 @@ QQC2.ApplicationWindow {
         border.color: Ink.wash(0.1)
     }
     Rectangle {
-        // A light tint on the sidebar's glass, so the colours behind show through.
-        x: 8; y: 8
-        width: window.sidebarWidth
-        height: window.height - 16
-        radius: 16
-        color: Ink.tint(0.32)
+        // A tint on the sidebar's glass: light in light mode, so the colours
+        // behind show through; in dark mode mostly dark gray, as on macOS
+        // (thin, bright wallpapers turned the glass light gray).
+        // One point past the glass on every side, covering its bright rim.
+        x: 7; y: 7
+        width: window.sidebarWidth + 2
+        height: window.height - 14
+        radius: 19
+        color: Ink.tint(Ink.dark ? 0.92 : 0.32)
         border.color: Ink.wash(0.08)
     }
 

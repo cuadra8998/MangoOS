@@ -48,7 +48,21 @@ if (( ${#missing[@]} )); then
 fi
 
 rpm -qa --qf '%{NAME} %{EVR}\n' | sort > /tmp/rpms-before
+
+# Lock everything the image ships to the version it ships while installing, so
+# dependencies that aren't listed above (other -devel packages, libraries) are
+# picked to match the image instead of upgrading it to newer Fedora builds.
+# The image's own lock file is put back afterwards.
+LOCKS=/etc/dnf/versionlock.toml
+had_locks=0; [[ -f $LOCKS ]] && { cp -a "$LOCKS" /tmp/versionlock.toml.orig; had_locks=1; }
+restore_locks() {
+    if (( had_locks )); then mv -f /tmp/versionlock.toml.orig "$LOCKS"; else rm -f "$LOCKS"; fi
+}
+trap restore_locks EXIT
+rpm -qa --qf '%{NAME}\n' | grep -vx gpg-pubkey | sort -u | xargs dnf5 -q versionlock add >/dev/null
+
 (( ${#specs[@]} )) && dnf5 -y install --setopt=install_weak_deps=False "${specs[@]}"
+restore_locks; trap - EXIT
 rpm -qa --qf '%{NAME} %{EVR}\n' | sort > /tmp/rpms-after
 
 # Names that were installed before and now have a version they didn't have.

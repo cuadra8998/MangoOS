@@ -378,7 +378,7 @@ Kirigami.AbstractApplicationWindow {
                         Layout.fillWidth: true
                         text: row.modelData.title || ""
                         elide: Text.ElideRight
-                        font.pixelSize: 15
+                        font.pixelSize: 13  // as wide as macOS's sidebar text (Inter runs wider than SF Pro)
                         color: row.selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                     }
                 }
@@ -440,7 +440,8 @@ Kirigami.AbstractApplicationWindow {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 QQC2.Label {
-                    text: pages.currentItem ? pages.currentItem.title : ""
+                    // Pages with a header card (General, Focus) show no title here, as on macOS.
+                    text: pages.currentItem && !pages.currentItem.hasHeader ? pages.currentItem.title : ""
                     font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.15
                     font.weight: Font.Bold
                 }

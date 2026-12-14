@@ -8,6 +8,10 @@ Kirigami.ScrollablePage {
     id: page
     required property var host
     default property alias content: column.data
+    // True on pages that start with a PageHeader card.
+    property bool hasHeader: false
+    // A header card sits right under the toolbar, as on macOS.
+    topPadding: hasHeader ? 0 : Kirigami.Units.largeSpacing
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
 
     // Plasma scripting helper: run, parse JSON printed by the script.

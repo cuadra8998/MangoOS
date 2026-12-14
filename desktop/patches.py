@@ -230,6 +230,16 @@ PATCHES = [
      "        if (added) m_windowMenu->addSeparator();\n"
      "    }\n"
      "    auto* closeAction = m_windowMenu->addAction(i18n(\"Close %1\","),
+    # About This Computer draws its own traffic lights on the side this helper
+    # reports, but it only read ~/.config. MangoOS sets the buttons on the left
+    # as a system default (/etc/xdg/kwinrc), so a user with no button setting
+    # of their own got KDE's built-in right side. Read the system defaults
+    # first, then the user's files, as KWin does.
+    ("scripts/about_info.py", "About window: buttons on the side KWin uses",
+     '    for path in (config / "kdedefaults/kwinrc", config / "kwinrc"):\n',
+     '    system = [Path(p) / "kwinrc" for p in reversed(\n'
+     '        (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":")) if p]  # MangoOS\n'
+     '    for path in (*system, config / "kdedefaults/kwinrc", config / "kwinrc"):\n'),
 ]
 
 

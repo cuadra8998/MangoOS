@@ -11,8 +11,7 @@ echo "==> Installing Tahoe build and runtime packages"
 # Resolved from the installer's own dependency list for Fedora
 # (all features except the Plymouth boot splash), plus the installer's
 # own needs: git and PyQt6 for its graphical wizard.
-mapfile -t PKGS < <(grep -v '^\s*#' "$HERE/packages.txt" | grep -v '^\s*$')
-dnf5 -y install --setopt=install_weak_deps=False "${PKGS[@]}"
+bash "$HERE/install-packages.sh" "$HERE/packages.txt"
 
 echo "==> Fetching Tahoe ${TAHOE_COMMIT}"
 git clone --filter=blob:none --no-checkout "$TAHOE_REPO" "$SRC"

@@ -19,7 +19,13 @@ gaming.
 MangoOS is published as a bootable container image on the GitHub Container
 Registry. A new build comes out every day, on top of the latest Bazzite:
 
-**[ghcr.io/cuadra8998/mangoos](https://github.com/cuadra8998/MangoOS/pkgs/container/mangoos)**
+| Image | For |
+| --- | --- |
+| **[ghcr.io/cuadra8998/mangoos](https://github.com/cuadra8998/MangoOS/pkgs/container/mangoos)** | AMD / Intel graphics (built on `bazzite`) |
+| **[ghcr.io/cuadra8998/mangoos-nvidia](https://github.com/cuadra8998/MangoOS/pkgs/container/mangoos-nvidia)** | NVIDIA RTX / GTX 16xx and newer (built on `bazzite-nvidia-open`) |
+
+If your Bazzite install is `bazzite-nvidia-open`, use `mangoos-nvidia`:
+the plain image has no NVIDIA driver.
 
 | Tag | What it is |
 | --- | --- |
@@ -62,6 +68,13 @@ Both sides use the same pinned Tahoe commit (`TAHOE_COMMIT` in the
    systemctl reboot
    ```
 
+   With an NVIDIA card, use `mangoos-nvidia` instead:
+
+   ```bash
+   rpm-ostree rebase ostree-unverified-registry:ghcr.io/cuadra8998/mangoos-nvidia:latest
+   systemctl reboot
+   ```
+
 2. **Run the desktop part** (it asks for your password once to unlock `/usr`
    temporarily, then opens the Tahoe installer; choose **Express**):
 
@@ -79,10 +92,13 @@ Pick the previous deployment in the boot menu, or rebase back to stock Bazzite:
 rpm-ostree rebase ostree-image-signed:docker://ghcr.io/ublue-os/bazzite:stable
 ```
 
+For NVIDIA, use `bazzite-nvidia-open:stable` instead of `bazzite:stable`.
+
 ## Building locally
 
 ```bash
 podman build -t localhost/mangoos:latest .
+# NVIDIA: add --build-arg BASE_IMAGE=ghcr.io/ublue-os/bazzite-nvidia-open:stable
 podman save --format oci-archive -o mangoos.ociarchive localhost/mangoos:latest
 rpm-ostree rebase ostree-unverified-image:oci-archive:$PWD/mangoos.ociarchive
 ```

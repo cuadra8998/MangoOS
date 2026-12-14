@@ -16,23 +16,13 @@ if [[ ! -d "$IMAGE_SRC" ]]; then
     exit 1
 fi
 
-# The image copy is root-owned; allow git to read it without a global config change.
-img_git() { git -c safe.directory="$IMAGE_SRC" "$@"; }
-
-image_commit=$(img_git -C "$IMAGE_SRC" rev-parse HEAD)
-if [[ -d "$CHECKOUT/.git" ]]; then
-    have=$(git -C "$CHECKOUT" rev-parse HEAD)
-    if [[ "$have" != "$image_commit" ]]; then
-        echo "==> Updating $CHECKOUT to the image's Tahoe version (${image_commit:0:7})"
-        img_git -C "$CHECKOUT" fetch --quiet "$IMAGE_SRC" "$image_commit"
-        git -C "$CHECKOUT" checkout --quiet "$image_commit"
-    fi
-else
-    repo_url=$(img_git -C "$IMAGE_SRC" remote get-url origin)
-    echo "==> Cloning Tahoe ${image_commit:0:7} to $CHECKOUT"
-    git clone --quiet --filter=blob:none --no-checkout "$repo_url" "$CHECKOUT"
-    git -C "$CHECKOUT" checkout --quiet "$image_commit"
-fi
+# The image keeps Tahoe's source (patched, without Apple's files or git
+# history) in $IMAGE_SRC. Copy it to a checkout the installer can write to,
+# keeping the user's own saved options.
+echo "==> Copying the image's Tahoe source to $CHECKOUT"
+mkdir -p "$CHECKOUT"
+rsync -a --delete --exclude features.json --exclude /build/ "$IMAGE_SRC/" "$CHECKOUT/"
+chmod -R u+w "$CHECKOUT"
 
 # MangoOS's fixes to the Tahoe installer (see desktop/patches.py in the repo).
 PATCHES=/usr/share/mangoos/patches.py

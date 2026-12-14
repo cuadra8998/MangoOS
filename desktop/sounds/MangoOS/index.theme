@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=MangoOS
+Comment=MangoOS's own alert and event sounds (original, GPL-3.0-or-later)
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

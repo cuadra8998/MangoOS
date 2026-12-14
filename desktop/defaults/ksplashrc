@@ -1,0 +1,4 @@
+# MangoOS: no splash between login and the desktop (as on macOS).
+[KSplash]
+Engine=none
+Theme=None

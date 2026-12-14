@@ -25,6 +25,11 @@ ln -sf /usr/share/mangoos/about-info.py /usr/bin/mangoos-about-info
 echo "==> Building and installing Tahoe system components"
 python3 -I "$HERE/system-install.py" "$SRC"
 
+echo "==> Installing Tahoe's per-user pieces for every user"
+python3 -I "$HERE/promote-home.py" /tmp/tahoe-home
+test -d /usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter
+test -x /usr/bin/mac-tahoe-theme-switch
+
 bash "$HERE/bootsplash.sh" "$SRC"
 
 echo "==> Building the MangoOS Genie minimize effect"
@@ -77,6 +82,14 @@ python3 "$HERE/login-greeter.py"
 mkdir -p /usr/lib/systemd/user/plasma-login.service.d
 cp /usr/share/mangoos/login/plasma-login-mangoos.conf /usr/lib/systemd/user/plasma-login.service.d/50-mangoos.conf
 test -f /usr/share/mangoos/login-qml/org/kde/breeze/components/MangoClock.qml
+# Its wallpaper: MangoOS's Mango by default, then the lock screen's (synced
+# from each user's session; no password for the person at the computer).
+sed -i 's|^Image=.*|Image=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|; s|^PreviewImage=.*|PreviewImage=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|' /usr/lib/plasmalogin/defaults.conf
+grep -q MangoOS-Mango /usr/lib/plasmalogin/defaults.conf
+install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper /usr/libexec/mangoos-login-wallpaper
+install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper-sync /usr/libexec/mangoos-login-wallpaper-sync
+install -Dm644 /usr/share/mangoos/login/org.mangoos.login-wallpaper.policy /usr/share/polkit-1/actions/org.mangoos.login-wallpaper.policy
+install -Dm644 /usr/share/mangoos/login/mangoos-login-wallpaper-sync.desktop /etc/xdg/autostart/mangoos-login-wallpaper-sync.desktop
 
 echo "==> Naming the system MangoOS"
 bash "$HERE/branding.sh"
@@ -84,6 +97,24 @@ bash "$HERE/branding.sh"
 echo "==> One app per job: hiding duplicates"
 bash "$HERE/one-of-everything.sh"
 grep -q MangoOS /usr/bin/systemsettings
+
+echo "==> Settings… in widget menus opens MangoOS System Settings"
+install -m755 /usr/share/mangoos/mangoos-settings-open /usr/bin/mangoos-settings-open
+install -m755 /usr/share/mangoos/appearance/mangoos-appearance /usr/libexec/mangoos-appearance
+
+echo "==> Firefox: Tahoe's Safari-style theme for every user (at login)"
+install -m755 /usr/share/mangoos/firefox/mangoos-firefox-theme /usr/libexec/mangoos-firefox-theme
+install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.desktop /etc/xdg/autostart/mangoos-firefox-theme.desktop
+
+echo "==> MangoOS first-login setup for new users"
+install -m755 /usr/share/mangoos/mangoos-first-login.sh /usr/libexec/mangoos-first-login
+install -Dm644 /usr/share/mangoos/mangoos-first-login.desktop /etc/xdg/autostart/mangoos-first-login.desktop
+
+echo "==> Free fonts, wallpapers and sounds; no Apple files"
+bash "$HERE/free-assets.sh" "$SRC"
+
+echo "==> MangoOS for new users from the first frame"
+bash "$HERE/new-user-defaults.sh" "$SRC"
 
 echo "==> Cleaning up"
 rm -rf "$SRC/build" /tmp/tahoe-home /tmp/tahoe-build /tmp/mangoos-*-build

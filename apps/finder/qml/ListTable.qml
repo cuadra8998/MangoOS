@@ -78,6 +78,8 @@ Item {
         interactive: false
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         WheelHandler {
+            // Touchpads too (by default only mice reach a WheelHandler).
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
                 const delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 2;
                 rows.contentY = Math.max(rows.originY, Math.min(rows.contentY - delta, rows.originY + rows.contentHeight - rows.height));

@@ -76,3 +76,4 @@ layer-shell-qt
 kpipewire
 # MangoOS System Settings: hashing new passwords for Users & Groups.
 libxcrypt-devel
+rsms-inter-fonts

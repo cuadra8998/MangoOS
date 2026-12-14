@@ -38,7 +38,11 @@ PlasmaCore.Dialog {
 		{ scope: "actions", icon: Qt.resolvedUrl("icons/ActionsIcon.svg"), tip: i18n("Actions") },
 		{ scope: "clipboard", icon: Qt.resolvedUrl("icons/ClipboardIcon.svg"), tip: i18n("Clipboard") },
 	]
-	readonly property real spotlightWidth: fs.implicitWidth
+	// The scope circles overshoot as they bubble out, the last one past the
+	// panel's right end: the window keeps this much clear room on the right
+	// (no glass there), so the bounce isn't cut off.
+	readonly property real bloomRoom: spotlight ? 40 : 0
+	readonly property real spotlightWidth: fs.implicitWidth - bloomRoom
 	readonly property real capsuleRest: spotlightWidth - scopes.length * (scopeSize + scopeGap)
 	// bloom: 0 = one wide capsule, 1 = capsule and separate circles.
 	property real bloom: 1
@@ -66,7 +70,8 @@ PlasmaCore.Dialog {
 		const home = capsuleRest + scopeGap + i * (scopeSize + scopeGap) + scopeSize / 2;
 		const tucked = capsuleRight - size / 2 - 4;
 		const cx = tucked + (home - tucked) * t;
-		return Qt.rect(cx - size / 2, (capsuleHeight - size) / 2, size, size);
+		// Swelling past full size grows downward: the window's top is the bar's.
+		return Qt.rect(cx - size / 2, Math.max(0, (capsuleHeight - size) / 2), size, size);
 	}
 	// Glass islands must be exact rounded rectangles, so touching shapes are
 	// joined into one stretched capsule - that join is the liquid "pinch".
@@ -141,7 +146,8 @@ PlasmaCore.Dialog {
 		}
 		if (spotlight) {
 			const screen = kicker.screenGeometry;
-			x = Math.round(screen.x + (screen.width - width) / 2);
+			// Centre the panel itself, not the clear room on its right.
+			x = Math.round(screen.x + screen.width / 2 - margins.left - spotlightWidth / 2);
 			y = Math.round(screen.y + screen.height * 0.2);
 			return;
 		}
@@ -276,7 +282,7 @@ PlasmaCore.Dialog {
 		id: fs
 		focus: true
 		// The reference frame is 1028 logical pixels wide at the default seven columns.
-		implicitWidth: root.spotlight ? Math.min(880, Math.round(kicker.screenGeometry.width * 0.9))
+		implicitWidth: root.spotlight ? Math.min(880, Math.round(kicker.screenGeometry.width * 0.9)) + root.bloomRoom
 				: root.cellSizeWidth * root.columns + root.gridFramePadding - root.margins.left - root.margins.right
 		implicitHeight: root.spotlight ? Math.min(620, Math.round(kicker.screenGeometry.height * 0.62))
 				: main.inlineSearchHeight + main.categoryHeight + main.gridTopSpacing
@@ -298,8 +304,10 @@ PlasmaCore.Dialog {
 			id: mainItem
 			x: root.spotlight ? 0 : - dialogSvg.margins.left
 			y: root.spotlight ? 0 : - dialogSvg.margins.top
-			width: parent.width + dialogSvg.margins.left + dialogSvg.margins.right
-			height: parent.height + dialogSvg.margins.top + dialogSvg.margins.bottom
+			// Spotlight has no frame: its content is exactly the glass panel
+			// (with a frame's margins added it ran past the window's right edge).
+			width: root.spotlight ? root.spotlightWidth : parent.width + dialogSvg.margins.left + dialogSvg.margins.right
+			height: root.spotlight ? parent.height : parent.height + dialogSvg.margins.top + dialogSvg.margins.bottom
 
 			MainView {
 				id: main

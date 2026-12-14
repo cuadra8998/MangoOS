@@ -51,3 +51,59 @@ if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/macziterc" ] || [ -d "${XDG_DATA_HOME
     _mangoos_migrate
 fi
 unset -f _mangoos_migrate
+
+# Tahoe's widgets installed in the home folder (people who ran Tahoe's
+# installer): their "Settings…" items open MangoOS's System Settings.
+for _f in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/main.qml \
+          "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/SettingsEntry.qml \
+          "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/qml/SystemMenuSettingsLink.qml; do
+    [ -f "$_f" ] || continue
+    grep -q 'mac-tahoe-settings' "$_f" 2>/dev/null || continue
+    grep -q 'mangoos-settings-open' "$_f" && continue
+    if grep -q 'command -v mac-tahoe-settings || echo' "$_f"; then
+        sed -i 's/command -v mac-tahoe-settings || echo/command -v mangoos-settings-open || command -v mac-tahoe-settings || echo/' "$_f"
+    else
+        # Older copies run it by its home path.
+        sed -i 's|\$HOME/\.local/bin/mac-tahoe-settings|$(command -v mangoos-settings-open \|\| echo $HOME/.local/bin/mac-tahoe-settings)|' "$_f"
+    fi
+done
+unset _f
+
+# Accounts set up before MangoOS's own defaults (Tahoe's installer, or an
+# earlier MangoOS) get them once: MangoOS's sounds instead of Tahoe's, and no
+# login splash. Anything else the user chose stays.
+_mangoos_account() {
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+    data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    mark="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/account-defaults-1"
+    [ -e "$mark" ] && return
+    [ -f "$cfg/kdeglobals" ] || return   # a new account: the image's defaults apply
+    sounds=$(kreadconfig6 --file kdeglobals --group Sounds --key Theme 2>/dev/null)
+    case "$sounds" in
+        MacTahoeLiquidKde|ocean|"") kwriteconfig6 --file kdeglobals --group Sounds --key Theme MangoOS ;;
+    esac
+    for rc in "$cfg/ksplashrc" "$cfg/kdedefaults/ksplashrc"; do
+        [ -e "$rc" ] && kwriteconfig6 --file "$rc" --group KSplash --key Engine none \
+            && kwriteconfig6 --file "$rc" --group KSplash --key Theme None
+    done
+    # Tahoe's look in the home folder (Tahoe's installer) shadows the image's.
+    for defaults in "$data"/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.*/contents/defaults; do
+        [ -f "$defaults" ] || continue
+        grep -q '^\[ksplashrc\]' "$defaults" || printf '\n[ksplashrc][KSplash]\nEngine=none\nTheme=None\n' >> "$defaults"
+    done
+    mkdir -p "$(dirname "$mark")" && touch "$mark"
+}
+_mangoos_account
+unset -f _mangoos_account
+
+# macOS keeps the black pointer in Dark mode; Tahoe's switcher and dark look
+# in the home folder (Tahoe's installer) swap in a white one.
+_bin="$HOME/.local/bin/mac-tahoe-theme-switch"
+if [ -f "$_bin" ] && grep -q 'cursor = "MacTahoeLiquidKde-Dark" if mode == "dark"' "$_bin"; then
+    sed -i 's/cursor = "MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde"/cursor = "MacTahoeLiquidKde"   # MangoOS: black pointer in Dark mode too/' "$_bin"
+fi
+for _d in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/look-and-feel/org.kde.mac-tahoe-liquid-kde.*/contents/defaults \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/kdedefaults/kcminputrc" "${XDG_CONFIG_HOME:-$HOME/.config}/kcminputrc"; do
+    [ -f "$_d" ] && grep -q '^cursorTheme=MacTahoeLiquidKde-Dark$' "$_d" && sed -i 's/^cursorTheme=MacTahoeLiquidKde-Dark$/cursorTheme=MacTahoeLiquidKde/' "$_d"
+done
+unset _bin _d

@@ -263,7 +263,7 @@ Window {
 
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: aboutWindow.laptop ? 200 : 153
+                Layout.preferredWidth: aboutWindow.laptop ? 156 : 153  // macOS 26: a MacBook 156 wide, centred in the box
                 Layout.preferredHeight: 167
                 sourceSize.width: Layout.preferredWidth * 2
                 sourceSize.height: Layout.preferredHeight * 2

@@ -19,3 +19,8 @@ include(GNUInstallDirs)
 install(TARGETS mangoos-system-information RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS data/system-information-data.py DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/mangoos RENAME system-information-data)
 install(FILES org.mangoos.SystemInformation.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+# Tahoe's System Information icon with MangoOS's mango on the chip.
+foreach(size 32 48 64 128 256 512)
+    install(FILES icons/${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+            RENAME org.mangoos.SystemInformation.png)
+endforeach()

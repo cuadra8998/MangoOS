@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("mangoos-system-information"));
     app.setApplicationDisplayName(QStringLiteral("System Information"));
     app.setDesktopFileName(QStringLiteral("org.mangoos.SystemInformation"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("hwinfo")));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("org.mangoos.SystemInformation")));
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
 

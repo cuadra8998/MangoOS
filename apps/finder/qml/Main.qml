@@ -30,7 +30,7 @@ QQC2.ApplicationWindow {
     property bool showPathBar: false  // off by default, as on macOS
     // Remembered between windows, like macOS.
     Settings {
-        category: "Finder"
+        category: "Finder"   // the settings key from before the rename: keep it
         property alias viewMode: window.viewMode
         property alias showPathBar: window.showPathBar
         property alias width: window.width
@@ -697,8 +697,8 @@ QQC2.ApplicationWindow {
     }
     Platform.MenuBar {
         Platform.Menu {
-            title: qsTr("Finder")
-            Act { text: qsTr("About Finder"); action: "about" }
+            title: qsTr("Pantry")
+            Act { text: qsTr("About Pantry"); action: "about" }
             Platform.MenuSeparator {}
             Act { text: qsTr("Settings…"); shortcut: "Ctrl+,"; action: "settings" }
             Platform.MenuSeparator {}
@@ -706,7 +706,7 @@ QQC2.ApplicationWindow {
         }
         Platform.Menu {
             title: qsTr("File")
-            Act { text: qsTr("New Finder Window"); icon.name: "window-new"; shortcut: "Ctrl+N"; action: "newWindow" }
+            Act { text: qsTr("New Pantry Window"); icon.name: "window-new"; shortcut: "Ctrl+N"; action: "newWindow" }
             Act { text: qsTr("New Folder"); icon.name: "folder-new"; shortcut: "Ctrl+Shift+N"; action: "newFolder" }
             Act { text: qsTr("New Folder with Selection"); shortcut: "Ctrl+Meta+N"; action: "newFolderWith"; enabled: window.selectedItems().length > 0 }
             Act { text: qsTr("New Tab"); icon.name: "tab-new"; shortcut: "Ctrl+T"; action: "newTab" }

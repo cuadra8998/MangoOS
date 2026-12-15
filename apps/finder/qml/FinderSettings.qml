@@ -14,7 +14,7 @@ Window {
     color: "transparent"
     width: 430
     height: 86 + pages.currentItem.implicitHeight + 24
-    title: qsTr("Finder Settings")
+    title: qsTr("Pantry Settings")
     property int tab: 0
 
     function value(key, fallback) { return host.setting(key, fallback); }
@@ -118,7 +118,7 @@ Window {
             Check { key: "Desktop_external"; text: qsTr("External disks") }
             Check { key: "Desktop_cds"; text: qsTr("CDs, DVDs, and iPods") }
             Check { key: "Desktop_servers"; fallback: false; text: qsTr("Connected servers") }
-            Heading { text: qsTr("New Finder windows show:"); topPadding: 14 }
+            Heading { text: qsTr("New Pantry windows show:"); topPadding: 14 }
             QQC2.ComboBox {
                 readonly property var keys: ["home", "desktop", "documents", "downloads", "recents"]
                 model: [qsTr("Home"), qsTr("Desktop"), qsTr("Documents"), qsTr("Downloads"), qsTr("Recents")]

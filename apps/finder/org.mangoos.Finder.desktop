@@ -1,10 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Finder
+Name=Pantry
 Comment=Browse your files
 Exec=mangoos-finder %U
 Icon=system-file-manager
 Terminal=false
 Categories=System;FileManager;Utility;Core;
 MimeType=inode/directory;
+Keywords=finder;files;folders;file manager;
 StartupWMClass=mangoos-finder

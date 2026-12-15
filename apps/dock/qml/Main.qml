@@ -1119,7 +1119,7 @@ Window {
                 Text {
                     id: finderText
                     anchors.centerIn: parent
-                    text: qsTr("Open in Finder")
+                    text: qsTr("Open in Pantry")
                     color: finderMouse.containsMouse ? "white" : ink.text
                     font.pixelSize: 13
                 }
@@ -1242,7 +1242,7 @@ Window {
             entries.push(pick("StackView", "auto", stackView, qsTr("Automatic")));
             entries.push({ separator: true });
             entries.push({ text: qsTr("Options"), submenu: [
-                { text: qsTr("Show in Finder"), action: () => host.showInFileManager(host.downloadsUrl) },
+                { text: qsTr("Show in Pantry"), action: () => host.showInFileManager(host.downloadsUrl) },
             ] });
             entries.push({ separator: true });
             entries.push({ text: qsTr("Open “Downloads”"), action: () => host.openUrl(host.downloadsUrl) });
@@ -1269,7 +1269,7 @@ Window {
         stack.open = false;
         showMenu([
             { text: qsTr("Open"), icon: "document-open", action: () => host.openUrl(entry.url) },
-            { text: qsTr("Show in Finder"), icon: "folder-open", action: () => host.showInFileManager(entry.url) },
+            { text: qsTr("Show in Pantry"), icon: "folder-open", action: () => host.showInFileManager(entry.url) },
             { separator: true },
             { text: qsTr("Move to Trash"), icon: "user-trash", action: () => host.moveToTrash([entry.url]) },
             { separator: true },

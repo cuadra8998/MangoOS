@@ -14,7 +14,7 @@ USER_APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 MARKER="X-MangoOS-Renamed=true"
 
 declare -A NAMES=(
-    [org.gnome.Nautilus]="Finder"
+    [org.gnome.Nautilus]="Pantry"
     [org.kde.konsole]="Terminal"
     [org.kde.gwenview]="Photos"
     [org.kde.kwrite]="TextEdit"

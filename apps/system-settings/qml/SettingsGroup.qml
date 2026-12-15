@@ -34,8 +34,9 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: inner.implicitHeight
         radius: 14
-        // Tahoe: groups a shade lighter than the window in dark, darker in light.
-        color: group.dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.03)
+        // macOS 26: groups a shade lighter than the window in dark (7 levels),
+        // darker in light (251 on white).
+        color: group.dark ? Qt.rgba(1, 1, 1, 0.033) : Qt.rgba(0, 0, 0, 0.016)
         border.width: 1
         border.color: group.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.06)
         ColumnLayout {

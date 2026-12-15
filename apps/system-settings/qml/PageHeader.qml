@@ -22,7 +22,7 @@ Rectangle {
     implicitHeight: column.implicitHeight + 42
     radius: 14
     // The same fill as the groups below it.
-    color: dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.03)
+    color: dark ? Qt.rgba(1, 1, 1, 0.033) : Qt.rgba(0, 0, 0, 0.016)
     border.width: 1
     border.color: dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.06)
 

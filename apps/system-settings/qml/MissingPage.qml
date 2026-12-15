@@ -4,6 +4,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.Page {
     id: page
+    // The window's body shows through (macOS's wallpaper tinting in dark mode).
+    background: null
     property string message
     Kirigami.PlaceholderMessage {
         anchors.centerIn: parent

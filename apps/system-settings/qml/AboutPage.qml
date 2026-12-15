@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
+    // The window's body shows through (macOS's wallpaper tinting in dark mode).
+    background: null
     title: i18n("About")
     required property var host
     property var info: ({})

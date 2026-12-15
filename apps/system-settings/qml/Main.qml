@@ -219,14 +219,19 @@ Kirigami.AbstractApplicationWindow {
     Component.onCompleted: openPage(startPage || "general")
 
     // ---- The window ---------------------------------------------------------------------
-    // Glass behind the floating sidebar.
+    // Glass behind the floating sidebar; in dark mode behind the whole window,
+    // for macOS's wallpaper tinting (below).
     Native.ControlGlass {
         window: window
         maskWindow: false
-        surfaces: [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
+        surfaces: window.dark
+            ? [{ x: 0, y: 0, width: window.width, height: window.height, radius: window.radius }]
+            : [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
     }
-    // The body: opaque and rounded, with the sidebar's shape cut out so the
-    // glass behind it shows through (as macOS's floating sidebar does).
+    // The body, rounded, with the sidebar's shape cut out so the glass behind
+    // it shows through (as macOS's floating sidebar does). macOS 26: white in
+    // light mode; in dark mode a dark gray that lets a trace of the wallpaper
+    // through ("wallpaper tinting in windows": 40,44,47 over a blue lake).
     function roundedRect(x, y, w, h, r) {
         return `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r}`
              + ` A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r}`
@@ -236,7 +241,7 @@ Kirigami.AbstractApplicationWindow {
         anchors.fill: parent
         preferredRendererType: Shapes.Shape.CurveRenderer
         Shapes.ShapePath {
-            fillColor: Kirigami.Theme.backgroundColor
+            fillColor: window.dark ? Qt.rgba(0.153, 0.153, 0.16, 0.96) : "white"
             strokeColor: "transparent"
             fillRule: Shapes.ShapePath.OddEvenFill
             PathSvg {
@@ -313,7 +318,10 @@ Kirigami.AbstractApplicationWindow {
             onTextChanged: window.searchText = text.toLowerCase()
             background: Rectangle {
                 radius: 14
-                color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+                // macOS 26: white with a thin outline in light mode, a lighter wash in dark.
+                color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : "white"
+                border.width: window.dark ? 0 : 1
+                border.color: Qt.rgba(0, 0, 0, 0.08)
                 Kirigami.Icon {
                     x: 9; anchors.verticalCenter: parent.verticalCenter
                     width: 14; height: 14

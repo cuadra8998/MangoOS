@@ -6,6 +6,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
+    // The window's body shows through (macOS's wallpaper tinting in dark mode).
+    background: null
     required property var host
     default property alias content: column.data
     // True on pages that start with a PageHeader card.

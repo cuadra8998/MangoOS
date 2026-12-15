@@ -39,7 +39,7 @@ cmake --build /tmp/mangoos-genie-build -j"$(nproc)"
 cmake --install /tmp/mangoos-genie-build
 test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_genie.so
 
-for app in dock system-settings finder; do
+for app in dock system-settings finder system-information; do
     echo "==> Building MangoOS ${app}"
     cmake -S "$HERE/apps/${app}" -B "/tmp/mangoos-${app}-build" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -47,6 +47,7 @@ for app in dock system-settings finder; do
     cmake --install "/tmp/mangoos-${app}-build"
 done
 test -x /usr/bin/mangoos-dock && test -x /usr/bin/mangoos-system-settings && test -x /usr/bin/mangoos-finder
+test -x /usr/bin/mangoos-system-information && test -x /usr/libexec/mangoos/system-information-data
 test -f /etc/xdg/autostart/org.mangoos.Dock.desktop && test -f /etc/xdg/autostart/mangoos-finder.desktop
 
 echo "==> Installing MangoOS's Plasma widgets system-wide"

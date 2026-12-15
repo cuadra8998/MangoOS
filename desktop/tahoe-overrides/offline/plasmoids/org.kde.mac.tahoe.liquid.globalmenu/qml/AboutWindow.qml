@@ -419,7 +419,7 @@ Window {
                 TapHandler {
                     id: moreTap
                     onTapped: {
-                        launcher.exec("kinfocenter");
+                        launcher.exec("mangoos-system-information");
                         aboutWindow.close();
                     }
                 }

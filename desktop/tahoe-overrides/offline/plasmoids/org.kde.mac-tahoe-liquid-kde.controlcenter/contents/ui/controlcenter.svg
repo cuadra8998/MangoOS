@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+<!-- SPDX-License-Identifier: GPL-3.0-or-later; MangoOS: macOS 26's two switches, the top one off (outline), the bottom one on (filled) -->
+<style id="current-color-scheme">.ColorScheme-Text { color: #232629; }</style>
+<g class="ColorScheme-Text">
+<rect x="2.75" y="2.25" width="16.5" height="7.25" rx="3.625" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="6.6" cy="5.875" r="2.9" fill="currentColor"/>
+<path fill="currentColor" fill-rule="evenodd" d="M5.75 11.75h10.5a3.75 3.75 0 0 1 0 7.5h-10.5a3.75 3.75 0 0 1 0-7.5zM15.6 12.85a2.65 2.65 0 1 0 0 5.3a2.65 2.65 0 1 0 0-5.3z"/>
+</g></svg>

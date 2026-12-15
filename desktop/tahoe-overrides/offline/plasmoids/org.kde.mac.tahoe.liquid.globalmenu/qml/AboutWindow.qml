@@ -196,11 +196,11 @@ Window {
         radius: 16
         // macOS: tinted glass while the window is focused, solid when it isn't.
         readonly property color solid: aboutWindow.isDarkTheme ? "#2a2c2e" : "#ececec"
-        readonly property color glass: {
-            const alpha = aboutWindow.isDarkTheme ? glassSettings.darkOpacity : glassSettings.lightOpacity;
-            return aboutWindow.isDarkTheme ? Qt.rgba(0.10, 0.10, 0.12, alpha >= 0 ? alpha : 0.42)
-                                           : Qt.rgba(0.97, 0.97, 0.98, alpha >= 0 ? alpha : 0.55);
-        }
+        // macOS 26: a near-black tint over a strong blur, the wallpaper's hue
+        // showing through at about a third. Fixed, whatever the glass preset
+        // (Clear/Tinted) is, as macOS's About window is.
+        readonly property color glass: aboutWindow.isDarkTheme ? Qt.rgba(0.02, 0.02, 0.03, 0.72)
+                                                               : Qt.rgba(0.96, 0.96, 0.97, 0.62)
         color: aboutWindow.active ? glass : solid
         Behavior on color { ColorAnimation { duration: 180 } }
         border.width: 1
@@ -276,7 +276,7 @@ Window {
 
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: aboutWindow.laptop ? 156 : 153  // macOS 26: a MacBook 156 wide, centred in the box
+                Layout.preferredWidth: aboutWindow.laptop ? 184 : 153  // macOS 26: a MacBook 184 wide (base 172), centred in the box
                 Layout.preferredHeight: 167
                 sourceSize.width: Layout.preferredWidth * 2
                 sourceSize.height: Layout.preferredHeight * 2
@@ -427,7 +427,8 @@ Window {
                 Accessible.name: moreLabel.text
             }
 
-            Item { Layout.preferredHeight: 22 }
+            // macOS 26: the footer's first line 34 points under the button text.
+            Item { Layout.preferredHeight: 14 }
 
             Caption {
                 Layout.alignment: Qt.AlignHCenter
@@ -439,7 +440,7 @@ Window {
                       + (aboutWindow.themeVersionDisplay ? "\nMacTahoe Liquid KDE " + aboutWindow.themeVersionDisplay : "")
             }
 
-            Item { Layout.preferredHeight: 18 }
+            Item { Layout.preferredHeight: 29 }
         }
     }
 }

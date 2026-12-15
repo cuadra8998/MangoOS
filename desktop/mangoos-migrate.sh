@@ -108,6 +108,23 @@ case ",$_ex," in
 esac
 unset _ex
 
+# About This Mac's glass (macOS 26): accounts whose glass was set up before
+# it get the About material's blur, saturation and dark transparency, once.
+_mark="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/about-glass-done"
+if [ ! -e "$_mark" ]; then
+    _cm=$(kreadconfig6 --file kwinrc --group Effect-liquidglass --key ComponentMaterials 2>/dev/null)
+    if [ -n "$_cm" ]; then
+        _cm=$(printf '%s' "$_cm" | python3 -I -c '
+import json, sys
+d = json.load(sys.stdin)
+d.setdefault("about", dict(d.get("general", {}))).update(BlurStrength=15, Saturation=1.7, SurfaceTransparencyDark=97)
+print(json.dumps(d, separators=(",", ":")))' 2>/dev/null) \
+            && [ -n "$_cm" ] && kwriteconfig6 --file kwinrc --group Effect-liquidglass --key ComponentMaterials "$_cm"
+    fi
+    mkdir -p "$(dirname "$_mark")" && touch "$_mark"
+fi
+unset _mark _cm
+
 # macOS keeps the black pointer in Dark mode; Tahoe's switcher and dark look
 # in the home folder (Tahoe's installer) swap in a white one.
 _bin="$HOME/.local/bin/mac-tahoe-theme-switch"

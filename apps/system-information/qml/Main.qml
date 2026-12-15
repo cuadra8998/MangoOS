@@ -26,7 +26,9 @@ QQC2.ApplicationWindow {
     function i18nc(ctx, s) { return s; }
     function i18n(s) { return s; }
 
-    readonly property int radius: visibility === Window.Maximized ? 0 : 18
+    // macOS 26 gives title-bar-only windows smaller corners than toolbar ones:
+    // 16 points here (MangoOS's KWin corners, 26, skip this window).
+    readonly property int radius: visibility === Window.Maximized ? 0 : 16
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     readonly property color ink: dark ? "white" : Qt.rgba(0, 0, 0, 0.88)
     // macOS 26 dark: body 28, toolbar and path bar 31, title 152 grey; light: all white, title 51
@@ -151,11 +153,20 @@ QQC2.ApplicationWindow {
             }
         }
     }
+    // Outline: dark, a black line with a light rim inside it; light, a faint grey line.
     Rectangle {
         anchors.fill: parent
         radius: window.radius
         color: "transparent"
-        border.color: window.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.06)
+        border.color: window.dark ? Qt.rgba(0, 0, 0, 0.75) : Qt.rgba(0, 0, 0, 0.06)
+    }
+    Rectangle {
+        visible: window.dark
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: window.radius - 1
+        color: "transparent"
+        border.color: Qt.rgba(1, 1, 1, 0.2)
     }
     // Dark: the report is a shade darker than the toolbar, path bar and sidebar surround.
     Rectangle {

@@ -96,6 +96,18 @@ _mangoos_account() {
 _mangoos_account
 unset -f _mangoos_account
 
+# System Information draws its own 16-point corners (macOS's for a window
+# with no toolbar): accounts made before it get it added to the windows
+# Rounded Corners leaves alone. Whatever else is on that list stays.
+_ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions 2>/dev/null)
+case ",$_ex," in
+    *,mangoos-system-information,*) ;;
+    ,,) [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc" ] && grep -q '^\[Round-Corners\]' "${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc" \
+            && kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "plasmashell,mangoos-system-information,org.mangoos.SystemInformation" ;;
+    *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "$_ex,mangoos-system-information,org.mangoos.SystemInformation" ;;
+esac
+unset _ex
+
 # macOS keeps the black pointer in Dark mode; Tahoe's switcher and dark look
 # in the home folder (Tahoe's installer) swap in a white one.
 _bin="$HOME/.local/bin/mac-tahoe-theme-switch"

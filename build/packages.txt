@@ -27,6 +27,8 @@ kf6-solid-devel
 kf6-kwidgetsaddons-devel
 kf6-kwindowsystem-devel
 kvantum
+# Tahoe 0.108: its menu-corner add-on reads image metadata (exiv2).
+exiv2-devel
 kwin-devel
 libX11-devel
 libXtst-devel

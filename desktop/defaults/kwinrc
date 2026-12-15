@@ -28,9 +28,10 @@ AnimationDuration=400
 # 26-point corners. A plain curve: Tahoe's 0.55 squircle came out as tight
 # as a 20-point one, where macOS's measure as a 26-point circle.
 [Round-Corners]
-# The shell's own windows (About This Mac, an app's About) draw their own
-# corners, as macOS's are smaller there (16 points on About This Mac).
-Exclusions=plasmashell
+# The shell's own windows (About This Mac, an app's About) and System
+# Information draw their own corners, as macOS's are smaller there (16 points
+# on About This Mac and on windows with no toolbar).
+Exclusions=plasmashell,mangoos-system-information,org.mangoos.SystemInformation
 Size=26
 InactiveCornerRadius=26
 UseSquircleShape=false

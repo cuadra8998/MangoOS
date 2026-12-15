@@ -59,7 +59,6 @@ SettingsPage {
 
     // ---- People and groups ---------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Repeater {
             model: page.people
             delegate: SettingsRow {
@@ -111,7 +110,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Automatically log in as")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 id: autoBox
                 implicitWidth: 150
                 readonly property var names: [""].concat(page.people.map(p => p.userName))
@@ -170,7 +169,7 @@ SettingsPage {
                     readonly property bool onlyAdmin: !!userDialog.who && userDialog.who.admin && page.adminCount() <= 1
                     label: i18n("Allow this user to administer this computer")
                     description: onlyAdmin ? i18n("This is the only administrator, so it stays one.") : ""
-                    QQC2.Switch {
+                    MacSwitch {
                         id: adminSwitch
                         // Someone must stay an administrator.
                         onToggled: if (!checked && parent.parent.onlyAdmin) checked = true
@@ -255,7 +254,7 @@ SettingsPage {
             });
         }
         Kirigami.FormLayout {
-            QQC2.ComboBox {
+            MacComboBox {
                 id: kindBox
                 Kirigami.FormData.label: i18n("New account:")
                 model: [i18n("Standard"), i18n("Administrator")]
@@ -358,7 +357,7 @@ SettingsPage {
                         description: modelData.admin ? i18n("Admin") : i18n("Standard")
                         avatar: modelData.icon
                         avatarName: page.displayName(modelData)
-                        QQC2.Switch {
+                        MacSwitch {
                             checked: !!groupDialog.chosen[modelData.userName]
                             onToggled: { const c = Object.assign({}, groupDialog.chosen); c[modelData.userName] = checked; groupDialog.chosen = c; }
                         }

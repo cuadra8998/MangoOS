@@ -274,7 +274,6 @@ SettingsPage {
     }
 
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Appearance")
             separator: false
@@ -338,7 +337,7 @@ SettingsPage {
     SettingsGroup {
         title: i18n("Theme")
         SettingsRow {
-            label: i18n("Colour")
+            label: i18n("Color")
             ColumnLayout {
                 spacing: 3
                 Row {
@@ -374,10 +373,10 @@ SettingsPage {
             }
         }
         SettingsRow {
-            label: i18n("Folder colour")
-            description: i18n("The colour of folders in Finder and on the desktop")
+            label: i18n("Folder color")
+            description: i18n("The color of folders in Finder and on the desktop")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 id: folderBox
                 implicitWidth: 170
                 readonly property var choices: [{ name: i18n("Automatic"), color: "" }].concat(page.accents.filter(a => a.color))
@@ -406,7 +405,7 @@ SettingsPage {
         title: i18n("Windows")
         SettingsRow {
             label: i18n("Sidebar icon size")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 170
                 readonly property var keys: ["small", "medium", "large"]
                 model: [i18n("Small"), i18n("Medium"), i18n("Large")]
@@ -430,7 +429,7 @@ SettingsPage {
         title: i18n("Window Style")
         SettingsRow {
             label: i18n("Window buttons")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 170
                 readonly property var keys: ["flat", "glassy"]
                 model: [i18n("Flat"), i18n("Glassy")]
@@ -440,7 +439,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Window buttons position")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 170
                 readonly property var keys: ["left", "right"]
                 model: [i18n("Left"), i18n("Right")]
@@ -451,7 +450,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Window shadows")
             description: i18n("Apps using GTK (such as Bazaar) keep medium shadows.")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 170
                 readonly property var keys: ["none", "soft", "medium", "hard"]
                 model: [i18n("None"), i18n("Soft"), i18n("Medium"), i18n("Hard")]
@@ -462,7 +461,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Glass material")
             description: i18n("Liquid Glass's two looks, or Tahoe's other materials.")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 170
                 readonly property var keys: ["clear", "tinted", "official", "water"]
                 model: [i18n("Clear"), i18n("Tinted"), i18n("Golden Gate"), i18n("Water")]
@@ -473,7 +472,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Transparency and blur")
             description: i18n("Glass behind menus, panels and windows.")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.look.transparency
                 onToggled: page.setLook("transparency", checked, checked ? "on" : "off")
             }
@@ -481,7 +480,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Rounded window corners")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.look.corners
                 onToggled: page.setLook("corners", checked, checked ? "on" : "off")
             }

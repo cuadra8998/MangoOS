@@ -145,7 +145,7 @@ Kirigami.ScrollablePage {
             }
             QQC2.Button {
                 text: i18n("System Report…")
-                onClicked: page.host.launch("kinfocenter")
+                onClicked: page.host.launch("mangoos-system-information")
             }
         }
     }

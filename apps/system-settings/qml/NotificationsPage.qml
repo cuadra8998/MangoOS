@@ -42,7 +42,6 @@ SettingsPage {
 
     // ---- Heading card, as on macOS ------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: headRow.implicitHeight + 24
@@ -94,7 +93,7 @@ SettingsPage {
         SettingsRow { label: i18n("Show Notifications:") }
         SettingsRow {
             label: "     " + i18n("when mirroring or sharing the display")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 190
                 model: [i18n("Notifications Off"), i18n("Notifications On")]
                 currentIndex: !settings.inhibitNotificationsWhenScreensMirrored && !settings.inhibitNotificationsWhenScreenSharing ? 1 : 0
@@ -107,7 +106,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Play sound for notifications")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !settings.notificationSoundsInhibited
                 onToggled: { settings.notificationSoundsInhibited = !checked; page.save(); }
             }
@@ -116,7 +115,7 @@ SettingsPage {
             label: i18n("Show less important notifications")
             description: i18n("Such as an app's background tasks finishing")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: settings.lowPriorityPopups
                 onToggled: { settings.lowPriorityPopups = checked; page.save(); }
             }

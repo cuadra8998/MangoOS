@@ -56,14 +56,13 @@ SettingsPage {
     }
 
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Firewall")
             description: i18n("The firewall blocks unwanted incoming network connections. Apps and services you allow below can still receive them.")
             avatarIcon: "security-high-symbolic"
             avatarTint: "#ff9500"
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.on
                 enabled: !page.busy
                 onToggled: page.admin(checked ? "systemctl enable --now firewalld" : "systemctl disable --now firewalld", [])
@@ -77,7 +76,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Block all incoming connections")
             description: i18n("Only connections your computer starts, and replies to them, get through. Sharing services stop working.")
-            QQC2.Switch {
+            MacSwitch {
                 enabled: !page.busy
                 checked: page.blockAll
                 onToggled: page.setBlockAll(checked)
@@ -87,7 +86,7 @@ SettingsPage {
             label: i18n("Enable stealth mode")
             description: i18n("Your computer doesn't answer probes from the network, such as ping, instead of refusing them.")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 enabled: !page.busy
                 checked: page.stealth || page.zone === "drop"
                 onToggled: page.admin('firewall-cmd --permanent --zone="$1" --set-target="$2" && firewall-cmd --reload', [page.zone, checked ? "DROP" : "default"])
@@ -118,7 +117,7 @@ SettingsPage {
             label: i18n("Allow a service")
             separator: false
             RowLayout {
-                QQC2.ComboBox {
+                MacComboBox {
                     id: addBox
                     implicitWidth: 200
                     model: page.known.filter(k => !page.allowed.some(a => a.id === k))

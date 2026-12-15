@@ -17,6 +17,7 @@ HIDE=(
     org.kde.kmenuedit         # menu editor (no menu to edit on MangoOS)
     kvantummanager            # theme engine tool; Appearance covers it
     org.kde.khelpcenter       # KDE's help browser
+    org.kde.kinfocenter       # Info Center -> System Information (System Report…)
     io.github.rfrench3.bazzite-updater  # -> System Settings > General > Software Update
 )
 for id in "${HIDE[@]}"; do

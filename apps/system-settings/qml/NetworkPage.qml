@@ -107,7 +107,6 @@ SettingsPage {
 
     // ---- In use, VPN and Firewall -------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         visible: page.inUse.length > 0
         Repeater {
             model: page.inUse

@@ -19,7 +19,7 @@ ColumnLayout {
     // The user let go of (or moved) the slider: the new value.
     signal moved(real value)
     spacing: 0
-    QQC2.Slider {
+    MacSliderBar {
         id: slider
         Layout.preferredWidth: ms.sliderWidth
         from: ms.from; to: ms.to
@@ -36,9 +36,11 @@ ColumnLayout {
             model: ms.ticks
             Rectangle {
                 required property int index
-                x: 9 + index * (parent.width - 18) / (ms.ticks - 1)
-                width: 1; height: 5
-                color: Kirigami.Theme.textColor; opacity: 0.35
+                // macOS 26: small dots under the track, one under each end of the knob's travel
+                x: 9.5 - 1 + index * (parent.width - 19) / (ms.ticks - 1)
+                y: 2
+                width: 2; height: 2; radius: 1
+                color: Kirigami.Theme.textColor; opacity: 0.3
             }
         }
     }

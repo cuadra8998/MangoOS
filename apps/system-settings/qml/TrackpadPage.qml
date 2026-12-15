@@ -24,7 +24,6 @@ SettingsPage {
     property int tab: 0     // 0 Point & Click, 1 Scroll & Zoom
 
     SettingsGroup {
-        Layout.topMargin: 10
         visible: !page.pad
         Item {
             Layout.fillWidth: true
@@ -83,7 +82,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Secondary click")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 260
                 // Plasma: click with two fingers ("clickfinger") or in the bottom-right area.
                 readonly property var choices: [
@@ -104,7 +103,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Tap to click")
             description: i18n("Tap with one finger")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.pad && page.pad.tapToClick
                 onToggled: page.set("tapToClick", checked)
             }
@@ -112,7 +111,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Tap to drag")
             description: i18n("Tap twice and keep your finger down to drag")
-            QQC2.Switch {
+            MacSwitch {
                 enabled: !!page.pad && page.pad.tapToClick
                 checked: !!page.pad && page.pad.tapAndDrag
                 onToggled: page.set("tapAndDrag", checked)
@@ -121,7 +120,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Drag lock")
             description: i18n("Lifting your finger briefly doesn't end a drag")
-            QQC2.Switch {
+            MacSwitch {
                 enabled: !!page.pad && page.pad.tapToClick && page.pad.tapAndDrag
                 checked: !!page.pad && page.pad.tapDragLock
                 onToggled: page.set("tapDragLock", checked)
@@ -130,7 +129,7 @@ SettingsPage {
         SettingsRow {
             visible: !!page.pad && page.pad.supportsDisableWhileTyping
             label: i18n("Ignore trackpad while typing")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.pad && page.pad.disableWhileTyping
                 onToggled: page.set("disableWhileTyping", checked)
             }
@@ -139,7 +138,7 @@ SettingsPage {
             visible: !!page.pad && page.pad.supportsDisableEventsOnExternalMouse
             label: i18n("Ignore trackpad when a mouse is connected")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.pad && page.pad.disableEventsOnExternalMouse
                 onToggled: page.set("disableEventsOnExternalMouse", checked)
             }
@@ -152,7 +151,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Natural scrolling")
             description: i18n("Content tracks finger movement")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.pad && page.pad.naturalScroll
                 onToggled: page.set("naturalScroll", checked)
             }
@@ -169,7 +168,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Scroll with")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 200
                 readonly property var choices: [
                     { name: i18n("Two Fingers"), twoFinger: true },

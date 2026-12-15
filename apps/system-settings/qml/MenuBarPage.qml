@@ -99,7 +99,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Automatically hide and show the menu bar")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 model: [i18n("Never"), i18n("Always")]
                 currentIndex: page.state.hiding === "autohide" ? 1 : 0
                 onActivated: if (!page.loading) page.plasma(page.barFind + 'if (p) p.hiding = '
@@ -118,7 +118,7 @@ SettingsPage {
                 required property int index
                 label: modelData.name
                 separator: index < page.menuBarItems.length - 1
-                QQC2.Switch {
+                MacSwitch {
                     checked: !!(page.state.present && page.state.present[modelData.type])
                     onToggled: page.setPresent(modelData.type, checked)
                 }
@@ -132,7 +132,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Show Percentage")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.state.percent
                 onToggled: page.setWidget("org.kde.mac-tahoe-liquid-kde.battery", "General", "showPercentage", checked)
             }
@@ -144,14 +144,14 @@ SettingsPage {
         visible: !!page.state.hasClock
         SettingsRow {
             label: i18n("Show date")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.state.showDate !== false
                 onToggled: page.setClock("showDate", checked)
             }
         }
         SettingsRow {
             label: i18n("Show the day of the week")
-            QQC2.Switch {
+            MacSwitch {
                 checked: String(page.state.dateFormat || "").startsWith("ddd")
                 onToggled: {
                     page.setClock("dateFormat", JSON.stringify("custom"));
@@ -161,7 +161,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Use a 24-hour clock")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.state.use24 === 2
                 onToggled: page.setClock("use24hFormat", checked ? 2 : 0)
             }
@@ -169,7 +169,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Display the time with seconds")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.state.seconds === 2
                 onToggled: page.setClock("showSeconds", checked ? 2 : 0)
             }
@@ -186,7 +186,7 @@ SettingsPage {
                 required property int index
                 label: modelData.name
                 separator: index < page.controlCenter.length - 1
-                QQC2.Switch {
+                MacSwitch {
                     checked: page.state.cc ? page.state.cc[modelData.key] !== false : true
                     onToggled: page.setWidget("org.kde.mac-tahoe-liquid-kde.controlcenter", "General", modelData.key, checked)
                 }

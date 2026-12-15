@@ -38,7 +38,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Allow notifications")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.allowed
                 // Off: nothing at all. On: banners and Notification Center.
                 onToggled: {
@@ -56,20 +56,20 @@ SettingsPage {
         SettingsRow {
             label: i18n("Show banners")
             description: i18n("Notifications appear in the top-right corner and go away by themselves")
-            QQC2.Switch { checked: page.has(2); onToggled: page.set(2, checked) }
+            MacSwitch { checked: page.has(2); onToggled: page.set(2, checked) }
         }
         SettingsRow {
             label: i18n("Show in Notification Center")
-            QQC2.Switch { checked: page.has(8); onToggled: page.set(8, checked) }
+            MacSwitch { checked: page.has(8); onToggled: page.set(8, checked) }
         }
         SettingsRow {
             label: i18n("Show during Do Not Disturb")
-            QQC2.Switch { checked: page.has(4); onToggled: page.set(4, checked) }
+            MacSwitch { checked: page.has(4); onToggled: page.set(4, checked) }
         }
         SettingsRow {
             label: i18n("Badge app icon")
             separator: false
-            QQC2.Switch { checked: page.has(16); onToggled: page.set(16, checked) }
+            MacSwitch { checked: page.has(16); onToggled: page.set(16, checked) }
         }
     }
 }

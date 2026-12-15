@@ -141,7 +141,6 @@ SettingsPage {
 
     // ---- The current wallpaper ----------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: 132
@@ -175,7 +174,7 @@ SettingsPage {
                         Layout.fillWidth: true
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
-                        text: page.currentColor ? i18n("Colour") : page.currentEntry ? page.currentEntry.name : decodeURIComponent(page.current.split("/").filter(p => p).pop() || "")
+                        text: page.currentColor ? i18n("Color") : page.currentEntry ? page.currentEntry.name : decodeURIComponent(page.current.split("/").filter(p => p).pop() || "")
                     }
                     QQC2.Label {
                         visible: !!page.currentEntry && page.currentEntry.dark
@@ -188,13 +187,13 @@ SettingsPage {
                     }
                     RowLayout {
                     spacing: 8
-                    QQC2.ComboBox {
+                    MacComboBox {
                         visible: !!page.currentEntry && page.currentEntry.dark
                         model: page.appearances.map(a => a.name)
                         currentIndex: Math.max(0, page.appearances.findIndex(a => a.key === page.appearance))
                         onActivated: page.setAppearance(page.appearances[currentIndex].key)
                     }
-                    QQC2.ComboBox {
+                    MacComboBox {
                         visible: !page.currentColor
                         model: page.fits.map(f => f.name)
                         currentIndex: Math.max(0, page.fits.findIndex(f => f.mode === page.fillMode))
@@ -218,7 +217,7 @@ SettingsPage {
             description: page.syncLock ? i18n("The lock screen shows this wallpaper too")
                                        : i18n("The lock screen has its own wallpaper (Lock Screen settings)")
             separator: false
-            QQC2.Switch { checked: page.syncLock; onToggled: page.setSync(checked) }
+            MacSwitch { checked: page.syncLock; onToggled: page.setSync(checked) }
         }
     }
 
@@ -302,7 +301,7 @@ SettingsPage {
     }
 
     SettingsGroup {
-        title: i18n("Colours")
+        title: i18n("Colors")
         Flow {
             Layout.fillWidth: true
             Layout.margins: 12

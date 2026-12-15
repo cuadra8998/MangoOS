@@ -183,23 +183,11 @@ PATCHES = [
     # MangoOS's Finder export it as a first menu titled with the app's name;
     # fold that into the name's menu instead of listing the name twice.
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.h", "app menu under the app name (declarations)",
-     "    QMenu *finderTitleMenu() const;\n",
-     "    QMenu *finderTitleMenu() const;\n"
+     "    void refreshWindowActions(QMenu *menu);\n",
+     "    void refreshWindowActions(QMenu *menu);\n"
      "    // MangoOS: the app's own first menu when it is titled with the app's name.\n"
      "    QMenu *applicationMenu() const;\n"
      "    int appMenuOffset() const;\n"),
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (row count)",
-     "    return m_menu->actions().count() + (m_enableMenuSearch && m_searchAction && !m_menu->isEmpty() ? 1 : 0);",
-     "    return m_menu->actions().count() - appMenuOffset() + (m_enableMenuSearch && m_searchAction && !m_menu->isEmpty() ? 1 : 0);"),
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (changed rows)",
-     "    const int row = m_menu->actions().indexOf(qobject_cast<QAction *>(sender()));\n    if (row >= 0)",
-     "    const int row = m_menu->actions().indexOf(qobject_cast<QAction *>(sender())) - appMenuOffset();\n    if (row >= 0)"),
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (data)",
-     "    const auto actions = m_menu->actions();\n    const int row = index.row();\n    if (row == actions.count() && m_enableMenuSearch && m_searchAction) {",
-     "    const auto actions = m_menu->actions();\n    const int offset = appMenuOffset();\n    const int row = index.row() + offset;\n    if (row == actions.count() && m_enableMenuSearch && m_searchAction) {"),
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (activation)",
-     "                Q_EMIT requestActivateIndex(it - actions.begin());",
-     "                const int row = int(it - actions.begin()) - appMenuOffset();\n                if (row >= 0) Q_EMIT requestActivateIndex(row);"),
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (helpers)",
      "bool AppMenuModel::enableGenericMenu() const { return m_enableGenericMenu; }",
      "int AppMenuModel::appMenuOffset() const\n"
@@ -216,6 +204,11 @@ PATCHES = [
      "    return appMenuOffset() ? m_menu->actions().first()->menu() : nullptr;\n"
      "}\n\n"
      "bool AppMenuModel::enableGenericMenu() const { return m_enableGenericMenu; }"),
+    # The app's own name menu leaves the menu list: Tahoe 0.108 builds rows,
+    # data, updates and activation from presentationActions().
+    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (menus)",
+     "    auto actions = m_menu->actions();\n    actions.removeOne(applicationHelp());\n",
+     "    auto actions = m_menu->actions();\n    if (appMenuOffset()) actions.removeFirst();  // MangoOS: under the app name\n    actions.removeOne(applicationHelp());\n"),
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenuapplet.cpp", "app menu under the app name (name menu)",
      "    auto* closeAction = m_windowMenu->addAction(i18n(\"Close %1\",",
      "    if (auto *application = appModel->applicationMenu()) {\n"
@@ -243,9 +236,6 @@ PATCHES = [
     # Notification Center's clear button, as on macOS: an ⊗ that widens into
     # "Clear All" while the pointer is on it. (Control Center's list keeps
     # the plain ⊗.) Its glass grows with it.
-    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (glass)",
-     '        areas.push({x:clear.mapToItem(view,0,0).x, y:clear.mapToItem(view,0,0).y, width:20, height:20, radius:10});\n',
-     '        areas.push({x:clear.mapToItem(view,0,0).x, y:clear.mapToItem(view,0,0).y, width:clear.width, height:20, radius:10});\n'),
     ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Clear All button (size)",
      '            implicitWidth: 20; implicitHeight: 20\n            Accessible.name: i18n("Clear History")\n',
      '            readonly property bool expanded: view.standalone && (hovered || visualFocus)  // MangoOS\n'
@@ -309,6 +299,42 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/MenuDelegate.qml", "menu bar app name at macOS's width",
      "        font.letterSpacing: controlRoot.horizontalBar ? -0.35 : 0\n",
      "        font.letterSpacing: controlRoot.horizontalBar ? (controlRoot.font.weight >= Font.Bold ? 0.2 : -0.35) : 0  // MangoOS\n"),
+    # Window corners as MangoOS measured them against macOS 26: 26 points
+    # (Tahoe 0.108 fixes 22 in the effect), and KWin rounds windows that draw
+    # their own frame too (Finder, System Settings), so they get one smooth
+    # edge instead of their own small corner inside KWin's outline.
+    ("scripts/rounded_corners_compat.py", "window corners at 26 points",
+     "CORNER_RADIUS = 22\n",
+     "CORNER_RADIUS = 26  # MangoOS: measured against macOS 26\n"),
+    ("scripts/rounded_corners_compat.py", "KWin rounds client-drawn frames",
+     "    return (nativeFinderEdge || clientFrame) && !isMaximized",
+     "    Q_UNUSED(clientFrame) // MangoOS: KWin rounds these too, one 26-point edge\n    return nativeFinderEdge && !isMaximized"),
+    # Launchpad and Spotlight only: no button in the menu bar (the Dock and
+    # the Spotlight icon open them), as MangoOS's launcher did before.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (state)",
+     "    Plasmoid.status: usesAppsPin ? PlasmaCore.Types.HiddenStatus\n",
+     "    // MangoOS: in the menu bar it only provides Launchpad and Spotlight.\n    readonly property bool hideButton: usesAppsPin || Plasmoid.location === PlasmaCore.Types.TopEdge\n    Plasmoid.status: hideButton ? PlasmaCore.Types.HiddenStatus\n"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (minimum width)",
+     "    Layout.minimumWidth: usesAppsPin ? 0 :",
+     "    Layout.minimumWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (preferred width)",
+     "    Layout.preferredWidth: usesAppsPin ? 0 :",
+     "    Layout.preferredWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (maximum width)",
+     "    Layout.maximumWidth: usesAppsPin ? 0 :",
+     "    Layout.maximumWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (minimum height)",
+     "    Layout.minimumHeight: usesAppsPin ? 0 :",
+     "    Layout.minimumHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (preferred height)",
+     "    Layout.preferredHeight: usesAppsPin ? 0 :",
+     "    Layout.preferredHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (maximum height)",
+     "    Layout.maximumHeight: usesAppsPin ? 0 :",
+     "    Layout.maximumHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (button)",
+     "        CompactRepresentation { }\n",
+     "        CompactRepresentation { visible: !kicker.hideButton }\n"),
 ]
 
 

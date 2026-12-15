@@ -20,7 +20,7 @@ Item {
     readonly property bool hasAvatar: avatarName !== "" || avatarIcon !== ""
     default property alias control: slot.data
     Layout.fillWidth: true
-    implicitHeight: Math.max(hasAvatar ? 52 : 44, texts.implicitHeight + 18, slot.childrenRect.height + 14)
+    implicitHeight: Math.max(hasAvatar ? 52 : 38, texts.implicitHeight + 18, slot.childrenRect.height + 14)
 
     // A symbolic icon sits on a coloured tile, as in macOS's lists; device
     // icons (headphones, phones) and people show as they are.
@@ -35,6 +35,13 @@ Item {
         width: row.tiled ? 30 : 34; height: width
         radius: row.tiled ? 8 : width / 2
         color: row.tiled ? row.avatarTint : "transparent"
+        // macOS's tiles are lit from the top
+        gradient: row.tiled ? tileLight : null
+        Gradient {
+            id: tileLight
+            GradientStop { position: 0; color: Qt.lighter(row.avatarTint, 1.15) }
+            GradientStop { position: 1; color: Qt.darker(row.avatarTint, 1.05) }
+        }
         Kirigami.Icon {
             visible: row.avatarIcon !== ""
             anchors.centerIn: parent
@@ -57,7 +64,9 @@ Item {
         anchors.leftMargin: row.hasAvatar ? 58 : 14
         anchors.right: slot.left
         anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
+        // macOS 26 puts the label at the top of a row whose control is tall
+        // (Appearance's pictures, the colour dots), else in the middle.
+        y: !row.hasAvatar && slot.height > 30 ? 10 : (row.height - height) / 2
         spacing: 1
         QQC2.Label {
             Layout.fillWidth: true

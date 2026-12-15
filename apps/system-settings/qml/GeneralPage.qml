@@ -15,7 +15,8 @@ SettingsPage {
     hasHeader: true
     PageHeader {
         title: i18n("General")
-        iconSource: "configure-symbolic"
+        iconSource: Qt.resolvedUrl("../images/sidebar/general.svg")
+        iconScale: 0.82
         text: i18n("Manage your overall setup and preferences, such as software updates, language, startup items and more.")
     }
 

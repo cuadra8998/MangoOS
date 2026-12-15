@@ -40,7 +40,6 @@ SettingsPage {
 
     // ---- Privacy card --------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: head.implicitHeight + 24

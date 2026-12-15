@@ -62,7 +62,7 @@ SettingsPage {
                 avatarIcon: "network-vpn-symbolic"
                 RowLayout {
                     spacing: 8
-                    QQC2.Switch {
+                    MacSwitch {
                         checked: modelData.active
                         enabled: page.busyUuid === ""
                         onToggled: {

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=System Information
+Comment=A report of this computer's hardware, network and software
+Icon=hwinfo
+Exec=mangoos-system-information %u
+Categories=Qt;System;Monitor;
+StartupWMClass=mangoos-system-information
+Keywords=system report;hardware;about;information;specs;

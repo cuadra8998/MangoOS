@@ -23,6 +23,11 @@
     <file>qml/UsersPage.qml</file>
     <file>qml/KeyboardPage.qml</file>
     <file>qml/MacSlider.qml</file>
+    <file>qml/MacSliderBar.qml</file>
+    <file>qml/SliderCell.qml</file>
+    <file>qml/SliderPairRow.qml</file>
+    <file>qml/MacSwitch.qml</file>
+    <file>qml/MacComboBox.qml</file>
     <file>qml/MousePage.qml</file>
     <file>qml/TrackpadPage.qml</file>
     <file>qml/WifiPage.qml</file>

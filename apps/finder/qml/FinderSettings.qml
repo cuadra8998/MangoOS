@@ -149,6 +149,7 @@ Window {
         ColumnLayout {
             spacing: 2
             Heading { text: qsTr("Favorites") }
+            Check { key: "Sidebar_localdrop"; text: qsTr("LocalDrop") }
             Check { key: "Sidebar_recents"; text: qsTr("Recents") }
             Check { key: "Sidebar_desktop"; text: qsTr("Desktop") }
             Check { key: "Sidebar_documents"; text: qsTr("Documents") }

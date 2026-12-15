@@ -7,17 +7,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 DBus)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 DBus Network)
 find_package(KF6KIO REQUIRED)
 find_package(KF6CoreAddons REQUIRED)
 find_package(KF6Service REQUIRED)
 find_package(KF6Solid REQUIRED)
 
 add_executable(mangoos-finder
-    src/main.cpp src/finderbus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/finderhost.cpp
+    src/main.cpp src/finderbus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/finderhost.cpp src/localdrop.cpp
     resources.qrc)
 target_link_libraries(mangoos-finder PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network
     KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::CoreAddons KF6::Service KF6::Solid)
 
 include(GNUInstallDirs)

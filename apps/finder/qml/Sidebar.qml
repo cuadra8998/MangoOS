@@ -15,6 +15,7 @@ Item {
     readonly property int rowFont: iconSizeName === "small" ? 12 : iconSizeName === "large" ? 15 : 13  // as wide as macOS's (Inter runs wider than SF Pro)
     property url currentUrl
     signal placeClicked(url url)
+    signal localDropRequested(var urls)
     // Finder Settings > Sidebar: which kinds of entries show. Defaults follow
     // macOS, except Home and media folders, which Linux users rely on.
     readonly property var defaults: ({ harddisks: false })
@@ -23,7 +24,13 @@ Item {
         return category === "other" || host.setting("Sidebar_" + category, sidebar.defaults[category] ?? true);
     }
     function refresh() {
-        entries = places.sidebar().filter(e => shown(e.category) && (!e.tag || host.setting("TagShown_" + e.tag, true)));
+        const list = places.sidebar().filter(e => shown(e.category) && (!e.tag || host.setting("TagShown_" + e.tag, true)));
+        // LocalDrop leads the Favorites, as AirDrop does.
+        if (shown("localdrop"))
+            list.unshift({ section: qsTr("Favorites"), name: qsTr("LocalDrop"), url: "localdrop:", localdrop: true,
+                           iconName: "", iconSource: "qrc:/qml/icons/localdrop.svg", row: -1, ejectable: false,
+                           mountable: false, category: "localdrop" });
+        entries = list;
     }
     property var entries: []
     Component.onCompleted: refresh()
@@ -141,12 +148,19 @@ Item {
                         driveMenu.popup(p.x, p.y);
                     }
                 }
-                FolderDrop { id: placeDrop; anchors.fill: parent; target: place.url }
+                FolderDrop { id: placeDrop; anchors.fill: parent; target: place.url; enabled: !place.modelData.localdrop }
+                DropArea {
+                    id: ldDrop
+                    enabled: !!place.modelData.localdrop
+                    anchors.fill: parent
+                    keys: ["text/uri-list"]
+                    onDropped: drop => { if (drop.hasUrls) { sidebar.localDropRequested(drop.urls); drop.acceptProposedAction(); } }
+                }
             }
             Rectangle {
                 anchors.fill: rowBox
                 radius: 10
-                color: placeDrop.containsDrag ? Ink.wash(0.2)
+                color: placeDrop.containsDrag || ldDrop.containsDrag ? Ink.wash(0.2)
                     : place.current ? Ink.wash(0.12) : (rowHover.hovered ? Ink.wash(0.05) : "transparent")
             }
             TagDots {
@@ -163,7 +177,7 @@ Item {
                 anchors.verticalCenter: rowBox.verticalCenter
                 width: sidebar.rowIcon; height: sidebar.rowIcon
                 // Outlines in the text colour; the current place's in the accent colour.
-                source: (place.iconName || "folder") + "-symbolic"
+                source: place.modelData.iconSource || (place.iconName || "folder") + "-symbolic"
                 fallback: place.iconName || "folder"
                 isMask: true
                 color: place.current ? Ink.accent : Ink.text

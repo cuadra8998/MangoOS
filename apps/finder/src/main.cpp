@@ -13,6 +13,8 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QUrl>
@@ -24,6 +26,7 @@
 #include "finderbus.h"
 #include "finderhost.h"
 #include "foldermodel.h"
+#include "localdrop.h"
 #include "placesmodel.h"
 #include "thumbnails.h"
 
@@ -107,9 +110,14 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     FinderHost host(QUrl{});
     PlacesModel places;
+    // LocalDrop (AirDrop on LocalSend): its visibility is applied at login.
+    QSettings localDropSettings(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/mangoosrc"), QSettings::IniFormat);
+    LocalDrop localDrop(&localDropSettings);
+    localDrop.applyAtLogin();
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);
     engine.rootContext()->setContextProperty(QStringLiteral("places"), &places);
+    engine.rootContext()->setContextProperty(QStringLiteral("localDrop"), &localDrop);
     engine.rootContext()->setContextProperty(QStringLiteral("finderBus"), &finderBus);
     engine.load(QUrl(QStringLiteral("qrc:/qml/App.qml")));
     if (engine.rootObjects().isEmpty())

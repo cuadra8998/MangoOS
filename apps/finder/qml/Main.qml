@@ -22,7 +22,7 @@ QQC2.ApplicationWindow {
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
-    title: folder.title
+    title: atLocalDrop ? qsTr("LocalDrop") : folder.title
 
     readonly property int radius: visibility === Window.Maximized ? 0 : 18  // inside KWin's 26-point squircle, which gives the final shape
     readonly property int sidebarWidth: 160
@@ -43,6 +43,14 @@ QQC2.ApplicationWindow {
     onClosing: Qt.callLater(() => window.destroy())
     property var history: [startUrl]
     property int historyIndex: 0
+    // LocalDrop (AirDrop on LocalSend) is a place of its own, not a folder.
+    readonly property bool atLocalDrop: String(history[historyIndex]) === "localdrop:"
+    // Items chosen with Share > LocalDrop, waiting for a device.
+    property var localDropItems: []
+    function shareWithLocalDrop(items) {
+        localDropItems = items.map(i => String(i.url !== undefined ? i.url : i));
+        go("localdrop:");
+    }
     // Tabs: each keeps its own history. The current tab's lives above.
     property var tabs: [{ history: [startUrl], historyIndex: 0 }]
     property int currentTab: 0
@@ -78,6 +86,7 @@ QQC2.ApplicationWindow {
     }
     function tabTitle(i) {
         const t = i === currentTab ? { history: history, historyIndex: historyIndex } : tabs[i];
+        if (String(t.history[t.historyIndex]) === "localdrop:") return qsTr("LocalDrop");
         const parts = host.pathParts(t.history[t.historyIndex]);
         return parts.length ? parts[parts.length - 1].name : "";
     }
@@ -94,6 +103,8 @@ QQC2.ApplicationWindow {
     function load(url) {
         selection.clear();
         toolbar.searchText = "";
+        if (String(url) === "localdrop:") return;  // the folder underneath stays loaded
+        localDropItems = [];
         folder.url = url;
     }
     function back() { if (historyIndex > 0) { historyIndex--; load(history[historyIndex]); } }
@@ -119,7 +130,8 @@ QQC2.ApplicationWindow {
 
     FolderModel {
         id: folder
-        url: window.startUrl
+        // Opened at LocalDrop: the start folder waits underneath.
+        url: String(window.startUrl) === "localdrop:" ? host.startUrl : window.startUrl
         onUrlChanged: selection.clear()
         showExtensions: host.setting("ShowExtensions", false)
         foldersFirst: host.setting("FoldersFirst", false)
@@ -194,8 +206,9 @@ QQC2.ApplicationWindow {
         x: 8; y: 8
         width: window.sidebarWidth
         height: window.height - 16
-        currentUrl: folder.url
+        currentUrl: window.atLocalDrop ? "localdrop:" : folder.url
         onPlaceClicked: url => window.go(url)
+        onLocalDropRequested: urls => window.shareWithLocalDrop(urls)
     }
 
     // ---- Content ----------------------------------------------------------------
@@ -211,7 +224,8 @@ QQC2.ApplicationWindow {
             id: toolbar
             width: parent.width
             height: 56
-            title: folder.title
+            title: window.atLocalDrop ? qsTr("LocalDrop") : folder.title
+            titleIcon: window.atLocalDrop ? "qrc:/qml/icons/localdrop.svg" : ""
             canBack: window.historyIndex > 0
             canForward: window.historyIndex < window.history.length - 1
             viewMode: window.viewMode
@@ -273,11 +287,21 @@ QQC2.ApplicationWindow {
             }
         }
 
+        LocalDropView {
+            anchors.top: tabBar.bottom
+            anchors.bottom: footer.top
+            width: parent.width
+            visible: window.atLocalDrop
+            staged: window.localDropItems
+            onStagedSent: window.localDropItems = []
+            onUnstage: { window.localDropItems = []; window.back(); }
+        }
         Item {
             id: views
             anchors.top: tabBar.bottom
             anchors.bottom: footer.top
             width: parent.width
+            visible: !window.atLocalDrop
             focus: true
 
             // Dropping on empty space puts files in this folder.
@@ -354,7 +378,7 @@ QQC2.ApplicationWindow {
             height: (window.showPathBar ? 26 : 0) + 24
             Rectangle { width: parent.width; height: 1; color: Ink.wash(0.07) }
             Row {
-                visible: window.showPathBar
+                visible: window.showPathBar && !window.atLocalDrop
                 x: 14
                 height: 26
                 spacing: 2
@@ -391,7 +415,8 @@ QQC2.ApplicationWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 5
-                text: selection.count > 0
+                text: window.atLocalDrop ? ""
+                    : selection.count > 0
                     ? qsTr("%1 of %2 selected").arg(selection.count).arg(folder.count)
                     : host.itemsAvailable(folder.url, folder.count)
                 color: Ink.wash(0.5)
@@ -513,6 +538,7 @@ QQC2.ApplicationWindow {
             icon.name: "edit-copy-path-symbolic"
             onTriggered: host.copyPaths(contextMenu.urls)
         }
+        FinderMenuItem { text: qsTr("Send with LocalDrop…"); icon.name: "qrc:/qml/icons/localdrop.svg"; enabled: contextMenu.items.length > 0; onTriggered: window.shareWithLocalDrop(contextMenu.items) }
         FinderMenuItem { text: qsTr("Share…"); icon.name: "emblem-shared-symbolic"; onTriggered: shareSheet.openFor(contextMenu.items) }
         FinderSeparator {}
         // macOS's colour tags (plain items: a menu row would swallow the click).

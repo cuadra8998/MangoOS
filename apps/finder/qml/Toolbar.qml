@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 Item {
     id: toolbar
     property string title
+    // A small mark before the title (LocalDrop's, as AirDrop's window has).
+    property string titleIcon
     property bool canBack
     property bool canForward
     property string viewMode
@@ -62,6 +64,14 @@ Item {
                 ToolIcon { icon: "go-previous-symbolic"; active: toolbar.canBack; onClicked: toolbar.back() }
                 ToolIcon { icon: "go-next-symbolic"; active: toolbar.canForward; onClicked: toolbar.forward() }
             }
+        }
+        Kirigami.Icon {
+            visible: toolbar.titleIcon !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            width: visible ? 18 : 0; height: 18
+            source: toolbar.titleIcon
+            isMask: true
+            color: Ink.accent
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

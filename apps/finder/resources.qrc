@@ -9,6 +9,8 @@
         <file>qml/ProgressWindow.qml</file>
         <file>qml/icons/disk-internal.svg</file>
         <file>qml/icons/disk-external.svg</file>
+        <file>qml/icons/localdrop.svg</file>
+        <file>qml/LocalDropView.qml</file>
         <file>qml/Sidebar.qml</file>
         <file>qml/Toolbar.qml</file>
         <file>qml/IconGrid.qml</file>

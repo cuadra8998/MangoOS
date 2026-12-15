@@ -35,6 +35,13 @@ Window {
     // Registers the window with Tahoe's Liquid Glass blur (as Tahoe's own
     // About window does); the surface below is only see-through while focused.
     NativeGlass.GlassSettings { id: glassSettings; component: "about"; window: aboutWindow }
+    // The glass behind the window: Tahoe 0.108 asks for it through its About
+    // helper, which this design doesn't use, so it is asked for here.
+    NativeGlass.ControlGlass {
+        window: aboutWindow
+        maskWindow: false
+        surfaces: [{x: 0, y: 0, width: aboutWindow.width, height: aboutWindow.height, radius: 16}]
+    }
 
     KI18n.KI18nContext {
         id: translations

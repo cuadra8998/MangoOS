@@ -299,6 +299,42 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/MenuDelegate.qml", "menu bar app name at macOS's width",
      "        font.letterSpacing: controlRoot.horizontalBar ? -0.35 : 0\n",
      "        font.letterSpacing: controlRoot.horizontalBar ? (controlRoot.font.weight >= Font.Bold ? 0.2 : -0.35) : 0  // MangoOS\n"),
+    # Window corners as MangoOS measured them against macOS 26: 26 points
+    # (Tahoe 0.108 fixes 22 in the effect), and KWin rounds windows that draw
+    # their own frame too (Finder, System Settings), so they get one smooth
+    # edge instead of their own small corner inside KWin's outline.
+    ("scripts/rounded_corners_compat.py", "window corners at 26 points",
+     "CORNER_RADIUS = 22\n",
+     "CORNER_RADIUS = 26  # MangoOS: measured against macOS 26\n"),
+    ("scripts/rounded_corners_compat.py", "KWin rounds client-drawn frames",
+     "    return (nativeFinderEdge || clientFrame) && !isMaximized",
+     "    Q_UNUSED(clientFrame) // MangoOS: KWin rounds these too, one 26-point edge\n    return nativeFinderEdge && !isMaximized"),
+    # Launchpad and Spotlight only: no button in the menu bar (the Dock and
+    # the Spotlight icon open them), as MangoOS's launcher did before.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (state)",
+     "    Plasmoid.status: usesAppsPin ? PlasmaCore.Types.HiddenStatus\n",
+     "    // MangoOS: in the menu bar it only provides Launchpad and Spotlight.\n    readonly property bool hideButton: usesAppsPin || Plasmoid.location === PlasmaCore.Types.TopEdge\n    Plasmoid.status: hideButton ? PlasmaCore.Types.HiddenStatus\n"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (minimum width)",
+     "    Layout.minimumWidth: usesAppsPin ? 0 :",
+     "    Layout.minimumWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (preferred width)",
+     "    Layout.preferredWidth: usesAppsPin ? 0 :",
+     "    Layout.preferredWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (maximum width)",
+     "    Layout.maximumWidth: usesAppsPin ? 0 :",
+     "    Layout.maximumWidth: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (minimum height)",
+     "    Layout.minimumHeight: usesAppsPin ? 0 :",
+     "    Layout.minimumHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (preferred height)",
+     "    Layout.preferredHeight: usesAppsPin ? 0 :",
+     "    Layout.preferredHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (maximum height)",
+     "    Layout.maximumHeight: usesAppsPin ? 0 :",
+     "    Layout.maximumHeight: hideButton ? 0 :"),
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (button)",
+     "        CompactRepresentation { }\n",
+     "        CompactRepresentation { visible: !kicker.hideButton }\n"),
 ]
 
 

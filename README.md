@@ -2,7 +2,7 @@
 
 **The mac look, better gaming.**
 
-<img width="1918" height="1200" alt="Screenshot_20261205_144700" src="https://github.com/user-attachments/assets/b708a1ac-faa7-4cf9-9032-e61a8f22be99" />
+<img width="1920" height="1080" alt="Screenshot_20261214_213159" src="https://github.com/user-attachments/assets/8a763fff-fd9d-42a9-9dee-fc8ffe353afc" />
 
 MangoOS is [Bazzite](https://bazzite.gg) with the
 [macOS Tahoe Liquid KDE](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde)

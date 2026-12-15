@@ -196,16 +196,37 @@ Window {
         radius: 16
         // macOS: tinted glass while the window is focused, solid when it isn't.
         readonly property color solid: aboutWindow.isDarkTheme ? "#2a2c2e" : "#ececec"
-        // macOS 26: a near-black tint over a strong blur, the wallpaper's hue
-        // showing through at about a third. Fixed, whatever the glass preset
-        // (Clear/Tinted) is, as macOS's About window is.
-        readonly property color glass: aboutWindow.isDarkTheme ? Qt.rgba(0.02, 0.02, 0.03, 0.72)
+        // macOS 26: a near-black tint over the strongest blur (the "about" glass
+        // material), the wallpaper's hue showing through at about a third.
+        // Fixed, whatever the glass preset (Clear/Tinted) is, as macOS's About
+        // window is.
+        readonly property color glass: aboutWindow.isDarkTheme ? Qt.rgba(0.02, 0.02, 0.03, 0.66)
                                                                : Qt.rgba(0.96, 0.96, 0.97, 0.62)
         color: aboutWindow.active ? glass : solid
         Behavior on color { ColorAnimation { duration: 180 } }
         border.width: 1
-        border.color: aboutWindow.isDarkTheme ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.14)
+        // macOS 26 dark: a black line outside a light rim (below).
+        border.color: aboutWindow.isDarkTheme ? Qt.rgba(0, 0, 0, 0.8) : Qt.rgba(0, 0, 0, 0.14)
         antialiasing: true
+
+        // The glass's lit edge (macOS 26, dark): 30% white all round, a little
+        // brighter along the top.
+        Rectangle {
+            visible: aboutWindow.isDarkTheme
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: parent.radius - 1
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.3)
+            antialiasing: true
+        }
+        Rectangle {
+            visible: aboutWindow.isDarkTheme
+            x: parent.radius; y: 1
+            width: parent.width - 2 * parent.radius; height: 1
+            color: Qt.rgba(1, 1, 1, 0.1)
+        }
 
         MouseArea {
             anchors.fill: parent

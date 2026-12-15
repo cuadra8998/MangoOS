@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MangoOS System Information, laid over macOS 26's System Report (points):
 // a 910 x 602 window; the traffic lights at 9; a floating glass sidebar
-// (8, 31, 201 wide, 8 from the bottom) with the Hardware, Network and
+// (8, 32, 202 wide, 8 from the bottom) with the Hardware, Network and
 // Software tree on 15-point rows; the computer's name as the title at 226;
 // the report on 13-point rows; a path bar 30 points tall at the bottom.
 import QtQuick
@@ -28,11 +28,15 @@ QQC2.ApplicationWindow {
 
     readonly property int radius: visibility === Window.Maximized ? 0 : 18
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
-    readonly property color ink: dark ? Qt.rgba(1, 1, 1, 0.88) : Qt.rgba(0, 0, 0, 0.88)
-    readonly property color sideInk: dark ? Qt.rgba(1, 1, 1, 0.82) : Qt.rgba(0, 0, 0, 0.8)
+    readonly property color ink: dark ? "white" : Qt.rgba(0, 0, 0, 0.88)
+    // macOS 26 dark: body 28, toolbar and path bar 31, title 152 grey; light: all white, title 51
+    readonly property color bodyColor: dark ? Qt.rgba(28 / 255, 28 / 255, 28 / 255, 1) : "white"
+    readonly property color barColor: dark ? Qt.rgba(31 / 255, 33 / 255, 35 / 255, 1) : "white"
+    readonly property color titleColor: dark ? Qt.rgba(1, 1, 1, 0.6) : Qt.rgba(0, 0, 0, 0.8)
+    readonly property color sideInk: dark ? Qt.rgba(1, 1, 1, 0.93) : Qt.rgba(0, 0, 0, 0.8)
     readonly property real sidebarX: 8
-    readonly property real sidebarY: 31
-    readonly property real sidebarWidth: 201
+    readonly property real sidebarY: 32
+    readonly property real sidebarWidth: 202
 
     // ---- The tree (macOS's categories that mean something on this computer) -------------------
     readonly property var categories: [
@@ -138,7 +142,7 @@ QQC2.ApplicationWindow {
         anchors.fill: parent
         preferredRendererType: Shapes.Shape.CurveRenderer
         Shapes.ShapePath {
-            fillColor: window.dark ? Kirigami.Theme.backgroundColor : "white"
+            fillColor: window.barColor
             strokeColor: "transparent"
             fillRule: Shapes.ShapePath.OddEvenFill
             PathSvg {
@@ -151,7 +155,20 @@ QQC2.ApplicationWindow {
         anchors.fill: parent
         radius: window.radius
         color: "transparent"
-        border.color: window.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.12)
+        border.color: window.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.06)
+    }
+    // Dark: the report is a shade darker than the toolbar, path bar and sidebar surround.
+    Rectangle {
+        visible: window.dark
+        x: window.sidebarX + window.sidebarWidth; y: 32
+        width: window.width - x - 1; height: window.height - 30 - y
+        color: window.bodyColor
+    }
+    Rectangle {
+        visible: window.dark
+        x: window.sidebarX + window.sidebarWidth; y: 32
+        width: window.width - x - 1; height: 3
+        gradient: Gradient { GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.16) } GradientStop { position: 1; color: "transparent" } }
     }
     // Drag the window by its top, double-click to zoom.
     Item {
@@ -204,15 +221,20 @@ QQC2.ApplicationWindow {
         width: window.sidebarWidth
         height: window.height - window.sidebarY - 8
         radius: 18
-        color: window.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.94) : Qt.rgba(0.976, 0.976, 0.976, 0.97)
-        border.color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.9)
+        color: window.dark ? Qt.rgba(0.115, 0.125, 0.14, 0.9) : Qt.rgba(0.978, 0.978, 0.978, 0.99)
+        Rectangle {   // the rim, drawn over the fill (a border of the panel itself would let the glass through)
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            border.color: window.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.9)
+        }
     }
     ListView {
         id: tree
         x: sidebarPanel.x
-        y: sidebarPanel.y + 11
+        y: sidebarPanel.y + 10
         width: sidebarPanel.width
-        height: sidebarPanel.height - 11
+        height: sidebarPanel.height - 10
         clip: true
         model: window.rows
         boundsBehavior: Flickable.StopAtBounds
@@ -290,7 +312,7 @@ QQC2.ApplicationWindow {
         text: reports.identity.model || "Computer"
         font.pointSize: 10.1
         font.weight: Font.Bold
-        color: window.ink
+        color: window.titleColor
         renderType: Text.QtRendering
     }
 
@@ -365,9 +387,14 @@ QQC2.ApplicationWindow {
         y: window.height - 30
         width: window.width - x
         height: 30
+        Rectangle {   // dark: a soft shade above the line
+            visible: window.dark
+            y: -3; width: parent.width; height: 3
+            gradient: Gradient { GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.18) } }
+        }
         Rectangle {
             width: parent.width; height: 1
-            color: window.dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.06)
+            color: window.dark ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(0, 0, 0, 0.06)
         }
         Row {
             x: 226 - pathBar.x - 1

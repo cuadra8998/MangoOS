@@ -230,7 +230,7 @@ def audio():
                 line("Transport", {"pci": "Built-in", "usb": "USB", "bluetooth": "Bluetooth"}.get(props.get("device.bus", ""), props.get("device.bus", "Unknown").title())),
                 line(f"{label} Source", props.get("device.profile.description", "") or "Default"),
             ], bold=True))
-    return [group("Devices:", out)] if out else []
+    return [group("Devices:", out, bold=True)] if out else []   # bold, as macOS's Audio report
 
 
 def bluetooth():

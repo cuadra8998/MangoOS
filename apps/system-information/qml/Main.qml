@@ -232,7 +232,10 @@ QQC2.ApplicationWindow {
         width: window.sidebarWidth
         height: window.height - window.sidebarY - 8
         radius: 18
-        color: window.dark ? Qt.rgba(0.115, 0.125, 0.14, 0.9) : Qt.rgba(0.978, 0.978, 0.978, 0.99)
+        // macOS 26's sidebar glass, the same in every MangoOS app: dark, a near-
+        // neutral dark gray with a trace of the wallpaper (macOS: 29,34,35 over a
+        // lake); light, near-white tinted by the wallpaper (macOS: ~235,249,253).
+        color: window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
         Rectangle {   // the rim, drawn over the fill (a border of the panel itself would let the glass through)
             anchors.fill: parent
             radius: parent.radius

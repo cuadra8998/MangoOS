@@ -168,15 +168,15 @@ QQC2.ApplicationWindow {
         border.color: Ink.wash(0.1)
     }
     Rectangle {
-        // A tint on the sidebar's glass: light in light mode, so the colours
-        // behind show through; in dark mode mostly dark gray, as on macOS
-        // (thin, bright wallpapers turned the glass light gray).
+        // macOS 26's sidebar glass, the same in every MangoOS app: dark, a near-
+        // neutral dark gray with a trace of the wallpaper (macOS: 29,34,35 over a
+        // lake); light, near-white tinted by the wallpaper (macOS: ~235,249,253).
         // One point past the glass on every side, covering its bright rim.
         x: 7; y: 7
         width: window.sidebarWidth + 2
         height: window.height - 14
         radius: 19
-        color: Ink.tint(Ink.dark ? 0.92 : 0.32)
+        color: Ink.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
         border.color: Ink.wash(0.08)
     }
 

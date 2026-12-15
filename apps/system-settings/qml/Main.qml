@@ -258,9 +258,10 @@ Kirigami.AbstractApplicationWindow {
         width: window.sidebarWidth + 2
         height: window.height - 14
         radius: 19
-        // A tint on the glass: light in light mode, so the wallpaper's colour
-        // shows through; in dark mode mostly dark gray, as on macOS.
-        color: window.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.92) : Qt.rgba(0.99, 0.99, 1, 0.82)
+        // macOS 26's sidebar glass, the same in every MangoOS app: dark, a near-
+        // neutral dark gray with a trace of the wallpaper (macOS: 29,34,35 over a
+        // lake); light, near-white tinted by the wallpaper (macOS: ~235,249,253).
+        color: window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
         border.color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
         // Drag the window by the sidebar's empty top.
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }

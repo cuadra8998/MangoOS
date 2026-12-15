@@ -303,6 +303,12 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/main.qml", "menu bar app name in bold",
      '            text: appMenuModel.activeAppName\n            font.weight: Font.DemiBold\n',
      '            text: appMenuModel.activeAppName\n            font.weight: Font.Bold  // MangoOS\n'),
+    # The bold app name at macOS's width: Tahoe tightens all menu bar text
+    # (-0.35), which suits the menus but made the name 8 points narrower than
+    # macOS's, pushing every menu after it left. Measured against macOS 26.
+    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/MenuDelegate.qml", "menu bar app name at macOS's width",
+     "        font.letterSpacing: controlRoot.horizontalBar ? -0.35 : 0\n",
+     "        font.letterSpacing: controlRoot.horizontalBar ? (controlRoot.font.weight >= Font.Bold ? 0.2 : -0.35) : 0  // MangoOS\n"),
 ]
 
 

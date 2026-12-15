@@ -469,7 +469,10 @@ void LocalDrop::startLocalSend()
     prepareLocalSend();
     QProcess ls;
     ls.setProgram(QStringLiteral("flatpak"));
-    ls.setArguments({QStringLiteral("run"), kApp, QStringLiteral("--hidden")});
+    // No menu bar icon: LocalDrop's Control Center tile is its menu. Without
+    // the tray service LocalSend makes none (it runs on Wayland, so there's no
+    // X11 tray fallback either); receiving works as before.
+    ls.setArguments({QStringLiteral("run"), QStringLiteral("--no-talk-name=org.kde.StatusNotifierWatcher"), kApp, QStringLiteral("--hidden")});
     ls.setStandardOutputFile(QProcess::nullDevice());
     ls.setStandardErrorFile(QProcess::nullDevice());
     ls.startDetached();

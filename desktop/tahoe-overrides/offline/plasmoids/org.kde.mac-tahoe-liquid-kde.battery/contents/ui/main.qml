@@ -131,43 +131,52 @@ PlasmoidItem {
                     border.color: Qt.rgba(glyph.fg.r, glyph.fg.g, glyph.fg.b, 0.45)
                     antialiasing: true
 
-                    Rectangle {
-                        x: 2
-                        y: 2
-                        height: parent.height - 4
-                        width: Math.max(root.level > 0 ? 2 : 0, (parent.width - 4) * root.level / 100)
-                        radius: 1.8
-                        color: root.low ? "#ff453a" : root.lowPowerMode ? "#ffd60a" : glyph.fg
-                        antialiasing: true
-                    }
-
-                    // Charging bolt, outlined so it reads over the fill.
+                    // The charge and, while on power, the bolt, as macOS draws
+                    // them: the bolt is cut out of the fill with a thin gap
+                    // around it, so it reads at any level, full included.
                     Canvas {
-                        id: bolt
-                        visible: power.pluggedIn
-                        anchors.centerIn: parent
-                        width: 9
-                        height: 11
-                        readonly property color fill: glyph.fg
-                        readonly property color edge: Kirigami.Theme.backgroundColor
+                        id: charge
+                        anchors.fill: parent
+                        readonly property color fill: root.low ? "#ff453a" : root.lowPowerMode ? "#ffd60a" : glyph.fg
+                        readonly property color boltColor: glyph.fg
+                        readonly property int level: root.level
+                        readonly property bool bolt: power.pluggedIn
                         onFillChanged: requestPaint()
-                        onEdgeChanged: requestPaint()
+                        onBoltColorChanged: requestPaint()
+                        onLevelChanged: requestPaint()
+                        onBoltChanged: requestPaint()
                         onPaint: {
                             const ctx = getContext("2d");
                             ctx.reset();
+                            const w = Math.max(level > 0 ? 2 : 0, (width - 4) * level / 100);
+                            if (w > 0) {
+                                ctx.fillStyle = fill;
+                                ctx.beginPath();
+                                ctx.roundedRect(2, 2, w, height - 4, 1.8, 1.8);
+                                ctx.fill();
+                            }
+                            if (!bolt) return;
+                            // A bolt 8 wide and 11 tall, centred in the body.
+                            const ox = (width - 8) / 2, oy = (height - 11) / 2;
                             ctx.beginPath();
-                            ctx.moveTo(5.4, 0.3);
-                            ctx.lineTo(1.0, 6.2);
-                            ctx.lineTo(4.2, 6.2);
-                            ctx.lineTo(3.4, 10.7);
-                            ctx.lineTo(8.0, 4.6);
-                            ctx.lineTo(4.8, 4.6);
+                            ctx.moveTo(ox + 4.9, oy + 0.0);
+                            ctx.lineTo(ox + 0.4, oy + 6.2);
+                            ctx.lineTo(ox + 3.6, oy + 6.2);
+                            ctx.lineTo(ox + 2.9, oy + 11.0);
+                            ctx.lineTo(ox + 7.6, oy + 4.6);
+                            ctx.lineTo(ox + 4.4, oy + 4.6);
                             ctx.closePath();
                             ctx.lineJoin = "round";
-                            ctx.lineWidth = 1.4;
-                            ctx.strokeStyle = edge;
+                            // The gap: clear the fill around the bolt...
+                            ctx.globalCompositeOperation = "destination-out";
+                            ctx.lineWidth = 2.4;
+                            ctx.strokeStyle = "black";
                             ctx.stroke();
-                            ctx.fillStyle = fill;
+                            ctx.fillStyle = "black";
+                            ctx.fill();
+                            // ...then the bolt itself.
+                            ctx.globalCompositeOperation = "source-over";
+                            ctx.fillStyle = boltColor;
                             ctx.fill();
                         }
                     }

@@ -7,6 +7,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDateTime>
 #include <QDir>
 #include <QLoggingCategory>
 #include <QQmlApplicationEngine>
@@ -20,6 +21,7 @@
 #include <QUrl>
 
 #include <csignal>
+#include <cstdio>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -60,15 +62,40 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("url"), QStringLiteral("Folder to show"));
     const QCommandLineOption settingsOption(QStringLiteral("settings"), QStringLiteral("Open Pantry Settings"));
     const QCommandLineOption desktopOption(QStringLiteral("desktop"), QStringLiteral("Start with the session: the desktop only"));
+    const QCommandLineOption localDropOption(QStringLiteral("localdrop"),
+        QStringLiteral("LocalDrop discovery: off, minutes, everyone; or status to print it"), QStringLiteral("mode"));
     parser.addOption(settingsOption);
     parser.addOption(desktopOption);
+    parser.addOption(localDropOption);
     parser.process(app);
     QUrl start;
     if (!parser.positionalArguments().isEmpty())
         start = QUrl::fromUserInput(parser.positionalArguments().first(), QDir::currentPath(), QUrl::AssumeLocalFile);
 
-    // Already running? Hand the request over.
     QDBusConnection bus = QDBusConnection::sessionBus();
+    // LocalDrop from Control Center: print or change who can discover this computer.
+    if (parser.isSet(localDropOption)) {
+        QSettings settings(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/mangoosrc"), QSettings::IniFormat);
+        const QString mode = parser.value(localDropOption);
+        if (mode == QLatin1String("status")) {
+            QString now = settings.value(QStringLiteral("LocalDrop/Mode"), QStringLiteral("everyone")).toString();
+            const qint64 left = QDateTime::currentDateTimeUtc().secsTo(settings.value(QStringLiteral("LocalDrop/Until")).toDateTime());
+            if (now == QLatin1String("minutes"))
+                now = left > 0 ? QStringLiteral("minutes %1").arg((left + 59) / 60) : QStringLiteral("off");
+            printf("%s\n", qPrintable(now));
+            return 0;
+        }
+        if (bus.interface()->isServiceRegistered(QStringLiteral("org.mangoos.Finder"))) {
+            auto call = QDBusMessage::createMethodCall(QStringLiteral("org.mangoos.Finder"), QStringLiteral("/Finder"),
+                QStringLiteral("org.mangoos.Finder"), QStringLiteral("SetLocalDropMode"));
+            call << mode;
+            bus.call(call, QDBus::Block, 5000);
+        } else {
+            LocalDrop(&settings).setMode(mode);
+        }
+        return 0;
+    }
+    // Already running? Hand the request over.
     if (!bus.registerService(QStringLiteral("org.mangoos.Finder"))) {
         if (!parser.isSet(desktopOption)) {
             auto call = QDBusMessage::createMethodCall(QStringLiteral("org.mangoos.Finder"), QStringLiteral("/Finder"),
@@ -114,6 +141,7 @@ int main(int argc, char *argv[])
     QSettings localDropSettings(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/mangoosrc"), QSettings::IniFormat);
     LocalDrop localDrop(&localDropSettings);
     localDrop.applyAtLogin();
+    QObject::connect(&finderBus, &FinderBus::localDropModeRequested, &localDrop, &LocalDrop::setMode);
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);
     engine.rootContext()->setContextProperty(QStringLiteral("places"), &places);

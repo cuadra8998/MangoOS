@@ -159,6 +159,27 @@ Item {
             if (!onGlass) view.closeRequested();
         }
     }
+    // MangoOS: LocalDrop's discovery lives in Pantry (mangoos-finder --localdrop).
+    property string localDrop: "everyone"
+    readonly property bool localDropOn: localDrop !== "off" && localDrop !== ""
+    function setLocalDrop(mode) {
+        localDrop = mode === "minutes" ? "minutes 10" : mode;
+        localDropRunner.connectSource("mangoos-finder --localdrop " + mode);
+    }
+    Support.DataSource {
+        id: localDropRunner
+        engine: "executable"
+        onNewData: (source, data) => {
+            if (source.indexOf("status") > 0 && data["exit code"] === 0) view.localDrop = String(data.stdout).trim();
+            disconnectSource(source);
+        }
+    }
+    // Asked while the panel is open: a tiny process that only reads a file.
+    Timer {
+        interval: 5000; repeat: true; triggeredOnStart: true
+        running: view.Window.window ? view.Window.window.visible : false
+        onTriggered: localDropRunner.connectSource("mangoos-finder --localdrop status")
+    }
     Network.EnabledConnections { id: wireless }
     Network.NetworkModel { id: nativeConnections }
     property var connections: nativeConnections
@@ -221,9 +242,9 @@ Item {
         const inGrid = item !== detail && item !== edit;
         let x = item.x + (inGrid ? grid.x : 0), y = item.y + (inGrid ? grid.y : 0), w = item.width, h = item.height;
         // Tahoe's opening zoom: keep opposite edges symmetric in whole pixels.
-        const dx = Math.round(w * (tileScale - 1) / 2), dy = Math.round(h * (tileScale - 1) / 2);
+        const dx = Math.round(w * (glassScale - 1) / 2), dy = Math.round(h * (glassScale - 1) / 2);
         x -= dx; y -= dy; w += 2 * dx; h += 2 * dy;
-        let r = item.cornerRadius * tileScale;
+        let r = item.cornerRadius * glassScale;
         return {x:Math.round(x), y:Math.round(y), width:Math.round(w), height:Math.round(h), radius:Math.floor(r), fill:item.fillColor, material:item.contrastMaterial ?? null, revision:item.contrastMaterial?.revision ?? 0};
     }
     // Shrink as they fade; when a module folds back they pop slightly past
@@ -233,11 +254,22 @@ Item {
     property var backdrop: null
     property real rimProgress: 1
     property real tileScale: 1
+    // MangoOS: the glass follows the opening zoom in five steps, not every
+    // frame. Each change resends all fifteen blur shapes to KWin, which
+    // re-blurs them: per frame (some 33 times in a quarter second) that was
+    // Control Center's stutter. A step is at most a pixel off the tile's edge.
+    readonly property real glassScale: Math.round((tileScale - 1) * 50) / 50 + 1
     // Sample the visible controls together, excluding the window's transparent shadow margin.
+    // MangoOS: not while the panel is hidden (it was sampled a few times a second).
+    // (A plain object, so keeping the last colour notifies nothing.)
+    readonly property var tintCache: ({ value: "transparent" })
+    readonly property bool shown: Window.window ? Window.window.visible : false
     readonly property color componentTint: {
+        if (!shown) return tintCache.value;
         const bounds = view.mapToItem(null, grid.x, grid.y, grid.width,
                                       section === "" ? edit.y + edit.height - grid.y : detail.height);
-        return Native.AdaptiveContrast.componentSurfaceTint(backdrop, view, detail.fillColor, bounds);
+        tintCache.value = Native.AdaptiveContrast.componentSurfaceTint(backdrop, view, detail.fillColor, bounds);
+        return tintCache.value;
     }
     component PopupTile: ControlPopupTile {
         surfaceTint: view.componentTint
@@ -295,7 +327,18 @@ Item {
             id: sharing
             visible: view.showControl("showSharing")
             Layout.columnSpan: 2; Layout.fillWidth: false; Layout.preferredWidth: 139; Layout.minimumWidth: 0; Layout.preferredHeight: 63; padding: 0
-            contentItem: ControlAction { text: i18n("File Sharing"); symbol: "mac-airdrop-off"; iconDisc: true; serviceOff: true; onClicked: commands.run("sharing") }
+            // MangoOS: LocalDrop (AirDrop on LocalSend) in AirDrop's place.
+            contentItem: ControlAction {
+                text: i18n("LocalDrop")
+                symbol: Qt.resolvedUrl("symbols/mttkde-control-localdrop.svg")
+                active: view.localDropOn
+                serviceOff: !view.localDropOn
+                subtitle: !view.localDropOn ? i18n("No One") : view.localDrop.indexOf("minutes") === 0 ? i18n("Everyone for 10 Minutes") : i18n("Everyone")
+                discToggles: true
+                onDiscClicked: view.setLocalDrop(view.localDropOn ? "off" : "everyone")
+                disclosure: true
+                onClicked: view.openSection("LocalDropDetails.qml", sharing)
+            }
         }
         PopupTile {
             id: overview
@@ -433,10 +476,10 @@ Item {
         contentItem: ColumnLayout {
             opacity: Math.max(0, Math.min(1, (view.progress - 0.55) / 0.4))
             scale: 0.95 + 0.05 * view.progress
-            QQC.Button { id: backButton; visible: !["BluetoothView.qml", "WifiView.qml", "FocusView.qml", "MediaDetails.qml", "AudioDetails.qml", "DisplayDetails.qml"].includes(view.section); font.family: "SF Pro Text"; font.pixelSize: 13; text: i18n("Back"); icon.name: "go-previous"; flat: true; onClicked: view.closeSection() }
+            QQC.Button { id: backButton; visible: !["BluetoothView.qml", "LocalDropDetails.qml", "WifiView.qml", "FocusView.qml", "MediaDetails.qml", "AudioDetails.qml", "DisplayDetails.qml"].includes(view.section); font.family: "SF Pro Text"; font.pixelSize: 13; text: i18n("Back"); icon.name: "go-previous"; flat: true; onClicked: view.closeSection() }
             Repeater {
                 id: modules
-                model: ["WifiView.qml", "BluetoothView.qml", "BatteryView.qml", "NotificationsView.qml", "DisplayDetails.qml", "AudioDetails.qml", "FocusView.qml", "MediaDetails.qml", "EditControls.qml"]
+                model: ["WifiView.qml", "BluetoothView.qml", "LocalDropDetails.qml", "BatteryView.qml", "NotificationsView.qml", "DisplayDetails.qml", "AudioDetails.qml", "FocusView.qml", "MediaDetails.qml", "EditControls.qml"]
                 delegate: Loader {
                     required property string modelData
                     readonly property bool shown: view.section === modelData
@@ -451,6 +494,11 @@ Item {
                     source: modelData
                     onLoaded: {
                         if (modelData === "EditControls.qml") item.preferences = view.preferences;
+                        if (modelData === "LocalDropDetails.qml") {
+                            item.status = Qt.binding(() => view.localDrop);
+                            item.modeRequested.connect(mode => view.setLocalDrop(mode));
+                            item.openRequested.connect(() => { view.closeRequested(); settingsLauncher.connectSource("mangoos-finder localdrop:"); });
+                        }
                         item.implicitHeightChanged.connect(() => Qt.callLater(view.measureModules));
                         Qt.callLater(view.measureModules);
                     }

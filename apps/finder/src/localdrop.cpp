@@ -467,7 +467,12 @@ void LocalDrop::startLocalSend()
     if (!localSendInstalled()) { installEngine(); return; }
     if (localSendRunning()) return;
     prepareLocalSend();
-    QProcess::startDetached(QStringLiteral("flatpak"), {QStringLiteral("run"), kApp, QStringLiteral("--hidden")});
+    QProcess ls;
+    ls.setProgram(QStringLiteral("flatpak"));
+    ls.setArguments({QStringLiteral("run"), kApp, QStringLiteral("--hidden")});
+    ls.setStandardOutputFile(QProcess::nullDevice());
+    ls.setStandardErrorFile(QProcess::nullDevice());
+    ls.startDetached();
 }
 
 void LocalDrop::stopLocalSend()

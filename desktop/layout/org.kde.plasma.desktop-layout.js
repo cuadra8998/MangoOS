@@ -79,12 +79,12 @@ for (var screen = 0; screen < screenCount; screen++) {
     }
 
     add(bar, "org.kde.mac-tahoe-liquid-kde.notifications");
-    add(bar, "org.kde.mac-tahoe-liquid-kde.bluetooth");
+    // No Bluetooth icon, as on macOS (it is in Control Center).
     add(bar, "org.kde.mac-tahoe-liquid-kde.wifi");
     var battery = add(bar, "org.kde.mac-tahoe-liquid-kde.battery");
     if (battery) {
         battery.currentConfigGroup = ["General"];
-        battery.writeConfig("showPercentage", true);
+        battery.writeConfig("showPercentage", false);  // macOS shows the icon alone
     }
     add(bar, "org.mangoos.spotlight");
     var controls = add(bar, "org.kde.mac-tahoe-liquid-kde.controlcenter");

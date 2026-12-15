@@ -29,6 +29,7 @@
 #include "finderhost.h"
 #include "foldermodel.h"
 #include "localdrop.h"
+#include "wallpaperink.h"
 #include "placesmodel.h"
 #include "thumbnails.h"
 
@@ -146,6 +147,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);
     engine.rootContext()->setContextProperty(QStringLiteral("places"), &places);
     engine.rootContext()->setContextProperty(QStringLiteral("localDrop"), &localDrop);
+    WallpaperInk wallpaper;
+    engine.rootContext()->setContextProperty(QStringLiteral("wallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("finderBus"), &finderBus);
     engine.load(QUrl(QStringLiteral("qrc:/qml/App.qml")));
     if (engine.rootObjects().isEmpty())

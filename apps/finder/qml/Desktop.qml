@@ -470,6 +470,16 @@ Window {
                 : entry.kind === "volume" ? (entry.volume.capacity || "")
                 : entry.kind === "stack" ? (entry.members.length === 1 ? qsTr("1 item") : qsTr("%1 items").arg(entry.members.length))
                 : (item ? (item.itemInfo || "") : "")
+            // macOS: dark labels where the wallpaper behind them is light,
+            // white (with a shadow) where it's dark. Selected: white on the pill.
+            readonly property bool lightBehind: {
+                wallpaper.revision;
+                const w = Math.min(name.contentWidth + 6, name.width);
+                const l = wallpaper.luma(slot.x + name.x + (name.width - w) / 2, slot.y + name.y, w,
+                                         name.contentHeight + (infoText.visible ? infoText.contentHeight + 1 : 0), desk.width, desk.height);
+                return l > 0.6;
+            }
+            readonly property bool darkInk: lightBehind && !slot.selected
             Rectangle {
                 x: name.x + (desk.labelRight ? -4 : (name.width - width) / 2)
                 y: name.y - 1
@@ -494,10 +504,10 @@ Window {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideMiddle
-                color: "white"
+                color: slot.darkInk ? Qt.rgba(0, 0, 0, 0.88) : "white"
                 font.pixelSize: desk.textSize
                 font.weight: Font.DemiBold
-                style: slot.selected ? Text.Normal : Text.Raised
+                style: slot.selected || slot.darkInk ? Text.Normal : Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.75)
             }
             Text {
@@ -508,10 +518,12 @@ Window {
                 width: name.width
                 horizontalAlignment: name.horizontalAlignment
                 text: slot.info
-                color: slot.entry.kind === "file" && slot.item && slot.item.isDir ? Qt.lighter(Kirigami.Theme.highlightColor, 1.5) : "white"
+                color: slot.entry.kind === "file" && slot.item && slot.item.isDir
+                    ? (slot.darkInk ? Qt.darker(Kirigami.Theme.highlightColor, 1.3) : Qt.lighter(Kirigami.Theme.highlightColor, 1.5))
+                    : slot.darkInk ? Qt.rgba(0, 0, 0, 0.6) : "white"
                 font.pixelSize: Math.max(9, desk.textSize - 2)
                 font.weight: Font.DemiBold
-                style: Text.Raised
+                style: slot.darkInk ? Text.Normal : Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.75)
             }
 

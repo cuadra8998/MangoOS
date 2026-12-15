@@ -10,8 +10,8 @@
 #
 #   1. Tahoe's theme switcher: light/dark following the time of day, glass,
 #      Kvantum and GTK
-#   2. macOS app names, text rendering, Finder as the file manager
-#   3. Finder restarted, so its menus go to the menu bar
+#   2. macOS app names, text rendering, Pantry as the file manager
+#   3. Pantry restarted, so its menus go to the menu bar
 #
 # Runs once (autostart). People who set up their desktop with Tahoe's
 # installer before are left as they are.
@@ -60,16 +60,17 @@ bash "$OURS/dock-handover.sh" || true
 echo "-> Theme switcher (light/dark follows the time of day)"
 mac-tahoe-theme-switch auto install || echo "   theme switcher reported a problem"
 
-echo "-> App names, text rendering, Finder as the file manager"
+echo "-> App names, text rendering, Pantry as the file manager"
 bash "$OURS/rename-apps.sh" || true
 bash "$OURS/font-rendering.sh" || true
 xdg-mime default org.mangoos.Finder.desktop inode/directory || true
 
-echo "-> Finder's menus in the menu bar"
-# Finder started with the session, possibly before the menu bar could take
+echo "-> Pantry's menus in the menu bar"
+# Pantry started with the session, possibly before the menu bar could take
 # its menus; started again, it hands them over.
-if pgrep -x mangoos-finder >/dev/null; then
-    pkill -x mangoos-finder
+# By command line: the app names its process "Pantry", so -x on the name never matched.
+if pgrep -f -x '(/usr/bin/)?mangoos-finder( .*)?' >/dev/null; then
+    pkill -f -x '(/usr/bin/)?mangoos-finder( .*)?'
     sleep 1
 fi
 setsid mangoos-finder --desktop >/dev/null 2>&1 < /dev/null &

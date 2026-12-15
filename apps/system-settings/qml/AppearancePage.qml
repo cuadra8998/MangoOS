@@ -374,7 +374,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Folder color")
-            description: i18n("The color of folders in Finder and on the desktop")
+            description: i18n("The color of folders in Pantry and on the desktop")
             separator: false
             MacComboBox {
                 id: folderBox

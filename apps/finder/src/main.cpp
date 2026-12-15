@@ -44,17 +44,18 @@ int main(int argc, char *argv[])
     QLoggingCategory::setFilterRules(QStringLiteral("qt.svg.draw=false"));
     QQuickWindow::setDefaultAlphaBuffer(true);
     QApplication app(argc, argv);
-    // The process is called "Finder", as on macOS (Activity Monitor, top, ps).
-    prctl(PR_SET_NAME, "Finder", 0, 0, 0);
+    // The process is called "Pantry" (MangoOS's Finder; the fruit theme), as
+    // macOS names Finder's (Activity Monitor, top, ps).
+    prctl(PR_SET_NAME, "Pantry", 0, 0, 0);
     app.setApplicationName(QStringLiteral("mangoos-finder"));
-    app.setApplicationDisplayName(QStringLiteral("Finder"));
+    app.setApplicationDisplayName(QStringLiteral("Pantry"));
     app.setOrganizationDomain(QStringLiteral("mangoos.org"));
     app.setDesktopFileName(QStringLiteral("org.mangoos.Finder"));
     QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
 
     QCommandLineParser parser;
     parser.addPositionalArgument(QStringLiteral("url"), QStringLiteral("Folder to show"));
-    const QCommandLineOption settingsOption(QStringLiteral("settings"), QStringLiteral("Open Finder Settings"));
+    const QCommandLineOption settingsOption(QStringLiteral("settings"), QStringLiteral("Open Pantry Settings"));
     const QCommandLineOption desktopOption(QStringLiteral("desktop"), QStringLiteral("Start with the session: the desktop only"));
     parser.addOption(settingsOption);
     parser.addOption(desktopOption);

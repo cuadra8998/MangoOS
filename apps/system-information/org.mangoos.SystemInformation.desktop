@@ -2,7 +2,7 @@
 Type=Application
 Name=System Information
 Comment=A report of this computer's hardware, network and software
-Icon=hwinfo
+Icon=org.mangoos.SystemInformation
 Exec=mangoos-system-information %u
 Categories=Qt;System;Monitor;
 StartupWMClass=mangoos-system-information

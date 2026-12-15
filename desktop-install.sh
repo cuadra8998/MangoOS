@@ -59,7 +59,7 @@ bash "$SPOT" || true
 
 # MangoOS's Finder opens folders (Nautilus stays installed as a helper).
 if command -v mangoos-finder >/dev/null; then
-    echo "==> Making Finder the default file manager"
+    echo "==> Making Pantry the default file manager"
     xdg-mime default org.mangoos.Finder.desktop inode/directory
 fi
 

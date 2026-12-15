@@ -19,6 +19,8 @@ echo "==> Free fonts: SF Pro -> Inter, SF Mono -> Adwaita Mono"
 install -Dm644 "$OURS/fonts/45-mangoos-free-fonts.conf" /etc/fonts/conf.d/45-mangoos-free-fonts.conf
 fc-cache -s >/dev/null 2>&1 || true
 fc-match "SF Pro Text" | grep -q Inter
+# Grayscale smoothing for Qt Quick text too (no colour fringes).
+install -Dm644 "$OURS/fonts/50-mangoos-text.conf" /usr/lib/environment.d/50-mangoos-text.conf
 
 echo "==> MangoOS wallpapers"
 for wp in "$OURS"/wallpapers/MangoOS-*/; do

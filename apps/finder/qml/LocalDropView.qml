@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // LocalDrop: MangoOS's AirDrop, laid out as macOS's AirDrop window. Rings
-// around the LocalDrop mark, nearby LocalSend devices on them; drop files on
-// a device (or click it) to send. "Allow me to be discovered by" below.
+// around the LocalDrop mark, nearby devices on them. Drop files on a device
+// (or click it) to send; right-click for text, folders and favourites. A
+// request coming in pops up over the sender's bubble: Decline or Accept.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
@@ -11,13 +12,12 @@ import org.kde.kirigami as Kirigami
 Item {
     id: view
     clip: true
-    // Items chosen with Share > LocalDrop, waiting for a device.
+    // Items chosen with Send with LocalDrop, waiting for people to tap.
     property var staged: []
-    signal stagedSent()
     signal unstage()
 
     readonly property real centerX: width / 2
-    readonly property real centerY: height - 125
+    readonly property real centerY: height - 140
     readonly property real ringStep: 77
     readonly property int deviceCount: localDrop.devices.length
     // Up to five on the second ring, the rest on the third, spread over the top.
@@ -29,10 +29,65 @@ Item {
         return { ring: ring, angle: Math.PI * (onRing <= 1 ? 1.5 : 1.5 + (slot / (onRing - 1) - 0.5) * spread) };
     }
     readonly property var modeNames: ({ off: qsTr("No One"), minutes: qsTr("Everyone for 10 Minutes"), everyone: qsTr("Everyone") })
+    function bubbleFor(id) {
+        for (let i = 0; i < bubbles.count; ++i) {
+            const b = bubbles.itemAt(i);
+            if (b && b.modelData.id === id) return b;
+        }
+        return null;
+    }
+    function humanSize(bytes) {
+        if (bytes < 1024) return qsTr("%1 bytes").arg(bytes);
+        if (bytes < 1048576) return qsTr("%1 KB").arg(Math.round(bytes / 1024));
+        if (bytes < 1073741824) return qsTr("%1 MB").arg((bytes / 1048576).toFixed(1));
+        return qsTr("%1 GB").arg((bytes / 1073741824).toFixed(2));
+    }
 
     Component.onCompleted: localDrop.setWatching(visible)
     onVisibleChanged: localDrop.setWatching(visible)
     Component.onDestruction: localDrop.setWatching(false)
+
+    // A popup with a small arrow, above a bubble (or a spot), as macOS draws them.
+    component Popover: Rectangle {
+        id: pop
+        property Item anchor: null
+        property real anchorX: view.centerX
+        property real anchorY: view.height / 2
+        readonly property real tipX: anchor ? anchor.x + anchor.width / 2 : anchorX
+        readonly property real tipY: anchor ? anchor.y + 6 : anchorY
+        x: Math.max(10, Math.min(view.width - width - 10, tipX - width / 2))
+        y: Math.max(10, tipY - height - 10)
+        z: 10
+        width: 300
+        height: content.implicitHeight + 28
+        radius: 14
+        color: Ink.raised
+        border.width: 1
+        border.color: Ink.wash(0.12)
+        default property alias items: content.data
+        Rectangle {
+            width: 14; height: 14
+            rotation: 45
+            color: pop.color
+            border.width: 1
+            border.color: pop.border.color
+            x: Math.max(14, Math.min(pop.width - 28, pop.tipX - pop.x - 7))
+            y: pop.height - 8
+            z: -1
+        }
+        Rectangle {  // hides the arrow's top border inside the card
+            x: 1; y: pop.height - 16; width: pop.width - 2; height: 15; radius: 13
+            color: pop.color
+        }
+        Column {
+            id: content
+            x: 16; y: 14
+            width: pop.width - 32
+            spacing: 10
+        }
+        // Clicks inside stay inside.
+        TapHandler {}
+    }
 
     // ---- The rings --------------------------------------------------------------------------
     Repeater {
@@ -63,9 +118,8 @@ Item {
         id: blurb
         anchors.horizontalCenter: mark.horizontalCenter
         y: view.centerY + 54
-        text: localDrop.engine === "ready" ? qsTr("LocalDrop lets you share instantly with people nearby.")
-            : localDrop.engine === "installing" ? qsTr("Setting up LocalDrop…")
-            : qsTr("LocalDrop needs the LocalSend app.")
+        text: localDrop.engine === "busy" ? qsTr("Another app is using LocalDrop's connection.")
+            : qsTr("LocalDrop lets you share instantly with people nearby.")
         color: Ink.text
         font.pixelSize: 13
     }
@@ -83,11 +137,11 @@ Item {
         TapHandler { onTapped: discoverMenu.popup(discover, 0, discover.height + 4) }
     }
     QQC2.Button {
-        visible: localDrop.engine === "missing" || localDrop.engine === "failed"
+        visible: localDrop.engine === "busy"
         anchors.horizontalCenter: mark.horizontalCenter
         y: blurb.y + 24
-        text: localDrop.engine === "failed" ? qsTr("Try Again") : qsTr("Install LocalSend")
-        onClicked: localDrop.installEngine()
+        text: qsTr("Use LocalDrop")
+        onClicked: localDrop.takeOver()
     }
     FinderMenu {
         id: discoverMenu
@@ -96,12 +150,12 @@ Item {
         FinderMenuItem { text: view.modeNames.everyone; checked: localDrop.mode === "everyone"; onTriggered: localDrop.setMode("everyone") }
     }
 
-    // ---- What's being shared, from Share > LocalDrop ------------------------------------------
+    // ---- What's being shared, from Send with LocalDrop ----------------------------------------
     Row {
         visible: view.staged.length > 0
         anchors.horizontalCenter: parent.horizontalCenter
         y: 18
-        spacing: 10
+        spacing: 12
         Text {
             text: view.staged.length === 1
                 ? qsTr("Choose who to send “%1” to").arg(decodeURIComponent(String(view.staged[0]).split("/").pop()))
@@ -111,29 +165,39 @@ Item {
             font.weight: Font.DemiBold
         }
         Text {
-            text: qsTr("Cancel")
+            text: qsTr("Share via Link")
             color: Ink.accent
             font.pixelSize: 13
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: localDrop.startShare(view.staged) }
+        }
+        Text {
+            text: qsTr("Done")
+            color: Ink.accent
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: view.unstage() }
         }
     }
 
     // ---- No one yet ----------------------------------------------------------------------------
     Text {
-        visible: localDrop.engine === "ready" && localDrop.devices.length === 0
+        visible: localDrop.devices.length === 0
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.max(24, view.centerY - 2.5 * view.ringStep)
+        y: Math.max(48, view.centerY - 2.5 * view.ringStep)
         width: Math.min(parent.width - 40, 360)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         text: localDrop.scanning ? qsTr("Looking for people nearby…")
-            : qsTr("No one nearby. To share with someone, they need LocalSend open on the same network.")
+            : qsTr("No one nearby. They need LocalDrop, or LocalSend on a phone or computer, on the same network.")
         color: Ink.wash(0.5)
         font.pixelSize: 12
     }
 
     // ---- Nearby devices, on the rings ------------------------------------------------------------
     Repeater {
+        id: bubbles
         model: localDrop.devices
         delegate: Item {
             id: device
@@ -143,6 +207,7 @@ Item {
             readonly property real angle: spot.angle
             readonly property real r: spot.ring * view.ringStep + 6
             readonly property bool busy: modelData.state === "waiting" || modelData.state === "sending"
+            readonly property bool receiving: modelData.state === "receiving"
             width: 120; height: 120
             x: view.centerX + r * Math.cos(angle) - width / 2
             y: view.centerY + r * Math.sin(angle) - 32
@@ -173,9 +238,18 @@ Item {
                     isMask: true
                     color: "white"
                 }
-                // Progress around the picture while sending, as AirDrop's.
+                // A favourite wears a small star.
+                Rectangle {
+                    visible: device.modelData.favorite
+                    x: parent.width - 20; y: -2
+                    width: 22; height: 22; radius: 11
+                    color: Ink.raised
+                    border.width: 1; border.color: Ink.wash(0.12)
+                    Text { anchors.centerIn: parent; text: "★"; color: "#ff9f0a"; font.pixelSize: 12 }
+                }
+                // Progress around the picture, sending or receiving, as AirDrop's.
                 Shapes.Shape {
-                    visible: device.busy || device.modelData.state === "sent"
+                    visible: device.busy || device.receiving || device.modelData.state === "sent" || device.modelData.state === "received"
                     anchors.fill: parent
                     anchors.margins: -4
                     preferredRendererType: Shapes.Shape.CurveRenderer
@@ -197,20 +271,26 @@ Item {
                 }
                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                 TapHandler {
+                    acceptedButtons: Qt.LeftButton
                     onTapped: {
                         if (device.busy) localDrop.cancel(device.modelData.id);
-                        else if (view.staged.length) { localDrop.send(device.modelData.id, view.staged); view.stagedSent(); }
+                        else if (device.modelData.state === "pin") pinPop.open(device);
+                        else if (view.staged.length) localDrop.send(device.modelData.id, view.staged);
                         else { picker.deviceId = device.modelData.id; picker.open(); }
                     }
+                }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: { deviceMenu.device = device.modelData; deviceMenu.popup(); }
                 }
                 DropArea {
                     id: drop
                     anchors.fill: parent
                     anchors.margins: -10
-                    keys: ["text/uri-list"]
+                    keys: ["text/uri-list", "text/plain"]
                     onDropped: drop => {
-                        if (!drop.hasUrls) return;
-                        localDrop.send(device.modelData.id, drop.urls);
+                        if (drop.hasUrls) localDrop.send(device.modelData.id, drop.urls);
+                        else if (drop.hasText) localDrop.sendText(device.modelData.id, drop.text);
                         drop.acceptProposedAction();
                     }
                 }
@@ -233,11 +313,247 @@ Item {
                 anchors.top: name.bottom
                 anchors.topMargin: 1
                 text: device.busy ? device.modelData.message + "  " + qsTr("Cancel") : (device.modelData.message || device.modelData.model)
-                color: device.modelData.state === "sent" ? Ink.accent
-                     : device.modelData.state === "declined" || device.modelData.state === "failed" ? "#ff453a"
+                color: device.modelData.state === "sent" || device.modelData.state === "received" ? Ink.accent
+                     : device.modelData.state === "declined" || device.modelData.state === "failed" || device.modelData.state === "pin" ? "#ff453a"
                      : Ink.wash(0.5)
                 font.pixelSize: 11
             }
+        }
+    }
+
+    FinderMenu {
+        id: deviceMenu
+        property var device: ({})
+        FinderMenuItem { text: qsTr("Send Files…"); onTriggered: { picker.deviceId = deviceMenu.device.id; picker.open(); } }
+        FinderMenuItem { text: qsTr("Send Folder…"); onTriggered: { folderPicker.deviceId = deviceMenu.device.id; folderPicker.open(); } }
+        FinderMenuItem { text: qsTr("Send Text…"); onTriggered: textPop.open(view.bubbleFor(deviceMenu.device.id)) }
+        FinderMenuItem { text: qsTr("Send Clipboard"); onTriggered: { clip.text = ""; clip.paste(); localDrop.sendText(deviceMenu.device.id, clip.text); } }
+        FinderSeparator {}
+        FinderMenuItem {
+            text: deviceMenu.device.favorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+            onTriggered: localDrop.toggleFavorite(deviceMenu.device.id)
+        }
+    }
+    // Reads the clipboard's text.
+    TextEdit { id: clip; visible: false }
+
+    // ---- A request coming in: over the sender's bubble -------------------------------------------
+    Popover {
+        id: incomingPop
+        readonly property var req: localDrop.incoming
+        readonly property string phase: req.state || ""
+        visible: phase !== ""
+        anchor: visible ? view.bubbleFor(req.deviceId) : null
+        anchorY: 120
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            color: Ink.text
+            font.pixelSize: 13
+            text: {
+                const r = incomingPop.req, who = "<b>" + (r.alias || "") + "</b>";
+                if (incomingPop.phase === "asking")
+                    return r.isText ? qsTr("%1 sent you a message:").arg(who)
+                         : r.count === 1 ? qsTr("%1 would like to share “%2” (%3).").arg(who).arg(r.names[0]).arg(view.humanSize(r.size))
+                         : qsTr("%1 would like to share %2 items (%3).").arg(who).arg(r.count).arg(view.humanSize(r.size));
+                if (incomingPop.phase === "receiving") return qsTr("Receiving from %1…").arg(who);
+                if (incomingPop.phase === "done") return r.isText ? qsTr("Message from %1").arg(who)
+                         : r.count === 1 ? qsTr("Received “%1”.").arg(r.names[0]) : qsTr("Received %1 items.").arg(r.count);
+                if (incomingPop.phase === "cancelled") return qsTr("%1 stopped sharing.").arg(who);
+                return qsTr("Couldn't receive from %1.").arg(who);
+            }
+        }
+        // The message itself
+        Rectangle {
+            visible: !!incomingPop.req.isText && incomingPop.phase === "asking"
+            width: parent.width
+            height: Math.min(160, msg.implicitHeight + 16)
+            radius: 8
+            color: Ink.wash(0.05)
+            Flickable {
+                anchors.fill: parent; anchors.margins: 8
+                contentHeight: msg.implicitHeight
+                clip: true
+                TextEdit {
+                    id: msg
+                    width: parent.width
+                    readOnly: true; selectByMouse: true
+                    wrapMode: Text.Wrap
+                    text: incomingPop.req.text || ""
+                    color: Ink.text
+                    font.pixelSize: 13
+                }
+            }
+        }
+        // What's in it (a few names)
+        Text {
+            visible: incomingPop.phase === "asking" && !incomingPop.req.isText && incomingPop.req.count > 1
+            width: parent.width
+            elide: Text.ElideRight
+            maximumLineCount: 3
+            wrapMode: Text.Wrap
+            color: Ink.wash(0.55)
+            font.pixelSize: 11
+            text: (incomingPop.req.names || []).slice(0, 4).join(", ") + ((incomingPop.req.count || 0) > 4 ? "…" : "")
+        }
+        QQC2.ProgressBar {
+            visible: incomingPop.phase === "receiving"
+            width: parent.width
+            value: incomingPop.req.progress || 0
+        }
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            QQC2.Button {
+                visible: incomingPop.phase === "asking"
+                text: incomingPop.req.isText ? qsTr("Close") : qsTr("Decline")
+                onClicked: incomingPop.req.isText ? localDrop.accept() : localDrop.decline()
+            }
+            QQC2.Button {
+                visible: incomingPop.phase === "asking"
+                highlighted: true
+                text: incomingPop.req.isText ? qsTr("Copy") : qsTr("Accept")
+                onClicked: { if (incomingPop.req.isText) localDrop.copyText(incomingPop.req.text); localDrop.accept(); }
+            }
+            QQC2.Button {
+                visible: incomingPop.phase === "receiving"
+                text: qsTr("Cancel")
+                onClicked: localDrop.cancelIncoming()
+            }
+            QQC2.Button {
+                visible: incomingPop.phase === "done" && !incomingPop.req.isText
+                text: incomingPop.req.count === 1 ? qsTr("Open") : qsTr("Show in Folder")
+                highlighted: true
+                onClicked: { host.open(incomingPop.req.count === 1 ? incomingPop.req.path : incomingPop.req.folder); localDrop.dismissIncoming(); }
+            }
+            QQC2.Button {
+                visible: incomingPop.phase === "done" || incomingPop.phase === "cancelled" || incomingPop.phase === "failed"
+                text: qsTr("OK")
+                onClicked: localDrop.dismissIncoming()
+            }
+        }
+    }
+
+    // ---- A PIN for a device that asks for one ----------------------------------------------------
+    Popover {
+        id: pinPop
+        visible: false
+        property string deviceId
+        function open(d) { anchor = d; deviceId = d.modelData.id; pinField.text = ""; visible = true; pinField.forceActiveFocus(); }
+        Text { width: parent.width; wrapMode: Text.Wrap; color: Ink.text; font.pixelSize: 13; text: qsTr("This device asks for a PIN.") }
+        QQC2.TextField {
+            id: pinField
+            width: parent.width
+            placeholderText: qsTr("PIN")
+            echoMode: TextInput.Password
+            onAccepted: sendPin.clicked()
+        }
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            QQC2.Button { text: qsTr("Cancel"); onClicked: { pinPop.visible = false; localDrop.cancel(pinPop.deviceId); } }
+            QQC2.Button { id: sendPin; text: qsTr("Send"); highlighted: true; onClicked: { localDrop.sendPin(pinPop.deviceId, pinField.text); pinPop.visible = false; } }
+        }
+    }
+
+    // ---- Send Text… ------------------------------------------------------------------------------
+    Popover {
+        id: textPop
+        visible: false
+        property string deviceId
+        function open(d) { anchor = d; deviceId = d ? d.modelData.id : ""; textField.text = ""; visible = !!d; textField.forceActiveFocus(); }
+        Text { width: parent.width; color: Ink.text; font.pixelSize: 13; text: qsTr("Message to %1").arg(textPop.anchor ? textPop.anchor.modelData.alias : "") }
+        QQC2.TextArea {
+            id: textField
+            width: parent.width
+            height: 90
+            wrapMode: Text.Wrap
+            placeholderText: qsTr("Text, a link…")
+        }
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            QQC2.Button { text: qsTr("Cancel"); onClicked: textPop.visible = false }
+            QQC2.Button { text: qsTr("Send"); highlighted: true; enabled: textField.text.length > 0
+                onClicked: { localDrop.sendText(textPop.deviceId, textField.text); textPop.visible = false; } }
+        }
+    }
+
+    // ---- Don't see who you're looking for? (add by address) and Share via Link --------------------
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        spacing: 18
+        Text {
+            id: helpLink
+            text: qsTr("Don't see who you're looking for?")
+            color: Ink.accent
+            font.pixelSize: 12
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: { addPop.visible = !addPop.visible; addField.forceActiveFocus(); } }
+        }
+        Text {
+            id: shareLinkButton
+            text: qsTr("Share via Link…")
+            color: Ink.accent
+            font.pixelSize: 12
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: sharePicker.open() }
+        }
+    }
+    Popover {
+        id: addPop
+        visible: false
+        anchorX: view.centerX
+        anchorY: view.height - 34
+        property string result
+        Text {
+            width: parent.width; wrapMode: Text.Wrap; color: Ink.text; font.pixelSize: 12
+            text: qsTr("The other device needs LocalDrop, or the LocalSend app, open and on the same network. If it still doesn't show, add it by its address (shown in LocalSend's settings).")
+        }
+        QQC2.TextField {
+            id: addField
+            width: parent.width
+            placeholderText: qsTr("192.168.1.20")
+            onAccepted: addButton.clicked()
+        }
+        Text { visible: addPop.result !== ""; width: parent.width; wrapMode: Text.Wrap; color: Ink.wash(0.6); font.pixelSize: 11; text: addPop.result }
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            QQC2.Button { text: qsTr("Close"); onClicked: { addPop.visible = false; addPop.result = ""; } }
+            QQC2.Button { id: addButton; text: qsTr("Add"); highlighted: true; enabled: addField.text.length > 0
+                onClicked: { addPop.result = qsTr("Looking…"); localDrop.addDevice(addField.text); } }
+        }
+        Connections {
+            target: localDrop
+            function onAddDeviceResult(ok, message) {
+                addPop.result = ok ? qsTr("Added %1 to your favorites.").arg(message) : message;
+                if (ok) addField.text = "";
+            }
+        }
+    }
+    Popover {
+        id: sharePop
+        visible: localDrop.shareLink !== ""
+        anchorX: view.centerX
+        anchorY: view.height - 34
+        Text {
+            width: parent.width; wrapMode: Text.Wrap; color: Ink.text; font.pixelSize: 13
+            text: qsTr("Anyone on this network with the link can download %n item(s) in a browser, until you stop sharing.", "", localDrop.shareItems.length)
+        }
+        QQC2.TextField {
+            width: parent.width
+            readOnly: true
+            text: localDrop.shareLink
+            onActiveFocusChanged: if (activeFocus) selectAll()
+        }
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            QQC2.Button { text: qsTr("Stop Sharing"); onClicked: localDrop.stopShare() }
+            QQC2.Button { text: qsTr("Copy Link"); highlighted: true; onClicked: localDrop.copyText(localDrop.shareLink) }
         }
     }
 
@@ -247,5 +563,17 @@ Item {
         title: qsTr("Choose Files to Send")
         fileMode: FileDialog.OpenFiles
         onAccepted: localDrop.send(deviceId, selectedFiles)
+    }
+    FolderDialog {
+        id: folderPicker
+        property string deviceId
+        title: qsTr("Choose a Folder to Send")
+        onAccepted: localDrop.send(deviceId, [selectedFolder])
+    }
+    FileDialog {
+        id: sharePicker
+        title: qsTr("Choose Files to Share via Link")
+        fileMode: FileDialog.OpenFiles
+        onAccepted: localDrop.startShare(selectedFiles)
     }
 }

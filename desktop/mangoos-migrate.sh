@@ -125,13 +125,6 @@ print(json.dumps(d, separators=(",", ":")))' 2>/dev/null) \
 fi
 unset _mark _cm
 
-# LocalDrop: LocalSend is its receiver, out of sight. Its menu is LocalDrop's
-# Control Center tile, so LocalSend never gets a menu bar (tray) icon, however
-# it's opened. A per-app Flatpak setting for this account; kept across updates.
-if ! flatpak override --user --show org.localsend.localsend_app 2>/dev/null | grep -q '^org.kde.StatusNotifierWatcher=none'; then
-    flatpak override --user --no-talk-name=org.kde.StatusNotifierWatcher org.localsend.localsend_app 2>/dev/null || :
-fi
-
 # macOS keeps the black pointer in Dark mode; Tahoe's switcher and dark look
 # in the home folder (Tahoe's installer) swap in a white one.
 _bin="$HOME/.local/bin/mac-tahoe-theme-switch"

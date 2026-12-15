@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MangoOS: Control Center's LocalDrop module (AirDrop on LocalSend), laid
+// MangoOS: Control Center's LocalDrop module (AirDrop), laid
 // out as macOS's AirDrop module: the switch, who can discover this computer,
 // and a way into LocalDrop in Pantry. Built from Tahoe's Control Center parts
 // (https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde).
@@ -24,7 +24,7 @@ ColumnLayout {
     ControlLabel {
         Layout.fillWidth: true
         Layout.leftMargin: 6; Layout.rightMargin: 6; Layout.bottomMargin: 4
-        text: i18n("LocalDrop lets you share instantly with people nearby who have LocalSend.")
+        text: i18n("LocalDrop lets you share instantly with people nearby.")
         wrapMode: Text.Wrap
         font.pixelSize: 11
         opacity: 0.65

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "localdrop.h"
 
+#include <QClipboard>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -15,8 +17,9 @@
 #include <QNetworkInterface>
 #include <QNetworkReply>
 #include <QProcess>
+#include <QRandomGenerator>
+#include <QSaveFile>
 #include <QSslCertificate>
-#include <QSslConfiguration>
 #include <QSslKey>
 #include <QStandardPaths>
 #include <QUdpSocket>
@@ -24,17 +27,53 @@
 #include <QUuid>
 
 #include <cmath>
+#include <unistd.h>
 
 namespace
 {
-const auto kApp = QStringLiteral("org.localsend.localsend_app");
 const QHostAddress kGroup(QStringLiteral("224.0.0.167"));
-constexpr quint16 kPort = 53317;
+constexpr quint16 kPort = 53317;      // LocalSend's
+constexpr quint16 kWebPort = 53318;   // Share via Link (plain HTTP, for browsers)
 constexpr int kVisibleMinutes = 10;
+const auto kApi = QStringLiteral("/api/localsend/v2/");
 
-QString prefsPath()
+QString upperHash(const QSslCertificate &c)
 {
-    return QDir::homePath() + QStringLiteral("/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json");
+    return QString::fromLatin1(c.digest(QCryptographicHash::Sha256).toHex()).toUpper();
+}
+
+QByteArray json(const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact); }
+
+// A received file's name made safe: folders kept, nothing climbing out.
+QString safeRelative(QString name)
+{
+    name.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    QStringList parts;
+    for (const QString &p : name.split(QLatin1Char('/'), Qt::SkipEmptyParts))
+        if (p != QLatin1String(".") && p != QLatin1String("..")) parts << p;
+    return parts.isEmpty() ? QStringLiteral("file") : parts.join(QLatin1Char('/'));
+}
+
+// "name.ext", "name (1).ext", "name (2).ext"... whichever is free.
+QString freePath(const QString &path, const QSet<QString> &taken)
+{
+    if (!QFileInfo::exists(path) && !taken.contains(path)) return path;
+    const QFileInfo fi(path);
+    const QString base = fi.completeBaseName(), suffix = fi.suffix().isEmpty() ? QString() : QLatin1Char('.') + fi.suffix();
+    for (int i = 1;; ++i) {
+        const QString p = fi.dir().filePath(QStringLiteral("%1 (%2)%3").arg(base).arg(i).arg(suffix));
+        if (!QFileInfo::exists(p) && !taken.contains(p)) return p;
+    }
+}
+
+QString lanAddress()
+{
+    for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+        if (!(iface.flags() & QNetworkInterface::IsUp) || (iface.flags() & QNetworkInterface::IsLoopBack)) continue;
+        for (const QNetworkAddressEntry &e : iface.addressEntries())
+            if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && !e.ip().isLoopback()) return e.ip().toString();
+    }
+    return QStringLiteral("127.0.0.1");
 }
 } // namespace
 
@@ -45,20 +84,10 @@ LocalDrop::LocalDrop(QSettings *settings, QObject *parent)
 {
     m_mode = m_settings->value(QStringLiteral("LocalDrop/Mode"), QStringLiteral("everyone")).toString();
     m_until = m_settings->value(QStringLiteral("LocalDrop/Until")).toDateTime();
-    m_engine = localSendInstalled() ? QStringLiteral("ready") : QStringLiteral("missing");
+    m_favorites = QJsonDocument::fromJson(m_settings->value(QStringLiteral("LocalDrop/Favorites")).toByteArray()).array().toVariantList();
+    QFile h(dataDir() + QStringLiteral("/history.json"));
+    if (h.open(QIODevice::ReadOnly)) m_history = QJsonDocument::fromJson(h.readAll()).array().toVariantList();
     loadIdentity();
-
-    // Hear LocalSend devices announce themselves (multicast, shared with the
-    // LocalSend app, which listens on the same group).
-    m_udp = new QUdpSocket(this);
-    if (m_udp->bind(QHostAddress::AnyIPv4, kPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
-        for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
-            const auto f = iface.flags();
-            if ((f & QNetworkInterface::IsUp) && (f & QNetworkInterface::CanMulticast) && !(f & QNetworkInterface::IsLoopBack))
-                m_udp->joinMulticastGroup(kGroup, iface);
-        }
-        connect(m_udp, &QUdpSocket::readyRead, this, &LocalDrop::readMulticast);
-    }
 
     m_scanTimer.setInterval(8000);
     connect(&m_scanTimer, &QTimer::timeout, this, [this] { prune(); scan(); });
@@ -68,92 +97,239 @@ LocalDrop::LocalDrop(QSettings *settings, QObject *parent)
     m_emitTimer.setSingleShot(true);
     m_emitTimer.setInterval(100);
     connect(&m_emitTimer, &QTimer::timeout, this, &LocalDrop::devicesChanged);
+    m_progressTimer.setInterval(150);
+    connect(&m_progressTimer, &QTimer::timeout, this, &LocalDrop::checkReceived);
+    // Say hello now and then while discoverable, as LocalSend does.
+    m_announceTimer.setInterval(60000);
+    connect(&m_announceTimer, &QTimer::timeout, this, &LocalDrop::announce);
+
+    m_server.bodySink = [this](const LdRequest &r) { return sink(r); };
+    m_server.handler = [this](const LdRequest &r, LdReply reply) { handle(r, reply); };
+    m_server.sinkAborted = [this](QIODevice *device) {
+        for (InFile &f : m_in.files)
+            if (f.file == device) { f.file->remove(); f.file->deleteLater(); f.file = nullptr; }
+    };
+    m_web.handler = [this](const LdRequest &r, LdReply reply) { handleShare(r, reply); };
 }
 
-LocalDrop::~LocalDrop() = default;
+LocalDrop::~LocalDrop()
+{
+    // Unfinished downloads don't stay behind as .part files.
+    for (InFile &f : m_in.files)
+        if (f.file && !f.done) f.file->remove();
+}
 
-// ---- Identity: this computer's LocalSend ----------------------------------------------------------
+// ---- Identity ----------------------------------------------------------------------------------------
+QString LocalDrop::dataDir() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/mangoos/localdrop");
+}
+
 void LocalDrop::loadIdentity()
 {
-    QFile f(prefsPath());
-    QJsonObject p;
-    if (f.open(QIODevice::ReadOnly))
-        p = QJsonDocument::fromJson(f.readAll()).object();
-    m_alias = p.value(QStringLiteral("flutter.ls_alias")).toString();
-    if (m_alias.isEmpty())
-        m_alias = QHostInfo::localHostName();
-    QJsonValue ctx = p.value(QStringLiteral("flutter.ls_security_context"));
-    const QJsonObject security = ctx.isString() ? QJsonDocument::fromJson(ctx.toString().toUtf8()).object() : ctx.toObject();
-    m_fingerprint = security.value(QStringLiteral("certificateHash")).toString();
-    m_ssl = QSslConfiguration::defaultConfiguration();
-    m_ssl.setPeerVerifyMode(QSslSocket::QueryPeer);  // self-signed: checked against the fingerprint instead
-    const QSslCertificate cert(security.value(QStringLiteral("certificate")).toString().toLatin1());
-    QSslKey key(security.value(QStringLiteral("privateKey")).toString().toLatin1(), QSsl::Rsa);
-    if (key.isNull()) key = QSslKey(security.value(QStringLiteral("privateKey")).toString().toLatin1(), QSsl::Ec);
-    if (!cert.isNull() && !key.isNull()) { m_ssl.setLocalCertificate(cert); m_ssl.setPrivateKey(key); }
-    if (m_fingerprint.isEmpty()) {
-        m_fingerprint = m_settings->value(QStringLiteral("LocalDrop/Fingerprint")).toString();
-        if (m_fingerprint.isEmpty()) {
-            m_fingerprint = QUuid::createUuid().toString(QUuid::WithoutBraces);
-            m_settings->setValue(QStringLiteral("LocalDrop/Fingerprint"), m_fingerprint);
+    // A self-signed certificate is this computer's LocalSend identity: its
+    // SHA-256 is the fingerprint others check. Made once (or taken over from a
+    // LocalSend app that was used here, so devices that know it still do).
+    const QString dir = dataDir(), certPath = dir + QStringLiteral("/cert.pem"), keyPath = dir + QStringLiteral("/key.pem");
+    QDir().mkpath(dir);
+    if (!QFileInfo::exists(certPath) || !QFileInfo::exists(keyPath)) {
+        QFile prefs(QDir::homePath() + QStringLiteral("/.var/app/org.localsend.localsend_app/data/org.localsend.localsend_app/shared_preferences.json"));
+        QJsonObject security;
+        if (prefs.open(QIODevice::ReadOnly)) {
+            const QJsonValue v = QJsonDocument::fromJson(prefs.readAll()).object().value(QStringLiteral("flutter.ls_security_context"));
+            security = v.isString() ? QJsonDocument::fromJson(v.toString().toUtf8()).object() : v.toObject();
+        }
+        const QByteArray cert = security.value(QStringLiteral("certificate")).toString().toLatin1();
+        const QByteArray key = security.value(QStringLiteral("privateKey")).toString().toLatin1();
+        if (!cert.isEmpty() && !key.isEmpty()) {
+            QSaveFile k(keyPath);
+            if (k.open(QIODevice::WriteOnly)) { k.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner); k.write(key); k.commit(); }
+            QSaveFile c(certPath);
+            if (c.open(QIODevice::WriteOnly)) { c.write(cert); c.commit(); }
+        } else {
+            QProcess openssl;
+            openssl.start(QStringLiteral("openssl"), {QStringLiteral("req"), QStringLiteral("-x509"), QStringLiteral("-newkey"), QStringLiteral("rsa:2048"),
+                QStringLiteral("-nodes"), QStringLiteral("-sha256"), QStringLiteral("-days"), QStringLiteral("36500"), QStringLiteral("-subj"), QStringLiteral("/CN=LocalDrop"),
+                QStringLiteral("-keyout"), keyPath, QStringLiteral("-out"), certPath});
+            openssl.waitForFinished(30000);
+            QFile::setPermissions(keyPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         }
     }
-    m_port = p.value(QStringLiteral("flutter.ls_port")).toInt(kPort);
-    m_https = p.value(QStringLiteral("flutter.ls_https")).toBool(true);
-    const QString model = p.value(QStringLiteral("flutter.ls_device_model")).toString();
-    if (!model.isEmpty()) m_model = model;
-    const QString type = p.value(QStringLiteral("flutter.ls_device_type")).toString();
-    if (!type.isEmpty()) m_type = type;
+    QFile c(certPath), k(keyPath);
+    const QSslCertificate cert(c.open(QIODevice::ReadOnly) ? c.readAll() : QByteArray());
+    const QByteArray keyPem = k.open(QIODevice::ReadOnly) ? k.readAll() : QByteArray();
+    QSslKey key(keyPem, QSsl::Rsa);
+    if (key.isNull()) key = QSslKey(keyPem, QSsl::Ec);
+    m_ssl = QSslConfiguration::defaultConfiguration();
+    // Self-signed everywhere: identities are checked against fingerprints.
+    m_ssl.setPeerVerifyMode(QSslSocket::QueryPeer);
+    if (!cert.isNull() && !key.isNull()) {
+        m_ssl.setLocalCertificate(cert);
+        m_ssl.setPrivateKey(key);
+        m_fingerprint = upperHash(cert);
+    } else {
+        m_fingerprint = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+}
+
+QString LocalDrop::name() const
+{
+    // As macOS names a Mac: "Chris's Legion".
+    QString owner = qEnvironmentVariable("USER");
+    if (!owner.isEmpty()) owner[0] = owner[0].toUpper();
+    QFile family(QStringLiteral("/sys/class/dmi/id/product_family"));
+    QString model = family.open(QIODevice::ReadOnly) ? QString::fromUtf8(family.readAll()).trimmed().section(QLatin1Char(' '), 0, 0) : QString();
+    if (model.isEmpty() || model.contains(QLatin1String("To be filled"))) model = tr("Computer");
+    const QString fallback = owner.isEmpty() ? model : tr("%1's %2").arg(owner, model);
+    return m_settings->value(QStringLiteral("LocalDrop/Name"), fallback).toString();
+}
+
+QUrl LocalDrop::destination() const
+{
+    const QString d = m_settings->value(QStringLiteral("LocalDrop/Destination")).toString();
+    return QUrl::fromLocalFile(d.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : d);
+}
+QString LocalDrop::quickSave() const { return m_settings->value(QStringLiteral("LocalDrop/QuickSave"), QStringLiteral("off")).toString(); }
+bool LocalDrop::requirePin() const { return m_settings->value(QStringLiteral("LocalDrop/RequirePin"), false).toBool(); }
+QString LocalDrop::pin() const { return m_settings->value(QStringLiteral("LocalDrop/Pin")).toString(); }
+bool LocalDrop::saveHistory() const { return m_settings->value(QStringLiteral("LocalDrop/SaveHistory"), true).toBool(); }
+
+void LocalDrop::setName(const QString &n)
+{
+    const QString v = n.trimmed().left(64);
+    if (v.isEmpty()) m_settings->remove(QStringLiteral("LocalDrop/Name"));
+    else m_settings->setValue(QStringLiteral("LocalDrop/Name"), v);
+    Q_EMIT settingsChanged();
+    announce();
+}
+void LocalDrop::setDestination(const QUrl &folder)
+{
+    if (!folder.isLocalFile()) return;
+    m_settings->setValue(QStringLiteral("LocalDrop/Destination"), folder.toLocalFile());
+    Q_EMIT settingsChanged();
+}
+void LocalDrop::setQuickSave(const QString &who)
+{
+    if (who != QLatin1String("off") && who != QLatin1String("favorites") && who != QLatin1String("everyone")) return;
+    m_settings->setValue(QStringLiteral("LocalDrop/QuickSave"), who);
+    Q_EMIT settingsChanged();
+}
+void LocalDrop::setRequirePin(bool on, const QString &p)
+{
+    m_settings->setValue(QStringLiteral("LocalDrop/RequirePin"), on && !p.trimmed().isEmpty());
+    m_settings->setValue(QStringLiteral("LocalDrop/Pin"), p.trimmed());
+    Q_EMIT settingsChanged();
+}
+void LocalDrop::setSaveHistory(bool on)
+{
+    m_settings->setValue(QStringLiteral("LocalDrop/SaveHistory"), on);
+    Q_EMIT settingsChanged();
 }
 
 QJsonObject LocalDrop::info(bool announce) const
 {
-    QJsonObject o{{QStringLiteral("alias"), m_alias}, {QStringLiteral("version"), QStringLiteral("2.1")},
+    QJsonObject o{{QStringLiteral("alias"), name()}, {QStringLiteral("version"), QStringLiteral("2.1")},
                   {QStringLiteral("deviceModel"), m_model}, {QStringLiteral("deviceType"), m_type},
-                  {QStringLiteral("fingerprint"), m_fingerprint}, {QStringLiteral("port"), m_port},
-                  {QStringLiteral("protocol"), m_https ? QStringLiteral("https") : QStringLiteral("http")},
-                  {QStringLiteral("download"), false}};
+                  {QStringLiteral("fingerprint"), m_fingerprint}, {QStringLiteral("port"), int(kPort)},
+                  {QStringLiteral("protocol"), QStringLiteral("https")}, {QStringLiteral("download"), false}};
     if (announce) o.insert(QStringLiteral("announce"), true);
     return o;
 }
 
 // ---- Finding devices ------------------------------------------------------------------------------
+void LocalDrop::openSockets()
+{
+    if (m_udp) return;
+    // Devices announce themselves on LocalSend's multicast group.
+    m_udp = new QUdpSocket(this);
+    if (m_udp->bind(QHostAddress::AnyIPv4, kPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
+        for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+            const auto f = iface.flags();
+            if ((f & QNetworkInterface::IsUp) && (f & QNetworkInterface::CanMulticast) && !(f & QNetworkInterface::IsLoopBack))
+                m_udp->joinMulticastGroup(kGroup, iface);
+        }
+        connect(m_udp, &QUdpSocket::readyRead, this, &LocalDrop::readMulticast);
+    }
+}
+
 void LocalDrop::readMulticast()
 {
     while (m_udp->hasPendingDatagrams()) {
         const QNetworkDatagram d = m_udp->receiveDatagram();
         const QJsonObject o = QJsonDocument::fromJson(d.data()).object();
-        if (o.isEmpty() || o.value(QStringLiteral("fingerprint")).toString() == m_fingerprint)
+        if (o.isEmpty() || o.value(QStringLiteral("fingerprint")).toString().compare(m_fingerprint, Qt::CaseInsensitive) == 0)
             continue;
         QHostAddress from = d.senderAddress();
         bool ok = false;
         const quint32 v4 = from.toIPv4Address(&ok);
         if (ok) from = QHostAddress(v4);
-        found(from.toString(), o);
+        const QString ip = from.toString();
+        found(ip, o);
+        // A device saying hello gets an answer, so it sees this computer too
+        // (only while discoverable): over HTTPS, or by multicast if that fails.
+        if (o.value(QStringLiteral("announce")).toBool() && m_mode != QLatin1String("off")) {
+            const int port = o.value(QStringLiteral("port")).toInt(kPort);
+            const bool https = o.value(QStringLiteral("protocol")).toString(QStringLiteral("https")) != QLatin1String("http");
+            QNetworkRequest req = request(QUrl(QStringLiteral("%1://%2:%3/api/localsend/v2/register").arg(https ? QStringLiteral("https") : QStringLiteral("http"), ip).arg(port)));
+            req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+            req.setTransferTimeout(3000);
+            QNetworkReply *r = m_net->post(req, json(info(false)));
+            connect(r, &QNetworkReply::sslErrors, r, [r] { r->ignoreSslErrors(); });
+            connect(r, &QNetworkReply::finished, this, [this, r] {
+                r->deleteLater();
+                if (r->error() != QNetworkReply::NoError && m_udp) {
+                    QJsonObject me = info(false);
+                    me.insert(QStringLiteral("announce"), false);
+                    m_udp->writeDatagram(json(me), kGroup, kPort);
+                }
+            });
+        }
     }
 }
 
 void LocalDrop::announce()
 {
-    // Only while this computer can be discovered: announcing tells others we're here.
-    if (m_mode == QLatin1String("off") || !m_udp) return;
-    m_udp->writeDatagram(QJsonDocument(info(true)).toJson(QJsonDocument::Compact), kGroup, kPort);
+    // Only while this computer can be discovered: announcing tells others it's here.
+    if (m_mode == QLatin1String("off") || !m_udp || !m_started) return;
+    m_udp->writeDatagram(json(info(true)), kGroup, kPort);
+}
+
+void LocalDrop::probe(const QString &ip, int port, bool favorite)
+{
+    QNetworkRequest req = request(QUrl(QStringLiteral("https://%1:%2/api/localsend/v2/info").arg(ip).arg(port)));
+    req.setTransferTimeout(favorite ? 3000 : 1500);
+    QNetworkReply *reply = m_net->get(req);
+    connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
+    if (m_pendingScans++ == 0) Q_EMIT scanningChanged();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, ip, port] {
+        reply->deleteLater();
+        if (reply->error() == QNetworkReply::NoError) {
+            QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+            // The certificate must be the one the device's fingerprint names.
+            const QString cert = upperHash(reply->sslConfiguration().peerCertificate());
+            if (!o.isEmpty() && o.value(QStringLiteral("fingerprint")).toString().toUpper() == cert && cert != m_fingerprint) {
+                o.insert(QStringLiteral("port"), port);
+                o.insert(QStringLiteral("protocol"), QStringLiteral("https"));
+                found(ip, o);
+            }
+        }
+        if (--m_pendingScans == 0) Q_EMIT scanningChanged();
+    });
 }
 
 void LocalDrop::scan()
 {
-    loadIdentity();
     announce();
     // Ask every address on this computer's networks (a /24 around each of its
     // addresses) for its LocalSend info. GET /info is read-only: it doesn't
     // make this computer show up on theirs.
-    QSet<QString> mine;
+    QSet<QString> mine, asked;
     QList<QHostAddress> targets;
     for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
         if (!(iface.flags() & QNetworkInterface::IsUp) || (iface.flags() & QNetworkInterface::IsLoopBack)) continue;
-        const QString name = iface.name();
-        if (name.startsWith(QLatin1String("docker")) || name.startsWith(QLatin1String("virbr")) || name.startsWith(QLatin1String("veth"))
-            || name.startsWith(QLatin1String("podman")) || name.startsWith(QLatin1String("tailscale")))
+        const QString n = iface.name();
+        if (n.startsWith(QLatin1String("docker")) || n.startsWith(QLatin1String("virbr")) || n.startsWith(QLatin1String("veth"))
+            || n.startsWith(QLatin1String("podman")) || n.startsWith(QLatin1String("tailscale")))
             continue;
         for (const QNetworkAddressEntry &e : iface.addressEntries()) {
             if (e.ip().protocol() != QAbstractSocket::IPv4Protocol || e.prefixLength() < 20) continue;
@@ -164,26 +340,15 @@ void LocalDrop::scan()
     }
     for (const QHostAddress &a : std::as_const(targets)) {
         const QString ip = a.toString();
-        if (mine.contains(ip)) continue;
-        QNetworkRequest req = request(QUrl(QStringLiteral("https://%1:%2/api/localsend/v2/info").arg(ip).arg(kPort)));
-        req.setTransferTimeout(1500);
-        QNetworkReply *reply = m_net->get(req);
-        connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
-        if (m_pendingScans++ == 0) Q_EMIT scanningChanged();
-        connect(reply, &QNetworkReply::finished, this, [this, reply, ip] {
-            reply->deleteLater();
-            if (reply->error() == QNetworkReply::NoError) {
-                QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
-                // The certificate must be the one the device's fingerprint names.
-                const QString cert = QString::fromLatin1(reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256).toHex()).toUpper();
-                if (!o.isEmpty() && o.value(QStringLiteral("fingerprint")).toString().toUpper() == cert && cert != m_fingerprint.toUpper()) {
-                    o.insert(QStringLiteral("port"), int(kPort));
-                    o.insert(QStringLiteral("protocol"), QStringLiteral("https"));
-                    found(ip, o);
-                }
-            }
-            if (--m_pendingScans == 0) Q_EMIT scanningChanged();
-        });
+        if (mine.contains(ip) || asked.contains(ip)) continue;
+        asked.insert(ip);
+        probe(ip, kPort, false);
+    }
+    // Favourites added by address may be on another network.
+    for (const QVariant &v : std::as_const(m_favorites)) {
+        const QVariantMap f = v.toMap();
+        const QString ip = f.value(QStringLiteral("ip")).toString();
+        if (!ip.isEmpty() && !asked.contains(ip)) { asked.insert(ip); probe(ip, f.value(QStringLiteral("port"), kPort).toInt(), true); }
     }
 }
 
@@ -202,7 +367,7 @@ void LocalDrop::found(const QString &ip, const QJsonObject &o)
     d.alias = o.value(QStringLiteral("alias")).toString(ip);
     d.model = o.value(QStringLiteral("deviceModel")).toString();
     d.type = o.value(QStringLiteral("deviceType")).toString(QStringLiteral("desktop"));
-    d.fingerprint = o.value(QStringLiteral("fingerprint")).toString();
+    if (!fp.isEmpty()) d.fingerprint = fp;
     d.port = o.value(QStringLiteral("port")).toInt(kPort);
     d.https = o.value(QStringLiteral("protocol")).toString(QStringLiteral("https")) != QLatin1String("http");
     d.seen = QDateTime::currentDateTimeUtc();
@@ -214,7 +379,7 @@ void LocalDrop::prune()
     const QDateTime old = QDateTime::currentDateTimeUtc().addSecs(-30);
     bool changed = false;
     for (auto it = m_devices.begin(); it != m_devices.end();) {
-        if (it->seen < old && it->state.isEmpty()) { it = m_devices.erase(it); changed = true; }
+        if (it->seen < old && it->state.isEmpty() && it.key() != m_in.deviceId) { it = m_devices.erase(it); changed = true; }
         else ++it;
     }
     if (changed) emitDevices();
@@ -224,6 +389,7 @@ void LocalDrop::setWatching(bool watching)
 {
     if (m_watching == watching) return;
     m_watching = watching;
+    openSockets();
     if (watching) { scan(); m_scanTimer.start(); }
     else m_scanTimer.stop();
 }
@@ -237,6 +403,7 @@ QVariantList LocalDrop::devices() const
     for (const Device *d : list)
         out << QVariantMap{{QStringLiteral("id"), d->ip}, {QStringLiteral("alias"), d->alias},
                            {QStringLiteral("model"), d->model}, {QStringLiteral("type"), d->type},
+                           {QStringLiteral("favorite"), isFavorite(d->fingerprint)},
                            {QStringLiteral("state"), d->state}, {QStringLiteral("progress"), d->progress},
                            {QStringLiteral("message"), d->message}};
     return out;
@@ -245,6 +412,72 @@ QVariantList LocalDrop::devices() const
 void LocalDrop::emitDevices()
 {
     if (!m_emitTimer.isActive()) m_emitTimer.start();
+}
+
+// ---- Favourites, devices by address ---------------------------------------------------------------
+bool LocalDrop::isFavorite(const QString &fp) const
+{
+    if (fp.isEmpty()) return false;
+    for (const QVariant &v : m_favorites)
+        if (v.toMap().value(QStringLiteral("fingerprint")).toString().compare(fp, Qt::CaseInsensitive) == 0) return true;
+    return false;
+}
+
+void LocalDrop::saveFavorites()
+{
+    m_settings->setValue(QStringLiteral("LocalDrop/Favorites"), QJsonDocument(QJsonArray::fromVariantList(m_favorites)).toJson(QJsonDocument::Compact));
+    m_settings->sync();
+    Q_EMIT favoritesChanged();
+    emitDevices();
+}
+
+void LocalDrop::toggleFavorite(const QString &id)
+{
+    if (!m_devices.contains(id)) return;
+    const Device &d = m_devices[id];
+    if (d.fingerprint.isEmpty()) return;
+    if (isFavorite(d.fingerprint)) { removeFavorite(d.fingerprint); return; }
+    m_favorites << QVariantMap{{QStringLiteral("fingerprint"), d.fingerprint}, {QStringLiteral("alias"), d.alias},
+                               {QStringLiteral("ip"), d.ip}, {QStringLiteral("port"), d.port}};
+    saveFavorites();
+}
+
+void LocalDrop::removeFavorite(const QString &fp)
+{
+    for (int i = m_favorites.size() - 1; i >= 0; --i)
+        if (m_favorites[i].toMap().value(QStringLiteral("fingerprint")).toString().compare(fp, Qt::CaseInsensitive) == 0) m_favorites.removeAt(i);
+    saveFavorites();
+}
+
+void LocalDrop::addDevice(const QString &address)
+{
+    // "192.168.1.20" or "192.168.1.20:53317"
+    const QString a = address.trimmed();
+    const QString host = a.section(QLatin1Char(':'), 0, 0);
+    const int port = a.contains(QLatin1Char(':')) ? a.section(QLatin1Char(':'), 1).toInt() : kPort;
+    if (QHostAddress(host).isNull() || port <= 0) { Q_EMIT addDeviceResult(false, tr("Enter an address like 192.168.1.20.")); return; }
+    QNetworkRequest req = request(QUrl(QStringLiteral("https://%1:%2/api/localsend/v2/info").arg(host).arg(port)));
+    req.setTransferTimeout(4000);
+    QNetworkReply *reply = m_net->get(req);
+    connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, host, port] {
+        reply->deleteLater();
+        QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+        const QString cert = upperHash(reply->sslConfiguration().peerCertificate());
+        if (reply->error() != QNetworkReply::NoError || o.isEmpty() || o.value(QStringLiteral("fingerprint")).toString().toUpper() != cert) {
+            Q_EMIT addDeviceResult(false, tr("No LocalSend device answered at %1.").arg(host));
+            return;
+        }
+        o.insert(QStringLiteral("port"), port);
+        o.insert(QStringLiteral("protocol"), QStringLiteral("https"));
+        found(host, o);
+        if (!isFavorite(cert)) {
+            m_favorites << QVariantMap{{QStringLiteral("fingerprint"), cert}, {QStringLiteral("alias"), o.value(QStringLiteral("alias")).toString(host)},
+                                       {QStringLiteral("ip"), host}, {QStringLiteral("port"), port}};
+            saveFavorites();
+        }
+        Q_EMIT addDeviceResult(true, o.value(QStringLiteral("alias")).toString(host));
+    });
 }
 
 // ---- Sending ----------------------------------------------------------------------------------------
@@ -263,29 +496,23 @@ QUrl LocalDrop::api(const Device &d, const QString &path) const
 bool LocalDrop::trusted(const Device &d, QNetworkReply *reply) const
 {
     if (!d.https) return true;
-    const QString cert = QString::fromLatin1(reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256).toHex());
-    return cert.compare(d.fingerprint, Qt::CaseInsensitive) == 0;
+    return upperHash(reply->sslConfiguration().peerCertificate()).compare(d.fingerprint, Qt::CaseInsensitive) == 0;
 }
 
 void LocalDrop::send(const QString &id, const QVariantList &urls)
 {
-    if (!m_devices.contains(id)) return;
-    Device &d = m_devices[id];
-    if (d.reply) return;
-    loadIdentity();
+    if (!m_devices.contains(id) || m_devices[id].reply) return;
     // Files and folders (a folder's files keep their place inside it).
     QJsonObject files;
-    QHash<QString, QString> paths;
-    qint64 total = 0;
+    QHash<QString, Outgoing> data;
     QMimeDatabase mimes;
-    auto add = [&](const QString &path, const QString &name) {
+    auto add = [&](const QString &path, const QString &n) {
         const QFileInfo fi(path);
         const QString fid = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        files.insert(fid, QJsonObject{{QStringLiteral("id"), fid}, {QStringLiteral("fileName"), name},
+        files.insert(fid, QJsonObject{{QStringLiteral("id"), fid}, {QStringLiteral("fileName"), n},
                                       {QStringLiteral("size"), fi.size()},
                                       {QStringLiteral("fileType"), mimes.mimeTypeForFile(fi).name()}});
-        paths.insert(fid, path);
-        total += fi.size();
+        data.insert(fid, Outgoing{path, {}});
     };
     for (const QVariant &v : urls) {
         const QUrl u = v.toUrl().isValid() && !v.toUrl().scheme().isEmpty() ? v.toUrl() : QUrl::fromUserInput(v.toString());
@@ -301,10 +528,37 @@ void LocalDrop::send(const QString &id, const QVariantList &urls)
             add(fi.absoluteFilePath(), fi.fileName());
         }
     }
-    if (files.isEmpty()) return;
+    if (!files.isEmpty()) prepare(id, files, data, {});
+}
 
-    QJsonObject body{{QStringLiteral("info"), info(false)}, {QStringLiteral("files"), files}};
-    QNetworkRequest req = request(api(d, QStringLiteral("prepare-upload")));
+void LocalDrop::sendText(const QString &id, const QString &text)
+{
+    if (!m_devices.contains(id) || m_devices[id].reply || text.isEmpty()) return;
+    // LocalSend's message: one text file whose preview is the text.
+    const QString fid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QByteArray bytes = text.toUtf8();
+    QJsonObject files{{fid, QJsonObject{{QStringLiteral("id"), fid}, {QStringLiteral("fileName"), fid + QStringLiteral(".txt")},
+                                        {QStringLiteral("size"), bytes.size()}, {QStringLiteral("fileType"), QStringLiteral("text/plain")},
+                                        {QStringLiteral("preview"), text}}}};
+    prepare(id, files, {{fid, Outgoing{{}, bytes}}}, {});
+}
+
+void LocalDrop::sendPin(const QString &id, const QString &p)
+{
+    if (!m_devices.contains(id)) return;
+    Device &d = m_devices[id];
+    if (d.pendingFiles.isEmpty()) return;
+    prepare(id, d.pendingFiles, d.pendingData, p);
+}
+
+void LocalDrop::prepare(const QString &id, const QJsonObject &files, const QHash<QString, Outgoing> &data, const QString &p)
+{
+    Device &d = m_devices[id];
+    qint64 total = 0;
+    for (const QJsonValue &f : files) total += f.toObject().value(QStringLiteral("size")).toInteger();
+    QUrl url = api(d, QStringLiteral("prepare-upload"));
+    if (!p.isEmpty()) url.setQuery(QStringLiteral("pin=") + QString::fromLatin1(QUrl::toPercentEncoding(p)));
+    QNetworkRequest req = request(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     d.state = QStringLiteral("waiting");
     d.message = tr("Waiting…");
@@ -314,29 +568,46 @@ void LocalDrop::send(const QString &id, const QVariantList &urls)
     d.queue.clear();
     d.tokens.clear();
     d.session.clear();
-    QNetworkReply *reply = m_net->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    d.pendingFiles = files;
+    d.pendingData = data;
+    QNetworkReply *reply = m_net->post(req, json(QJsonObject{{QStringLiteral("info"), info(false)}, {QStringLiteral("files"), files}}));
     d.reply = reply;
     connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, id, paths] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
         reply->deleteLater();
         if (!m_devices.contains(id)) return;
         Device &d = m_devices[id];
         d.reply = nullptr;
-        if (reply->error() == QNetworkReply::OperationCanceledError && d.state.isEmpty()) return;  // cancelled
+        if (d.state.isEmpty()) return;  // cancelled
+        if (reply->error() != QNetworkReply::NoError && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isNull()) {
+            finish(id, QStringLiteral("failed"), tr("Couldn't connect"));
+            return;
+        }
         if (!trusted(d, reply)) { finish(id, QStringLiteral("failed"), tr("Couldn't verify this device")); return; }
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (status == 204) { finish(id, QStringLiteral("sent"), tr("Sent")); return; }
         if (status == 403) { finish(id, QStringLiteral("declined"), tr("Declined")); return; }
-        if (status == 401) { finish(id, QStringLiteral("failed"), tr("Needs a PIN")); return; }
+        if (status == 401) {
+            // A PIN is needed: LocalDrop asks for it over the bubble.
+            d.state = QStringLiteral("pin");
+            d.message = tr("Needs a PIN");
+            emitDevices();
+            return;
+        }
         if (status == 409) { finish(id, QStringLiteral("failed"), tr("Busy")); return; }
+        if (status == 429) { finish(id, QStringLiteral("failed"), tr("Too many tries")); return; }
         if (status != 200) { finish(id, QStringLiteral("failed"), tr("Couldn't send")); return; }
         const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
         d.session = o.value(QStringLiteral("sessionId")).toString();
         const QJsonObject tokens = o.value(QStringLiteral("files")).toObject();
+        // Only the files the receiver chose come back with a token.
+        qint64 chosen = 0;
         for (auto it = tokens.begin(); it != tokens.end(); ++it) {
             d.tokens.insert(it.key(), it.value().toString());
-            d.queue << qMakePair(it.key(), paths.value(it.key()));
+            d.queue << qMakePair(it.key(), d.pendingData.value(it.key()));
+            chosen += d.pendingFiles.value(it.key()).toObject().value(QStringLiteral("size")).toInteger();
         }
+        d.total = chosen;
         d.state = QStringLiteral("sending");
         d.message = tr("Sending…");
         emitDevices();
@@ -349,9 +620,13 @@ void LocalDrop::uploadNext(const QString &id)
 {
     Device &d = m_devices[id];
     if (d.queue.isEmpty()) { finish(id, QStringLiteral("sent"), tr("Sent")); return; }
-    const auto [fid, path] = d.queue.takeFirst();
-    auto *file = new QFile(path);
-    if (!file->open(QIODevice::ReadOnly)) { delete file; uploadNext(id); return; }
+    const auto [fid, out] = d.queue.takeFirst();
+    QIODevice *body = nullptr;
+    if (!out.path.isEmpty()) {
+        auto *file = new QFile(out.path);
+        if (!file->open(QIODevice::ReadOnly)) { delete file; uploadNext(id); return; }
+        body = file;
+    }
     QUrl url = api(d, QStringLiteral("upload"));
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("sessionId"), d.session);
@@ -360,11 +635,11 @@ void LocalDrop::uploadNext(const QString &id)
     url.setQuery(q);
     QNetworkRequest req = request(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/octet-stream"));
-    req.setHeader(QNetworkRequest::ContentLengthHeader, file->size());
-    QNetworkReply *reply = m_net->post(req, file);
-    file->setParent(reply);
+    const qint64 size = body ? body->size() : out.data.size();
+    req.setHeader(QNetworkRequest::ContentLengthHeader, size);
+    QNetworkReply *reply = body ? m_net->post(req, body) : m_net->post(req, out.data);
+    if (body) body->setParent(reply);
     d.reply = reply;
-    const qint64 size = file->size();
     connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
     connect(reply, &QNetworkReply::uploadProgress, this, [this, id](qint64 sent, qint64) {
         if (!m_devices.contains(id)) return;
@@ -392,8 +667,10 @@ void LocalDrop::finish(const QString &id, const QString &state, const QString &m
     Device &d = m_devices[id];
     d.state = state;
     d.message = message;
-    d.progress = state == QLatin1String("sent") ? 1.0 : d.progress;
+    d.progress = state == QLatin1String("sent") || state == QLatin1String("received") ? 1.0 : d.progress;
     d.queue.clear();
+    d.pendingFiles = {};
+    d.pendingData.clear();
     emitDevices();
     // The result shows for a few seconds, as AirDrop's does.
     QTimer::singleShot(6000, this, [this, id, state] {
@@ -415,6 +692,8 @@ void LocalDrop::cancel(const QString &id)
     d.message.clear();
     d.progress = 0;
     d.queue.clear();
+    d.pendingFiles = {};
+    d.pendingData.clear();
     if (d.reply) d.reply->abort();
     if (!session.isEmpty()) {
         QUrl url = api(d, QStringLiteral("cancel"));
@@ -427,63 +706,386 @@ void LocalDrop::cancel(const QString &id)
     emitDevices();
 }
 
-// ---- Visibility: LocalSend's receiver running or not ----------------------------------------------
-bool LocalDrop::localSendInstalled() const
+// ---- Receiving: LocalDrop answers LocalSend's requests -----------------------------------------------
+void LocalDrop::listen()
 {
-    return QFileInfo::exists(QStringLiteral("/var/lib/flatpak/app/") + kApp)
-        || QFileInfo::exists(QDir::homePath() + QStringLiteral("/.local/share/flatpak/app/") + kApp);
+    if (!m_started || m_server.isListening()) return;
+    if (m_server.listen(kPort, &m_ssl)) {
+        if (m_engine != QLatin1String("ready")) { m_engine = QStringLiteral("ready"); Q_EMIT engineChanged(); }
+        announce();
+        m_announceTimer.start();
+        return;
+    }
+    // The port is taken: the LocalSend app, from before LocalDrop received
+    // by itself. LocalDrop replaces it, so it's closed once, automatically.
+    if (!m_tookOver) { m_tookOver = true; takeOver(); return; }
+    m_engine = QStringLiteral("busy");
+    Q_EMIT engineChanged();
 }
 
-bool LocalDrop::localSendRunning() const
+void LocalDrop::takeOver()
 {
-    QProcess ps;
-    ps.start(QStringLiteral("flatpak"), {QStringLiteral("ps"), QStringLiteral("--columns=application")});
-    ps.waitForFinished(3000);
-    return QString::fromUtf8(ps.readAllStandardOutput()).split(QLatin1Char('\n')).contains(kApp);
+    QProcess::execute(QStringLiteral("flatpak"), {QStringLiteral("kill"), QStringLiteral("org.localsend.localsend_app")});
+    QTimer::singleShot(1500, this, &LocalDrop::listen);
 }
 
-void LocalDrop::prepareLocalSend()
+void LocalDrop::stopListening()
 {
-    // Starred devices (LocalSend's favorites) save without asking, once: the
-    // user can change it in LocalSend. Only while LocalSend isn't running.
-    // Added as text: rewriting the file through QJsonDocument would turn
-    // LocalSend's decimals (600.0) into integers, which it can't read.
-    QFile f(prefsPath());
-    if (!f.open(QIODevice::ReadOnly)) return;
-    QByteArray text = f.readAll();
-    f.close();
-    const QJsonObject p = QJsonDocument::fromJson(text).object();
-    if (p.isEmpty() || p.contains(QStringLiteral("flutter.ls_quick_save_from_favorites"))) return;
-    const qsizetype brace = text.lastIndexOf('}');
-    if (brace < 0) return;
-    text.insert(brace, QByteArrayLiteral(",\"flutter.ls_quick_save_from_favorites\":true"));
-    if (QJsonDocument::fromJson(text).object().isEmpty()) return;
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        f.write(text);
+    m_announceTimer.stop();
+    if (m_in.state == QLatin1String("asking")) endIncoming(QStringLiteral("cancelled"));
+    m_server.close();
 }
 
-void LocalDrop::startLocalSend()
+void LocalDrop::handle(const LdRequest &req, LdReply reply)
 {
-    if (!localSendInstalled()) { installEngine(); return; }
-    if (localSendRunning()) return;
-    prepareLocalSend();
-    QProcess ls;
-    ls.setProgram(QStringLiteral("flatpak"));
-    // No menu bar icon: LocalDrop's Control Center tile is its menu. Without
-    // the tray service LocalSend makes none (it runs on Wayland, so there's no
-    // X11 tray fallback either); receiving works as before.
-    ls.setArguments({QStringLiteral("run"), QStringLiteral("--no-talk-name=org.kde.StatusNotifierWatcher"), kApp, QStringLiteral("--hidden")});
-    ls.setStandardOutputFile(QProcess::nullDevice());
-    ls.setStandardErrorFile(QProcess::nullDevice());
-    ls.startDetached();
+    if (!req.path.startsWith(kApi)) { reply.send(404); return; }
+    const QString what = req.path.mid(kApi.size());
+    const QString ip = [&] { bool ok = false; const quint32 v4 = req.peer.toIPv4Address(&ok); return ok ? QHostAddress(v4).toString() : req.peer.toString(); }();
+    if (what == QLatin1String("info") && req.method == QLatin1String("GET")) {
+        reply.send(200, json(info(false)));
+    } else if (what == QLatin1String("register") && req.method == QLatin1String("POST")) {
+        QJsonObject o = QJsonDocument::fromJson(req.body).object();
+        if (!req.peerCertificate.isNull()) o.insert(QStringLiteral("fingerprint"), upperHash(req.peerCertificate));
+        if (!o.isEmpty() && o.value(QStringLiteral("fingerprint")).toString() != m_fingerprint) found(ip, o);
+        reply.send(200, json(info(false)));
+    } else if (what == QLatin1String("prepare-upload") && req.method == QLatin1String("POST")) {
+        prepareUpload(req, reply);
+    } else if (what == QLatin1String("upload") && req.method == QLatin1String("POST")) {
+        const QString fid = req.query.queryItemValue(QStringLiteral("fileId"));
+        if (req.query.queryItemValue(QStringLiteral("sessionId")) != m_in.session || !m_in.files.contains(fid)) { reply.send(403); return; }
+        InFile &f = m_in.files[fid];
+        if (!f.file || f.file->size() != f.size) {
+            if (f.file) { f.file->remove(); f.file->deleteLater(); f.file = nullptr; }
+            reply.send(500);
+            return;
+        }
+        // Complete: it gets its real name.
+        QFile::remove(f.target);
+        f.file->rename(f.target);
+        f.file->deleteLater();
+        f.file = nullptr;
+        f.done = true;
+        reply.send(200);
+        checkReceived();
+    } else if (what == QLatin1String("cancel") && req.method == QLatin1String("POST")) {
+        if (!m_in.state.isEmpty() && req.query.queryItemValue(QStringLiteral("sessionId")) == m_in.session)
+            endIncoming(QStringLiteral("cancelled"));
+        else if (m_in.state == QLatin1String("asking") && m_in.deviceId == ip)
+            endIncoming(QStringLiteral("cancelled"));
+        reply.send(200);
+    } else {
+        reply.send(404);
+    }
 }
 
-void LocalDrop::stopLocalSend()
+QIODevice *LocalDrop::sink(const LdRequest &req)
 {
-    if (localSendRunning())
-        QProcess::startDetached(QStringLiteral("flatpak"), {QStringLiteral("kill"), kApp});
+    if (req.path != kApi + QStringLiteral("upload")) return nullptr;
+    const QString fid = req.query.queryItemValue(QStringLiteral("fileId"));
+    if (m_in.state != QLatin1String("receiving") || req.query.queryItemValue(QStringLiteral("sessionId")) != m_in.session
+        || !m_in.files.contains(fid) || m_in.files[fid].token != req.query.queryItemValue(QStringLiteral("token")) || m_in.files[fid].done) {
+        // Not ours to keep: read and dropped.
+        auto *null = new QFile(QStringLiteral("/dev/null"), this);
+        null->open(QIODevice::WriteOnly);
+        connect(null, &QIODevice::aboutToClose, null, &QObject::deleteLater);
+        return null;
+    }
+    InFile &f = m_in.files[fid];
+    QDir().mkpath(QFileInfo(f.part).absolutePath());
+    if (f.file) { f.file->remove(); f.file->deleteLater(); }
+    f.file = new QFile(f.part, this);
+    f.file->open(QIODevice::WriteOnly | QIODevice::Truncate);
+    return f.file;
 }
 
+void LocalDrop::prepareUpload(const LdRequest &req, LdReply reply)
+{
+    const QString ip = [&] { bool ok = false; const quint32 v4 = req.peer.toIPv4Address(&ok); return ok ? QHostAddress(v4).toString() : req.peer.toString(); }();
+    // One at a time, as LocalSend.
+    if (m_in.state == QLatin1String("asking") || m_in.state == QLatin1String("receiving")) { reply.send(409); return; }
+    if (requirePin() && req.query.queryItemValue(QStringLiteral("pin")) != pin()) { reply.send(401); return; }
+    const QJsonObject body = QJsonDocument::fromJson(req.body).object();
+    QJsonObject sender = body.value(QStringLiteral("info")).toObject();
+    const QJsonObject files = body.value(QStringLiteral("files")).toObject();
+    if (sender.isEmpty() || files.isEmpty()) { reply.send(400); return; }
+    // Who's asking: the certificate they connected with, when they showed one.
+    if (!req.peerCertificate.isNull()) sender.insert(QStringLiteral("fingerprint"), upperHash(req.peerCertificate));
+    found(ip, sender);
+
+    m_in = Incoming{};
+    m_in.session = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_in.deviceId = ip;
+    m_in.alias = sender.value(QStringLiteral("alias")).toString(ip);
+    m_in.model = sender.value(QStringLiteral("deviceModel")).toString();
+    m_in.fingerprint = sender.value(QStringLiteral("fingerprint")).toString();
+    m_in.folder = destination().toLocalFile();
+    for (auto it = files.begin(); it != files.end(); ++it) {
+        const QJsonObject f = it.value().toObject();
+        InFile in;
+        in.id = it.key();
+        in.name = safeRelative(f.value(QStringLiteral("fileName")).toString(in.id));
+        in.size = f.value(QStringLiteral("size")).toInteger();
+        in.type = f.value(QStringLiteral("fileType")).toString();
+        in.preview = f.value(QStringLiteral("preview")).toString();
+        m_in.size += in.size;
+        m_in.files.insert(in.id, in);
+        m_in.order << in.id;
+    }
+    // A message: one text file carrying its text.
+    if (m_in.files.size() == 1) {
+        const InFile &only = m_in.files.cbegin().value();
+        if (only.type.startsWith(QLatin1String("text/")) && !only.preview.isEmpty()) { m_in.isText = true; m_in.text = only.preview; }
+    }
+    m_in.answer = reply;
+    const QString qs = quickSave();
+    const bool auto_ = !m_in.isText && (qs == QLatin1String("everyone") || (qs == QLatin1String("favorites") && isFavorite(m_in.fingerprint)));
+    m_in.state = QStringLiteral("asking");
+    if (auto_) { accept(); return; }
+    Q_EMIT incomingChanged();
+    Q_EMIT showRequested();
+}
+
+void LocalDrop::accept()
+{
+    if (m_in.state != QLatin1String("asking")) return;
+    if (m_in.isText) {
+        // Read: nothing to download (LocalSend's answer to a message).
+        m_in.answer.send(204);
+        if (saveHistory())
+            addHistory({{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("name"), m_in.text.left(200)},
+                        {QStringLiteral("from"), m_in.alias}, {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
+        m_in.state = QStringLiteral("done");
+        Q_EMIT incomingChanged();
+        return;
+    }
+    // Where each file goes: the destination, folders kept, names made unique.
+    QSet<QString> taken;
+    QJsonObject tokens;
+    for (const QString &id : std::as_const(m_in.order)) {
+        InFile &f = m_in.files[id];
+        f.token = QString::number(QRandomGenerator::system()->generate64(), 36);
+        f.target = freePath(QDir(m_in.folder).filePath(f.name), taken);
+        taken.insert(f.target);
+        f.part = f.target + QStringLiteral(".part");
+        tokens.insert(id, f.token);
+    }
+    m_in.answer.send(200, json(QJsonObject{{QStringLiteral("sessionId"), m_in.session}, {QStringLiteral("files"), tokens}}));
+    startReceiving();
+}
+
+void LocalDrop::startReceiving()
+{
+    m_in.state = QStringLiteral("receiving");
+    if (m_devices.contains(m_in.deviceId)) {
+        Device &d = m_devices[m_in.deviceId];
+        d.state = QStringLiteral("receiving");
+        d.message = tr("Receiving…");
+        d.progress = 0;
+        emitDevices();
+    }
+    m_progressTimer.start();
+    Q_EMIT incomingChanged();
+}
+
+void LocalDrop::checkReceived()
+{
+    if (m_in.state != QLatin1String("receiving")) { m_progressTimer.stop(); return; }
+    qint64 got = 0;
+    bool all = true;
+    for (const InFile &f : std::as_const(m_in.files)) {
+        if (f.done) got += f.size;
+        else { all = false; if (f.file) got += f.file->size(); }
+    }
+    m_in.progress = m_in.size > 0 ? double(got) / double(m_in.size) : 1.0;
+    if (m_devices.contains(m_in.deviceId)) { m_devices[m_in.deviceId].progress = m_in.progress; emitDevices(); }
+    if (all) {
+        m_progressTimer.stop();
+        if (saveHistory()) {
+            const QString now = QDateTime::currentDateTime().toString(Qt::ISODate);
+            for (const QString &id : std::as_const(m_in.order)) {
+                const InFile &f = m_in.files[id];
+                addHistory({{QStringLiteral("kind"), QStringLiteral("file")}, {QStringLiteral("name"), QFileInfo(f.target).fileName()},
+                            {QStringLiteral("path"), f.target}, {QStringLiteral("size"), f.size},
+                            {QStringLiteral("from"), m_in.alias}, {QStringLiteral("time"), now}});
+            }
+        }
+        m_in.state = QStringLiteral("done");
+        if (m_devices.contains(m_in.deviceId)) finish(m_in.deviceId, QStringLiteral("received"), tr("Received"));
+        Q_EMIT incomingChanged();
+        // As AirDrop: what arrived is shown in its folder. The pane's popup
+        // offers it; it goes away by itself after a while.
+        QTimer::singleShot(12000, this, [this, s = m_in.session] { if (m_in.session == s && m_in.state == QLatin1String("done")) dismissIncoming(); });
+        return;
+    }
+    Q_EMIT incomingChanged();
+}
+
+void LocalDrop::decline()
+{
+    if (m_in.state != QLatin1String("asking")) return;
+    m_in.answer.send(m_in.isText ? 204 : 403);
+    dismissIncoming();
+}
+
+void LocalDrop::cancelIncoming()
+{
+    if (m_in.state == QLatin1String("asking")) { decline(); return; }
+    if (m_in.state != QLatin1String("receiving")) return;
+    // Tell the sender, then stop.
+    if (m_devices.contains(m_in.deviceId)) {
+        Device &d = m_devices[m_in.deviceId];
+        QUrl url = api(d, QStringLiteral("cancel"));
+        url.setQuery(QStringLiteral("sessionId=") + m_in.session);
+        QNetworkReply *r = m_net->post(request(url), QByteArray());
+        connect(r, &QNetworkReply::sslErrors, r, [r] { r->ignoreSslErrors(); });
+        connect(r, &QNetworkReply::finished, r, &QObject::deleteLater);
+    }
+    endIncoming(QStringLiteral("cancelled"));
+}
+
+void LocalDrop::endIncoming(const QString &state, const QString &error)
+{
+    m_progressTimer.stop();
+    for (InFile &f : m_in.files)
+        if (f.file) { f.file->remove(); f.file->deleteLater(); f.file = nullptr; }
+    if (m_in.state == QLatin1String("asking") && m_in.answer.isOpen()) m_in.answer.send(403);
+    if (m_devices.contains(m_in.deviceId)) {
+        Device &d = m_devices[m_in.deviceId];
+        d.state.clear();
+        d.message.clear();
+        d.progress = 0;
+        emitDevices();
+    }
+    m_in.state = state;
+    m_in.error = error;
+    Q_EMIT incomingChanged();
+    QTimer::singleShot(4000, this, [this, s = m_in.session] { if (m_in.session == s && m_in.state != QLatin1String("asking") && m_in.state != QLatin1String("receiving")) dismissIncoming(); });
+}
+
+void LocalDrop::dismissIncoming()
+{
+    if (m_in.state == QLatin1String("receiving")) return;
+    if (m_in.state == QLatin1String("asking") && m_in.answer.isOpen()) m_in.answer.send(m_in.isText ? 204 : 403);
+    m_in = Incoming{};
+    Q_EMIT incomingChanged();
+}
+
+QVariantMap LocalDrop::incoming() const
+{
+    if (m_in.state.isEmpty()) return {};
+    QStringList names;
+    QString firstPath;
+    for (const QString &id : m_in.order) {
+        const InFile &f = m_in.files[id];
+        names << (f.target.isEmpty() ? f.name : QFileInfo(f.target).fileName());
+        if (firstPath.isEmpty()) firstPath = f.target;
+    }
+    return {{QStringLiteral("state"), m_in.state}, {QStringLiteral("deviceId"), m_in.deviceId}, {QStringLiteral("alias"), m_in.alias},
+            {QStringLiteral("model"), m_in.model}, {QStringLiteral("count"), m_in.order.size()}, {QStringLiteral("size"), m_in.size},
+            {QStringLiteral("names"), names}, {QStringLiteral("text"), m_in.text}, {QStringLiteral("isText"), m_in.isText},
+            {QStringLiteral("progress"), m_in.progress}, {QStringLiteral("folder"), QUrl::fromLocalFile(m_in.folder)},
+            {QStringLiteral("path"), firstPath.isEmpty() ? QUrl() : QUrl::fromLocalFile(firstPath)},
+            {QStringLiteral("favorite"), isFavorite(m_in.fingerprint)}, {QStringLiteral("error"), m_in.error}};
+}
+
+void LocalDrop::copyText(const QString &text)
+{
+    if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) app->clipboard()->setText(text);
+}
+
+// ---- History ------------------------------------------------------------------------------------------
+void LocalDrop::addHistory(const QVariantMap &entry)
+{
+    m_history.prepend(entry);
+    while (m_history.size() > 200) m_history.removeLast();
+    saveHistoryFile();
+}
+void LocalDrop::saveHistoryFile()
+{
+    QDir().mkpath(dataDir());
+    QSaveFile f(dataDir() + QStringLiteral("/history.json"));
+    if (f.open(QIODevice::WriteOnly)) { f.write(QJsonDocument(QJsonArray::fromVariantList(m_history)).toJson(QJsonDocument::Compact)); f.commit(); }
+    Q_EMIT historyChanged();
+}
+void LocalDrop::clearHistory() { m_history.clear(); saveHistoryFile(); }
+void LocalDrop::removeHistory(int i) { if (i >= 0 && i < m_history.size()) { m_history.removeAt(i); saveHistoryFile(); } }
+
+// ---- Share via Link: a page any browser nearby can download from --------------------------------------
+QString LocalDrop::startShare(const QVariantList &urls)
+{
+    m_shareFiles.clear();
+    for (const QVariant &v : urls) {
+        const QUrl u = v.toUrl().isValid() && !v.toUrl().scheme().isEmpty() ? v.toUrl() : QUrl::fromUserInput(v.toString());
+        if (!u.isLocalFile()) continue;
+        const QFileInfo fi(u.toLocalFile());
+        if (fi.isDir()) {
+            QDirIterator it(fi.absoluteFilePath(), QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                const QString p = it.next();
+                m_shareFiles << qMakePair(fi.fileName() + QLatin1Char('/') + QDir(fi.absoluteFilePath()).relativeFilePath(p), p);
+            }
+        } else if (fi.isFile()) {
+            m_shareFiles << qMakePair(fi.fileName(), fi.absoluteFilePath());
+        }
+    }
+    if (m_shareFiles.isEmpty()) { stopShare(); return {}; }
+    if (!m_web.isListening() && !m_web.listen(kWebPort, nullptr)) { stopShare(); return {}; }
+    // An unguessable address: only people given the link can open it.
+    m_shareToken = QString::number(QRandomGenerator::system()->generate64(), 36);
+    m_shareLink = QStringLiteral("http://%1:%2/%3/").arg(lanAddress()).arg(kWebPort).arg(m_shareToken);
+    Q_EMIT shareChanged();
+    return m_shareLink;
+}
+
+void LocalDrop::stopShare()
+{
+    m_web.close();
+    m_shareFiles.clear();
+    m_shareToken.clear();
+    m_shareLink.clear();
+    Q_EMIT shareChanged();
+}
+
+QVariantList LocalDrop::shareItems() const
+{
+    QVariantList out;
+    for (const auto &[n, p] : m_shareFiles) out << QVariantMap{{QStringLiteral("name"), n}, {QStringLiteral("size"), QFileInfo(p).size()}};
+    return out;
+}
+
+void LocalDrop::handleShare(const LdRequest &req, LdReply reply)
+{
+    const QString prefix = QLatin1Char('/') + m_shareToken + QLatin1Char('/');
+    if (m_shareToken.isEmpty() || req.method != QLatin1String("GET") || !req.path.startsWith(prefix)) { reply.send(404, "Not found", "text/plain"); return; }
+    const QString rest = req.path.mid(prefix.size());
+    if (rest.isEmpty()) {
+        auto esc = [](const QString &s) { return s.toHtmlEscaped(); };
+        QString rows;
+        for (int i = 0; i < m_shareFiles.size(); ++i) {
+            const qint64 size = QFileInfo(m_shareFiles[i].second).size();
+            const QString human = size < 1024 * 1024 ? QStringLiteral("%1 KB").arg(std::max<qint64>(1, size / 1024)) : QStringLiteral("%1 MB").arg(size / 1048576.0, 0, 'f', 1);
+            rows += QStringLiteral("<a class=row href=\"%1\" download><span>%2</span><small>%3</small></a>").arg(i).arg(esc(m_shareFiles[i].first), human);
+        }
+        const QString page = QStringLiteral(
+            "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">"
+            "<title>LocalDrop</title><style>body{font:15px -apple-system,system-ui,sans-serif;background:#f5f5f7;color:#1d1d1f;margin:0;padding:32px 16px}"
+            "main{max-width:520px;margin:auto}h1{font-size:22px;margin:0 0 4px}p{color:#6e6e73;margin:0 0 20px}"
+            ".row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border-radius:12px;padding:14px 16px;margin:8px 0;"
+            "color:#0071e3;text-decoration:none;box-shadow:0 1px 2px #0001}.row span{overflow-wrap:anywhere}small{color:#86868b;white-space:nowrap}"
+            "@media(prefers-color-scheme:dark){body{background:#000;color:#f5f5f7}.row{background:#1c1c1e;color:#2997ff}}</style>"
+            "<main><h1>%1</h1><p>%2</p>%3</main>").arg(esc(name()), esc(tr("Shared with LocalDrop. Tap a file to download it.")), rows);
+        reply.send(200, page.toUtf8(), "text/html; charset=utf-8");
+        return;
+    }
+    bool ok = false;
+    const int i = rest.toInt(&ok);
+    if (!ok || i < 0 || i >= m_shareFiles.size()) { reply.send(404, "Not found", "text/plain"); return; }
+    const QString fileName = QFileInfo(m_shareFiles[i].first).fileName();
+    reply.sendFile(m_shareFiles[i].second, QMimeDatabase().mimeTypeForFile(m_shareFiles[i].second).name().toLatin1(),
+                   "attachment; filename*=UTF-8''" + QUrl::toPercentEncoding(fileName));
+}
+
+// ---- Who can discover this computer ---------------------------------------------------------------------
 int LocalDrop::minutesLeft() const
 {
     if (m_mode != QLatin1String("minutes") || !m_until.isValid()) return 0;
@@ -502,8 +1104,10 @@ void LocalDrop::setMode(const QString &mode)
         m_expiry.start(kVisibleMinutes * 60 * 1000);
     }
     m_settings->sync();
-    if (mode == QLatin1String("off")) stopLocalSend();
-    else { startLocalSend(); announce(); }
+    if (m_started) {
+        if (mode == QLatin1String("off")) stopListening();
+        else listen();
+    }
     Q_EMIT modeChanged();
 }
 
@@ -512,35 +1116,18 @@ void LocalDrop::expire()
     if (m_mode == QLatin1String("minutes")) setMode(QStringLiteral("off"));
 }
 
-void LocalDrop::applyAtLogin()
+void LocalDrop::start()
 {
+    m_started = true;
+    openSockets();
     if (m_mode == QLatin1String("minutes")) {
         const qint64 ms = QDateTime::currentDateTimeUtc().msecsTo(m_until);
         if (!m_until.isValid() || ms <= 0) { setMode(QStringLiteral("off")); return; }
         m_expiry.start(int(ms));
     }
-    if (m_mode == QLatin1String("off")) stopLocalSend();
-    else startLocalSend();
+    if (m_mode != QLatin1String("off")) listen();
     // A minute's countdown for "Everyone for 10 Minutes".
     auto *tick = new QTimer(this);
     tick->start(30000);
     connect(tick, &QTimer::timeout, this, [this] { if (m_mode == QLatin1String("minutes")) Q_EMIT modeChanged(); });
-}
-
-void LocalDrop::installEngine()
-{
-    if (m_engine == QLatin1String("installing")) return;
-    m_engine = QStringLiteral("installing");
-    Q_EMIT engineChanged();
-    // For this user: no password needed. Flathub keeps it up to date.
-    auto *p = new QProcess(this);
-    p->start(QStringLiteral("sh"), {QStringLiteral("-c"),
-        QStringLiteral("flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo "
-                       "&& flatpak install --user --noninteractive -y flathub ") + kApp});
-    connect(p, &QProcess::finished, this, [this, p](int code) {
-        p->deleteLater();
-        m_engine = code == 0 && localSendInstalled() ? QStringLiteral("ready") : QStringLiteral("failed");
-        Q_EMIT engineChanged();
-        if (m_engine == QLatin1String("ready") && m_mode != QLatin1String("off")) startLocalSend();
-    });
 }

@@ -14,7 +14,7 @@ find_package(KF6Service REQUIRED)
 find_package(KF6Solid REQUIRED)
 
 add_executable(mangoos-finder
-    src/main.cpp src/finderbus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/finderhost.cpp src/localdrop.cpp src/wallpaperink.cpp
+    src/main.cpp src/finderbus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/finderhost.cpp src/localdrop.cpp src/ldhttp.cpp src/wallpaperink.cpp
     resources.qrc)
 target_link_libraries(mangoos-finder PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network

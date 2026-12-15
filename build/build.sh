@@ -107,12 +107,6 @@ echo "==> Firefox: Tahoe's Safari-style theme for every user (at login)"
 install -m755 /usr/share/mangoos/firefox/mangoos-firefox-theme /usr/libexec/mangoos-firefox-theme
 install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.desktop /etc/xdg/autostart/mangoos-firefox-theme.desktop
 
-echo "==> LocalDrop: LocalSend is a core app (Flathub keeps it up to date)"
-# Bazzite installs this list on first boot; Pantry installs it for the user
-# when it's missing (systems set up before LocalDrop).
-grep -qx org.localsend.localsend_app /usr/share/ublue-os/bazzite/flatpak/install \
-    || echo org.localsend.localsend_app >> /usr/share/ublue-os/bazzite/flatpak/install
-
 echo "==> MangoOS first-login setup for new users"
 install -m755 /usr/share/mangoos/mangoos-first-login.sh /usr/libexec/mangoos-first-login
 install -Dm644 /usr/share/mangoos/mangoos-first-login.desktop /etc/xdg/autostart/mangoos-first-login.desktop

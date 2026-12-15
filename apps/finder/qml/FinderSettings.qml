@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finder Settings (Ctrl+,): General, Tags, Sidebar and Advanced, as on macOS.
+// Finder Settings (Ctrl+,): General, Tags, Sidebar and Advanced, as on macOS,
+// and LocalDrop's (LocalSend's settings, as LocalDrop is Pantry's own).
 // Every switch applies at once; the values live in mangoosrc [Finder].
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
@@ -47,7 +49,7 @@ Window {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 10
-            text: [qsTr("General"), qsTr("Tags"), qsTr("Sidebar"), qsTr("Advanced")][settings.tab]
+            text: [qsTr("General"), qsTr("Tags"), qsTr("Sidebar"), qsTr("Advanced"), qsTr("LocalDrop")][settings.tab]
             color: Ink.text
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -62,11 +64,12 @@ Window {
                     { name: qsTr("Tags"), icon: "tag-symbolic" },
                     { name: qsTr("Sidebar"), icon: "sidebar-show-symbolic" },
                     { name: qsTr("Advanced"), icon: "preferences-other-symbolic" },
+                    { name: qsTr("LocalDrop"), icon: "qrc:/qml/icons/localdrop.svg" },
                 ]
                 delegate: Rectangle {
                     required property var modelData
                     required property int index
-                    width: 76; height: 48
+                    width: 72; height: 48
                     radius: 10
                     color: settings.tab === index ? Ink.wash(0.14) : (tabHover.hovered ? Ink.wash(0.06) : "transparent")
                     Kirigami.Icon {
@@ -184,6 +187,116 @@ Window {
                 key: "DesktopFoldersFirst"
                 text: qsTr("On Desktop")
                 onToggled: host.setDesktopFoldersFirst(checked)
+            }
+        }
+
+        // ---- LocalDrop ---------------------------------------------------------------
+        ColumnLayout {
+            spacing: 4
+            Heading { text: qsTr("Name others see:") }
+            QQC2.TextField {
+                Layout.fillWidth: true
+                text: localDrop.name
+                onEditingFinished: localDrop.setName(text)
+            }
+            Heading { text: qsTr("Save received items to:"); topPadding: 10 }
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: decodeURIComponent(String(localDrop.destination).replace("file://", "")).replace(/^\/var\/home\/[^/]+|^\/home\/[^/]+/, "~")
+                    elide: Text.ElideMiddle
+                    color: Ink.text
+                    font.pixelSize: 13
+                }
+                QQC2.Button { text: qsTr("Choose…"); onClicked: destinationPicker.open() }
+            }
+            FolderDialog {
+                id: destinationPicker
+                currentFolder: localDrop.destination
+                onAccepted: localDrop.setDestination(selectedFolder)
+            }
+            Heading { text: qsTr("Accept without asking from:"); topPadding: 10 }
+            QQC2.ComboBox {
+                readonly property var keys: ["off", "favorites", "everyone"]
+                model: [qsTr("No One (always ask)"), qsTr("Favorites"), qsTr("Everyone")]
+                currentIndex: Math.max(0, keys.indexOf(localDrop.quickSave))
+                onActivated: localDrop.setQuickSave(keys[currentIndex])
+            }
+            QQC2.CheckBox {
+                id: pinCheck
+                Layout.topMargin: 6
+                text: qsTr("Require a PIN to send to this computer")
+                checked: localDrop.requirePin
+                onToggled: if (!checked) localDrop.setRequirePin(false, "")
+                           else if (pinField.text.length) localDrop.setRequirePin(true, pinField.text)
+                palette.windowText: Ink.text
+            }
+            QQC2.TextField {
+                id: pinField
+                visible: pinCheck.checked
+                Layout.leftMargin: 26
+                placeholderText: qsTr("PIN")
+                text: localDrop.pin
+                onEditingFinished: if (pinCheck.checked) localDrop.setRequirePin(text.length > 0, text)
+            }
+            QQC2.CheckBox {
+                text: qsTr("Keep a history of received items")
+                checked: localDrop.saveHistory
+                onToggled: localDrop.setSaveHistory(checked)
+                palette.windowText: Ink.text
+            }
+
+            Heading { text: qsTr("Favorites"); topPadding: 10; visible: localDrop.favorites.length > 0 }
+            Repeater {
+                model: localDrop.favorites
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Text { text: "★"; color: "#ff9f0a"; font.pixelSize: 12 }
+                    Text { Layout.fillWidth: true; text: parent.modelData.alias + "  ·  " + parent.modelData.ip; color: Ink.text; font.pixelSize: 12; elide: Text.ElideRight }
+                    QQC2.ToolButton { text: qsTr("Remove"); onClicked: localDrop.removeFavorite(parent.modelData.fingerprint) }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                Heading { Layout.fillWidth: true; text: qsTr("Received"); topPadding: 0 }
+                QQC2.ToolButton { visible: localDrop.history.length > 0; text: qsTr("Clear"); onClicked: localDrop.clearHistory() }
+            }
+            Text { visible: localDrop.history.length === 0; text: qsTr("Nothing yet."); color: Ink.wash(0.5); font.pixelSize: 12 }
+            Repeater {
+                model: localDrop.history.slice(0, 6)
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 6
+                    color: rowHover.hovered ? Ink.wash(0.06) : "transparent"
+                    Column {
+                        x: 6; anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 12
+                        Text { width: parent.width; text: parent.parent.modelData.name; color: Ink.text; font.pixelSize: 12; elide: Text.ElideMiddle; maximumLineCount: 1 }
+                        Text {
+                            text: qsTr("From %1 · %2").arg(parent.parent.modelData.from).arg(new Date(parent.parent.modelData.time).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                            color: Ink.wash(0.5); font.pixelSize: 10
+                        }
+                    }
+                    HoverHandler { id: rowHover; cursorShape: parent.modelData.path ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    TapHandler {
+                        onTapped: parent.modelData.path ? host.open("file://" + parent.modelData.path) : localDrop.copyText(parent.modelData.name)
+                    }
+                }
+            }
+            Text {
+                Layout.topMargin: 10
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Ink.wash(0.45)
+                font.pixelSize: 10
+                text: qsTr("LocalDrop works with LocalSend on phones and computers. It uses LocalSend's port (53317) and encryption, so they always find each other.")
             }
         }
     }

@@ -43,7 +43,7 @@ QQC2.ApplicationWindow {
     onClosing: Qt.callLater(() => window.destroy())
     property var history: [startUrl]
     property int historyIndex: 0
-    // LocalDrop (AirDrop on LocalSend) is a place of its own, not a folder.
+    // LocalDrop (AirDrop, speaking LocalSend's protocol) is a place of its own, not a folder.
     readonly property bool atLocalDrop: String(history[historyIndex]) === "localdrop:"
     // Items chosen with Share > LocalDrop, waiting for a device.
     property var localDropItems: []
@@ -293,7 +293,6 @@ QQC2.ApplicationWindow {
             width: parent.width
             visible: window.atLocalDrop
             staged: window.localDropItems
-            onStagedSent: window.localDropItems = []
             onUnstage: { window.localDropItems = []; window.back(); }
         }
         Item {

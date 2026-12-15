@@ -141,7 +141,7 @@ int main(int argc, char *argv[])
     // LocalDrop (AirDrop on LocalSend): its visibility is applied at login.
     QSettings localDropSettings(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/mangoosrc"), QSettings::IniFormat);
     LocalDrop localDrop(&localDropSettings);
-    localDrop.applyAtLogin();
+    localDrop.start();
     QObject::connect(&finderBus, &FinderBus::localDropModeRequested, &localDrop, &LocalDrop::setMode);
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);

@@ -36,6 +36,17 @@ QtObject {
             app.desktop.fadeOut(() => Qt.quit());
         }
     }
+    // LocalDrop: a request coming in brings the LocalDrop pane forward (a window
+    // already showing it, or one tab that switches to it, or a new window).
+    property Connections fromLocalDrop: Connections {
+        target: localDrop
+        function onShowRequested() {
+            const open = app.held.filter(w => w.atLocalDrop !== undefined);
+            const showing = open.find(w => w.atLocalDrop);
+            if (showing) { showing.raise(); showing.requestActivate(); return; }
+            app.open("localdrop:", false);
+        }
+    }
     property Connections fromHost: Connections {
         target: host
         function onWindowRequested(url) { app.open(url, false); }

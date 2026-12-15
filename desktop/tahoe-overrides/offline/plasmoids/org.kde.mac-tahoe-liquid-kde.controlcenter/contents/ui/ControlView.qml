@@ -327,7 +327,7 @@ Item {
             id: sharing
             visible: view.showControl("showSharing")
             Layout.columnSpan: 2; Layout.fillWidth: false; Layout.preferredWidth: 139; Layout.minimumWidth: 0; Layout.preferredHeight: 63; padding: 0
-            // MangoOS: LocalDrop (AirDrop on LocalSend) in AirDrop's place.
+            // MangoOS: LocalDrop (AirDrop) in AirDrop's place.
             contentItem: ControlAction {
                 text: i18n("LocalDrop")
                 symbol: Qt.resolvedUrl("symbols/mttkde-control-localdrop.svg")

@@ -216,7 +216,7 @@ SettingsPage {
         SettingsRow {
             visible: page.outputs.length > 1
             label: i18n("Use as")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: [i18n("Main display"), i18n("Extended display")]
                 currentIndex: page.output && page.output.priority === 1 ? 0 : 1
@@ -232,7 +232,7 @@ SettingsPage {
                 RowLayout {
                     spacing: 8
                     Kirigami.Icon { implicitWidth: 14; implicitHeight: 14; source: "brightness-low-symbolic"; opacity: 0.7 }
-                    QQC2.Slider {
+                    MacSliderBar {
                         implicitWidth: 240
                         from: 0; to: model.maxBrightness
                         value: model.brightness
@@ -285,7 +285,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Show all resolutions")
             separator: false
-            QQC2.Switch { checked: page.showAll; onToggled: page.showAll = checked }
+            MacSwitch { checked: page.showAll; onToggled: page.showAll = checked }
         }
     }
 
@@ -295,7 +295,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Color profile")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 220
                 readonly property var choices: [{ name: i18n("Display Default"), source: "EDID" }, { name: "sRGB", source: "sRGB" }]
                     .concat(page.profiles.map(p => ({ name: p.split("/").pop().replace(/\.ic[cm]$/i, ""), source: "ICC", path: p })))
@@ -319,7 +319,7 @@ SettingsPage {
         visible: !!page.output
         SettingsRow {
             label: i18n("Refresh rate")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.rates.map(m => i18n("%1 Hertz", Math.round(m.refreshRate)))
                 currentIndex: Math.max(0, page.rates.findIndex(m => Math.round(m.refreshRate) === Math.round(page.mode ? page.mode.refreshRate : 0)))
@@ -331,7 +331,7 @@ SettingsPage {
             visible: !!page.output && page.output.hdr !== undefined && page.output.hdr !== null
             label: i18n("High Dynamic Range")
             description: i18n("Automatically adjust the display to show high dynamic range content.")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.output && page.output.hdr === true
                 onToggled: page.apply("hdr." + (checked ? "enable" : "disable"))
             }
@@ -339,7 +339,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Rotation")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.rotations.map(r => r.name)
                 currentIndex: Math.max(0, page.rotations.findIndex(r => r.value === (page.output ? page.output.rotation : 1)))
@@ -395,14 +395,14 @@ SettingsPage {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 opacity: 0.7
-                text: i18n("Night Shift shifts the colours of your display to the warmer end of the spectrum after dark. This may help you get a better night's sleep.")
+                text: i18n("Night Shift shifts the colors of your display to the warmer end of the spectrum after dark. This may help you get a better night's sleep.")
             }
             GridLayout {
                 columns: 2
                 columnSpacing: 12
                 rowSpacing: 10
                 QQC2.Label { text: i18n("Schedule") }
-                QQC2.ComboBox {
+                MacComboBox {
                     readonly property var keys: ["off", "sunset", "custom", "always"]
                     model: [i18n("Off"), i18n("Sunset to Sunrise"), i18n("Custom"), i18n("Always On")]
                     currentIndex: keys.indexOf(nightShift.schedule)
@@ -425,10 +425,10 @@ SettingsPage {
                         onEditingFinished: { nightShift.to = nightShift.hhmm(text); nightShift.write("MorningBeginFixed", nightShift.to); }
                     }
                 }
-                QQC2.Label { text: i18n("Colour temperature") }
+                QQC2.Label { text: i18n("Color temperature") }
                 RowLayout {
                     QQC2.Label { text: i18n("Less Warm"); opacity: 0.6; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                    QQC2.Slider {
+                    MacSliderBar {
                         implicitWidth: 180
                         // Warmer is a lower temperature: the slider runs the macOS way.
                         from: 6000; to: 2500

@@ -120,7 +120,7 @@ SettingsPage {
             color = read("kscreenlockerrc", ["Greeter", "Wallpaper", "org.kde.color", "General"], "Color", "");
         }
         if (plugin === "org.kde.color") {
-            wallpaper = ""; wallpaperColor = color; wallpaperName = i18n("Colour");
+            wallpaper = ""; wallpaperColor = color; wallpaperName = i18n("Color");
         } else {
             wallpaperColor = ""; wallpaper = image ? thumbFor(image) : "";
         }
@@ -250,7 +250,7 @@ SettingsPage {
         SettingsRow {
             visible: page.hasBattery
             label: i18n("Turn display off on battery when inactive")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.offChoices.map(s => page.offName(s))
                 currentIndex: Math.max(0, page.offChoices.indexOf(page.displayOff("Battery")))
@@ -259,7 +259,7 @@ SettingsPage {
         }
         SettingsRow {
             label: page.hasBattery ? i18n("Turn display off on power adapter when inactive") : i18n("Turn display off when inactive")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.offChoices.map(s => page.offName(s))
                 currentIndex: Math.max(0, page.offChoices.indexOf(page.displayOff("AC")))
@@ -268,7 +268,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Lock screen automatically")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.lockChoices.map(m => page.minutesName(m))
                 currentIndex: Math.max(0, page.lockChoices.indexOf(page.autolock ? page.timeout : 0))
@@ -285,7 +285,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Require password after screen saver begins or display is turned off")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: page.graceChoices.map(s => page.graceName(s))
                 currentIndex: Math.max(0, page.graceChoices.indexOf(page.grace))
@@ -294,7 +294,7 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Lock after waking from sleep")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.lockOnResume
                 onToggled: { page.lockOnResume = checked; page.write("kscreenlockerrc", ["Daemon"], "LockOnResume", checked, () => page.reloadLocker()); }
             }
@@ -305,7 +305,7 @@ SettingsPage {
     SettingsGroup {
         SettingsRow {
             label: i18n("Show user name and photo")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.showUser
                 onToggled: { page.showUser = checked; page.write("kscreenlockerrc", page.lnf, "showUserNameAndPhoto", checked); }
             }
@@ -316,7 +316,7 @@ SettingsPage {
             separator: false
             RowLayout {
                 spacing: 8
-                QQC2.Switch {
+                MacSwitch {
                     checked: page.showMessage
                     onToggled: {
                         page.showMessage = checked;
@@ -365,7 +365,7 @@ SettingsPage {
         title: i18n("Clock")
         SettingsRow {
             label: i18n("Show large clock")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: [i18n("On Lock Screen"), i18n("Never")]
                 currentIndex: page.largeClock ? 0 : 1
@@ -412,7 +412,7 @@ SettingsPage {
             label: i18n("Weight")
             separator: false
             enabled: page.largeClock
-            QQC2.Slider {
+            MacSliderBar {
                 implicitWidth: 280
                 from: 200; to: 900
                 stepSize: 100

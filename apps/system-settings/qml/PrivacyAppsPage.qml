@@ -29,7 +29,6 @@ SettingsPage {
 
     // ---- Heading ---------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: head.implicitHeight + 24
@@ -116,7 +115,7 @@ SettingsPage {
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                             }
                         }
-                        QQC2.Switch {
+                        MacSwitch {
                             visible: page.category !== "files"
                             checked: perms.allowed(page.category, appItem.modelData)
                             onToggled: perms.setAllowed(page.category, appItem.modelData, checked)
@@ -135,7 +134,7 @@ SettingsPage {
                         label: modelData.name
                         separator: !(appItem.lastRow && index === perms.folders.filter(f => perms.hasFs(appItem.modelData, f.key)
                                                                     || appItem.modelData.denied["filesystems:" + f.key]).length - 1)
-                        QQC2.Switch {
+                        MacSwitch {
                             enabled: !appItem.fullDisk
                             checked: appItem.fullDisk || perms.hasFs(appItem.modelData, modelData.key)
                             onToggled: perms.setFolder(appItem.modelData, modelData.key, checked)

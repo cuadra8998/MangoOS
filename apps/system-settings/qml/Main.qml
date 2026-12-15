@@ -260,7 +260,7 @@ Kirigami.AbstractApplicationWindow {
         radius: 19
         // A tint on the glass: light in light mode, so the wallpaper's colour
         // shows through; in dark mode mostly dark gray, as on macOS.
-        color: window.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.92) : Qt.rgba(1, 1, 1, 0.32)
+        color: window.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.92) : Qt.rgba(0.99, 0.99, 1, 0.82)
         border.color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
         // Drag the window by the sidebar's empty top.
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }
@@ -451,7 +451,7 @@ Kirigami.AbstractApplicationWindow {
         anchors.left: sidebarPanel.right
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 58
+        height: 52  // macOS 26: the capsule 8 points down, the first group at 52
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }
         TapHandler { onDoubleTapped: window.zoom() }
 
@@ -478,14 +478,27 @@ Kirigami.AbstractApplicationWindow {
             TapHandler { enabled: nav.active; onTapped: nav.clicked() }
         }
         Row {
-            x: 14
+            x: 7
             anchors.verticalCenter: parent.verticalCenter
             spacing: 12
             Rectangle {
-                width: navRow.width + 4; height: 34
-                radius: 17
-                color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
-                border.color: window.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)
+                width: navRow.width + 4; height: 36
+                radius: 18
+                // macOS 26: a white glass capsule floating on a soft shadow.
+                color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : "white"
+                border.color: window.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
+                Rectangle {
+                    z: -1
+                    visible: !window.dark
+                    anchors.fill: parent; anchors.margins: -1; anchors.topMargin: 0
+                    radius: parent.radius + 1
+                    color: Qt.rgba(0, 0, 0, 0.05)
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 1; height: 18
+                    color: window.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09)
+                }
                 Row {
                     id: navRow
                     x: 2

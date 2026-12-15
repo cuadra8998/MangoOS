@@ -78,7 +78,6 @@ SettingsPage {
     function available(rows) { return rows.filter(r => host.moduleName(r[1]) !== ""); }
 
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: head.implicitHeight + 24

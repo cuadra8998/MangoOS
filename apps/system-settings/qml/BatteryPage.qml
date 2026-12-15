@@ -88,11 +88,10 @@ SettingsPage {
     }
 
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Low Power Mode")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 200
                 model: page.lowPowerChoices.map(c => c.name)
                 currentIndex: Math.max(0, page.lowPowerChoices.findIndex(c => c.battery === (page.onBattery === "power-saver" ? "power-saver" : "")
@@ -309,12 +308,11 @@ SettingsPage {
             implicitHeight: 44
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 8
+                anchors.margins: 10
                 radius: 7
                 color: Qt.rgba(0.5, 0.5, 0.5, 0.15)
                 Row {
                     anchors.fill: parent
-                    anchors.margins: 2
                     Repeater {
                         model: [i18n("Last 24 Hours"), i18n("Last 10 Days")]
                         delegate: Rectangle {

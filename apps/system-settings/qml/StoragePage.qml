@@ -60,7 +60,6 @@ SettingsPage {
 
     // ---- The disk ------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         Item {
             Layout.fillWidth: true
             implicitHeight: diskColumn.implicitHeight + 28

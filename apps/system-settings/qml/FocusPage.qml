@@ -52,7 +52,7 @@ SettingsPage {
                 : page.untilOff ? i18n("On")
                 : i18n("On until %1", Qt.formatTime(settings.notificationsInhibitedUntil, Qt.locale().timeFormat(Locale.ShortFormat)))
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.on
                 enabled: !page.byApp
                 onToggled: page.setOn(checked)
@@ -65,14 +65,14 @@ SettingsPage {
         title: i18n("Turn On Automatically")
         SettingsRow {
             label: i18n("When playing a game or using an app in full screen")
-            QQC2.Switch {
+            MacSwitch {
                 checked: settings.inhibitNotificationsWhenFullscreen
                 onToggled: { settings.inhibitNotificationsWhenFullscreen = checked; page.save(); }
             }
         }
         SettingsRow {
             label: i18n("When mirroring the display")
-            QQC2.Switch {
+            MacSwitch {
                 checked: settings.inhibitNotificationsWhenScreensMirrored
                 onToggled: { settings.inhibitNotificationsWhenScreensMirrored = checked; page.save(); }
             }
@@ -80,7 +80,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("When sharing the screen")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: settings.inhibitNotificationsWhenScreenSharing
                 onToggled: { settings.inhibitNotificationsWhenScreenSharing = checked; page.save(); }
             }
@@ -94,7 +94,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Time Sensitive Notifications")
             description: i18n("Critical alerts, such as a low battery")
-            QQC2.Switch {
+            MacSwitch {
                 checked: settings.criticalPopupsInDoNotDisturbMode
                 onToggled: { settings.criticalPopupsInDoNotDisturbMode = checked; page.save(); }
             }
@@ -127,7 +127,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Allow an app")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 id: addApp
                 implicitWidth: 220
                 // Apps that have sent notifications before, not yet allowed.

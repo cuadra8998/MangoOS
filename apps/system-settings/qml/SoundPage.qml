@@ -118,7 +118,7 @@ SettingsPage {
     }
 
     // A macOS slider: tick marks along a thin track.
-    component TickSlider: QQC2.Slider {
+    component TickSlider: MacSliderBar {
         implicitWidth: 240
         stepSize: (to - from) / 8
         snapMode: QQC2.Slider.NoSnap
@@ -126,13 +126,12 @@ SettingsPage {
 
     // ---- Sound Effects --------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         title: i18n("Sound Effects")
         SettingsRow {
             label: i18n("Alert sound")
             RowLayout {
                 spacing: 8
-                QQC2.ComboBox {
+                MacComboBox {
                     implicitWidth: 180
                     model: page.themes.map(t => t.name)
                     currentIndex: page.themes.findIndex(t => t.id === page.theme)
@@ -176,7 +175,7 @@ SettingsPage {
                     QQC2.ToolTip.visible: hovered
                     onClicked: page.playStartupChime()
                 }
-                QQC2.Switch {
+                MacSwitch {
                     checked: page.startupSound
                     onToggled: { const want = checked; checked = Qt.binding(() => page.startupSound); page.setStartupSound(want); }
                 }
@@ -184,12 +183,12 @@ SettingsPage {
         }
         SettingsRow {
             label: i18n("Play user interface sound effects")
-            QQC2.Switch { checked: page.uiSounds; onToggled: page.setUiSounds(checked) }
+            MacSwitch { checked: page.uiSounds; onToggled: page.setUiSounds(checked) }
         }
         SettingsRow {
             label: i18n("Play feedback when volume is changed")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: audioConfig.audioFeedback
                 onToggled: { audioConfig.audioFeedback = checked; audioConfig.save(); }
             }
@@ -204,15 +203,17 @@ SettingsPage {
         property string type
         property bool selected: false
         Layout.fillWidth: true
-        implicitHeight: 32
-        leftPadding: 12; rightPadding: 12
+        implicitHeight: 24
+        leftPadding: 10; rightPadding: 10
+        topPadding: 0; bottomPadding: 0
+        // macOS 26: the device in use on a grey band, not the accent
         background: Rectangle {
-            color: row.selected ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
-            opacity: row.selected ? 1 : row.hovered ? 0.05 : 0
+            color: Kirigami.Theme.textColor
+            opacity: row.selected ? 0.08 : row.hovered ? 0.04 : 0
         }
         contentItem: RowLayout {
-            QQC2.Label { text: row.name; Layout.fillWidth: true; Layout.preferredWidth: 3; elide: Text.ElideRight; color: row.selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
-            QQC2.Label { text: row.type; Layout.fillWidth: true; Layout.preferredWidth: 2; elide: Text.ElideRight; color: row.selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
+            QQC2.Label { text: row.name; Layout.fillWidth: true; Layout.preferredWidth: 3; elide: Text.ElideRight }
+            QQC2.Label { text: row.type; Layout.fillWidth: true; Layout.preferredWidth: 2; elide: Text.ElideRight }
         }
         onClicked: device.default = true
     }
@@ -222,15 +223,14 @@ SettingsPage {
         // The two-part switch, full width, as on macOS.
         Item {
             Layout.fillWidth: true
-            implicitHeight: 40
+            implicitHeight: 44
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 8
+                anchors.margins: 10
                 radius: 7
                 color: Qt.rgba(0.5, 0.5, 0.5, 0.15)
                 Row {
                     anchors.fill: parent
-                    anchors.margins: 2
                     Repeater {
                         model: [i18n("Output"), i18n("Input")]
                         delegate: Rectangle {
@@ -238,9 +238,9 @@ SettingsPage {
                             required property int index
                             width: parent.width / 2; height: parent.height
                             radius: 6
-                            color: page.tab === index ? (page.dark ? Qt.rgba(1, 1, 1, 0.18) : "white") : "transparent"
+                            color: page.tab === index ? Kirigami.Theme.highlightColor : "transparent"
                             Behavior on color { ColorAnimation { duration: 150 } }
-                            QQC2.Label { anchors.centerIn: parent; text: parent.modelData; font.weight: page.tab === parent.index ? Font.DemiBold : Font.Normal }
+                            QQC2.Label { anchors.centerIn: parent; text: parent.modelData; color: page.tab === parent.index ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
                             TapHandler { onTapped: page.tab = parent.index }
                         }
                     }
@@ -250,11 +250,11 @@ SettingsPage {
         // Table heading.
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 28
-            color: Qt.rgba(0.5, 0.5, 0.5, 0.10)
+            implicitHeight: 24
+            color: "transparent"
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12; anchors.rightMargin: 12
+                anchors.leftMargin: 10; anchors.rightMargin: 10
                 QQC2.Label { text: i18n("Name"); Layout.fillWidth: true; Layout.preferredWidth: 3; opacity: 0.7; font.pointSize: Kirigami.Theme.smallFont.pointSize }
                 QQC2.Label { text: i18n("Type"); Layout.fillWidth: true; Layout.preferredWidth: 2; opacity: 0.7; font.pointSize: Kirigami.Theme.smallFont.pointSize }
             }

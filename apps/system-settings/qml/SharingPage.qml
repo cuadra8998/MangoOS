@@ -24,7 +24,6 @@ SettingsPage {
     Component.onCompleted: read()
 
     SettingsGroup {
-        Layout.topMargin: 10
         title: i18n("Content & Media")
         SettingsRow {
             label: i18n("Screen Sharing")
@@ -40,7 +39,7 @@ SettingsPage {
                     QQC2.ToolTip.visible: hovered
                     onClicked: applicationWindow().openSubpage("kcm_krdpserver", i18n("Screen Sharing"))
                 }
-                QQC2.Switch {
+                MacSwitch {
                     checked: page.screenSharing
                     onToggled: host.runAsync("systemctl", ["--user", checked ? "start" : "stop", "app-org.kde.krdpserver.service"], () => page.read())
                 }
@@ -54,7 +53,7 @@ SettingsPage {
             label: i18n("Remote Login")
             description: i18n("Lets people sign in to this computer with SSH")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.remoteLogin
                 onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "sshd.service"], () => page.read())
             }

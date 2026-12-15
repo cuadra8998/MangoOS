@@ -58,13 +58,12 @@ SettingsPage {
 
     // ---- Bluetooth card --------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Bluetooth")
             description: i18n("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
             avatarIcon: "network-bluetooth-symbolic"
             separator: page.powered && !!page.adapter
-            QQC2.Switch {
+            MacSwitch {
                 enabled: page.hasAdapter
                 checked: page.powered
                 onToggled: page.setPowered(checked)
@@ -188,7 +187,7 @@ SettingsPage {
                 label: i18n("Connect automatically")
                 description: i18n("Let this device connect to this computer on its own")
                 separator: false
-                QQC2.Switch {
+                MacSwitch {
                     checked: !!info.device && info.device.trusted
                     onToggled: info.device.trusted = checked
                 }

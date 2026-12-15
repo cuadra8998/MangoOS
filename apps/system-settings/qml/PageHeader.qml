@@ -22,7 +22,7 @@ Rectangle {
     implicitHeight: column.implicitHeight + 42
     radius: 14
     // The same fill as the groups below it.
-    color: dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.04)
+    color: dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.03)
     border.width: 1
     border.color: dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.06)
 
@@ -35,7 +35,11 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: 52; implicitHeight: 52
             radius: 12
-            color: header.tint
+            // macOS's app-icon tiles: lit from the top
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.lighter(header.tint, 1.18) }
+                GradientStop { position: 1; color: Qt.darker(header.tint, 1.08) }
+            }
             Kirigami.Icon {
                 anchors.centerIn: parent
                 width: 52 * header.iconScale; height: width

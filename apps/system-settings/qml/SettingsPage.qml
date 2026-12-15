@@ -11,7 +11,7 @@ Kirigami.ScrollablePage {
     // True on pages that start with a PageHeader card.
     property bool hasHeader: false
     // A header card sits right under the toolbar, as on macOS.
-    topPadding: hasHeader ? 0 : Kirigami.Units.largeSpacing
+    topPadding: hasHeader ? 6 : 0
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
 
     // Plasma scripting helper: run, parse JSON printed by the script.
@@ -23,6 +23,8 @@ Kirigami.ScrollablePage {
     // Content 20 points in from the sidebar and the window's edge, as on
     // macOS (the scroll bar floats over it rather than taking room).
     leftPadding: 14; rightPadding: 13
+    // macOS's "show scroll bars automatically": a thin bar over the content, not beside it
+    verticalScrollBarInteractive: false
 
     ColumnLayout {
         id: column

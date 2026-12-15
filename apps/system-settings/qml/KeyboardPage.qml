@@ -123,32 +123,38 @@ SettingsPage {
 
     // ---- Page --------------------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
-        SettingsRow {
-            label: i18n("Key repeat rate")
-            TickSlider {
-                stops: page.rates.length
-                value: page.rateIndex
-                leftText: i18n("Off"); rightText: i18n("Fast")
-                onMoved: page.setRate(value)
-            }
-        }
-        SettingsRow {
-            label: i18n("Delay until repeat")
+        // macOS 26: the two repeat sliders side by side, the name above each.
+        SliderPairRow {
             separator: page.kbdMax > 0
-            TickSlider {
-                enabled: page.rateIndex > 0
-                stops: page.delays.length
-                value: page.delayIndex
+            SliderCell {
+                label: i18n("Key repeat rate")
+                ticks: page.rates.length
+                leftText: i18n("Off"); leftText2: i18n("Slow"); rightText: i18n("Fast")
+                MacSliderBar {
+                    from: 0; to: page.rates.length - 1; stepSize: 1
+                    snapMode: QQC2.Slider.SnapAlways
+                    value: page.rateIndex
+                    onMoved: page.setRate(Math.round(value))
+                }
+            }
+            SliderCell {
+                label: i18n("Delay until repeat")
+                ticks: page.delays.length
                 leftText: i18n("Long"); rightText: i18n("Short")
-                onMoved: page.setDelay(value)
+                MacSliderBar {
+                    enabled: page.rateIndex > 0
+                    from: 0; to: page.delays.length - 1; stepSize: 1
+                    snapMode: QQC2.Slider.SnapAlways
+                    value: page.delayIndex
+                    onMoved: page.setDelay(Math.round(value))
+                }
             }
         }
         SettingsRow {
             visible: page.kbdMax > 0
             label: i18n("Keyboard brightness")
             separator: false
-            QQC2.Slider {
+            MacSliderBar {
                 implicitWidth: 240
                 from: 0; to: page.kbdMax; stepSize: 1
                 value: page.kbdValue
@@ -161,7 +167,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Caps Lock key")
             description: i18n("What the Caps Lock key does")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 160
                 model: page.capsChoices.map(c => c.name)
                 currentIndex: page.capsIndex
@@ -171,7 +177,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Num Lock when the computer starts")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 160
                 model: page.numChoices.map(c => c.name)
                 currentIndex: Math.max(0, page.numChoices.findIndex(c => c.v === page.numLock))
@@ -198,42 +204,6 @@ SettingsPage {
     }
 
     // A macOS slider with tick marks and words at each end.
-    component TickSlider: ColumnLayout {
-        id: ts
-        property int stops: 2
-        property int value: 0
-        property string leftText
-        property string rightText
-        signal moved()
-        spacing: 0
-        QQC2.Slider {
-            Layout.preferredWidth: 240
-            from: 0; to: ts.stops - 1; stepSize: 1
-            snapMode: QQC2.Slider.SnapAlways
-            value: ts.value
-            onMoved: { ts.value = Math.round(value); ts.moved(); }
-        }
-        Item {
-            Layout.preferredWidth: 240
-            implicitHeight: 6
-            Repeater {
-                model: ts.stops
-                Rectangle {
-                    required property int index
-                    x: 9 + index * (parent.width - 18) / (ts.stops - 1)
-                    width: 1; height: 5
-                    color: Kirigami.Theme.textColor; opacity: 0.35
-                }
-            }
-        }
-        RowLayout {
-            Layout.preferredWidth: 240
-            QQC2.Label { text: ts.leftText; opacity: 0.6; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-            Item { Layout.fillWidth: true }
-            QQC2.Label { text: ts.rightText; opacity: 0.6; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-        }
-    }
-
     // ---- Input Sources sheet --------------------------------------------------------------------------
     Kirigami.Dialog {
         id: sourcesDialog

@@ -54,7 +54,6 @@ SettingsPage {
 
     // ---- Header: the service and Details… ---------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: page.title
             description: page.active ? i18n("Connected") : i18n("Not connected")
@@ -195,19 +194,19 @@ SettingsPage {
                 SettingsGroup {
                     SettingsRow {
                         label: i18n("Automatically join this network")
-                        QQC2.Switch { id: autoJoin }
+                        MacSwitch { id: autoJoin }
                     }
                     SettingsRow {
                         label: i18n("Low Data Mode")
                         description: i18n("Apps and updates use less data on this network (it's treated as metered).")
                         separator: false
-                        QQC2.Switch { id: lowData }
+                        MacSwitch { id: lowData }
                     }
                 }
                 SettingsGroup {
                     SettingsRow {
                         label: i18n("Configure IPv4")
-                        QQC2.ComboBox { id: methodBox; implicitWidth: 160; model: [i18n("Using DHCP"), i18n("Manually")] }
+                        MacComboBox { id: methodBox; implicitWidth: 160; model: [i18n("Using DHCP"), i18n("Manually")] }
                     }
                     SettingsRow { label: i18n("IP address"); QQC2.TextField { id: ipField; enabled: methodBox.currentIndex === 1; implicitWidth: 160 } }
                     SettingsRow { label: i18n("Subnet mask"); QQC2.TextField { id: maskField; enabled: methodBox.currentIndex === 1; implicitWidth: 160 } }
@@ -225,7 +224,7 @@ SettingsPage {
                     SettingsRow {
                         label: i18n("Private Wi-Fi address")
                         description: i18n("Using a private address helps reduce tracking of your computer across Wi-Fi networks.")
-                        QQC2.ComboBox { id: privateBox; implicitWidth: 140; model: [i18n("Off"), i18n("Fixed"), i18n("Rotating")] }
+                        MacComboBox { id: privateBox; implicitWidth: 140; model: [i18n("Off"), i18n("Fixed"), i18n("Rotating")] }
                     }
                     SettingsRow {
                         label: i18n("Wi-Fi address")

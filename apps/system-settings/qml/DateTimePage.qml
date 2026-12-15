@@ -33,11 +33,10 @@ SettingsPage {
     }
 
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Set time and date automatically")
             description: i18n("Uses network time servers")
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.automatic
                 onToggled: host.runAsync("timedatectl", ["set-ntp", checked ? "true" : "false"], () => page.read())
             }
@@ -64,7 +63,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Time zone")
             separator: false
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 240
                 model: page.zones
                 currentIndex: page.zones.indexOf(page.zone)

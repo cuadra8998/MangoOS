@@ -11,7 +11,15 @@ ColumnLayout {
     property string footer
     default property alias rows: inner.data
     Layout.fillWidth: true
-    Layout.topMargin: title ? 18 : 4  // groups 10 points apart, as on macOS
+    // macOS 26: groups 10 points apart; a title's centre 38 points below the
+    // group above and 18 above its own. The page's first group starts at the top.
+    // (the first one shown: pages keep hidden placeholders above it)
+    readonly property bool first: {
+        if (!parent) return false;
+        for (const c of parent.children) if (c.visible) return c === group;
+        return false;
+    }
+    Layout.topMargin: first ? (title ? 4 : 0) : (title ? 24 : 4)
     spacing: 6
     readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
 
@@ -19,14 +27,15 @@ ColumnLayout {
         visible: group.title !== ""
         text: group.title
         font.weight: Font.DemiBold
-        Layout.leftMargin: 4
+        Layout.leftMargin: 10
+        Layout.bottomMargin: 4
     }
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: inner.implicitHeight
         radius: 14
         // Tahoe: groups a shade lighter than the window in dark, darker in light.
-        color: group.dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.04)
+        color: group.dark ? Qt.rgba(1, 1, 1, 0.065) : Qt.rgba(0, 0, 0, 0.03)
         border.width: 1
         border.color: group.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.06)
         ColumnLayout {

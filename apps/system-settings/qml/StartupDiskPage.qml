@@ -63,7 +63,6 @@ SettingsPage {
     Component.onCompleted: { read(); readVerbose(); }
 
     SettingsGroup {
-        Layout.topMargin: 10
         footer: i18n("Each update keeps the version before it. If something stops working after an update, you can start from the previous version.")
         Repeater {
             model: page.versions
@@ -118,7 +117,7 @@ SettingsPage {
             label: i18n("Show startup details (verbose mode)")
             description: i18n("Show Linux's startup messages instead of the MangoOS boot screen. Useful when something goes wrong while starting up.")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 enabled: !page.verboseBusy
                 checked: page.verbose
                 onToggled: { const want = checked; checked = Qt.binding(() => page.verbose); page.setVerbose(want); }

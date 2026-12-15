@@ -85,13 +85,12 @@ SettingsPage {
 
     // ---- Wi-Fi card ---------------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         SettingsRow {
             label: i18n("Wi-Fi")
             description: i18n("Set up Wi-Fi to wirelessly connect your computer to the internet. Turn on Wi-Fi, then choose a network to join.")
             avatarIcon: "network-wireless-symbolic"
             separator: !!page.current && enabled.wirelessEnabled
-            QQC2.Switch {
+            MacSwitch {
                 checked: enabled.wirelessEnabled
                 onToggled: handler.enableWireless(checked)
             }
@@ -236,7 +235,7 @@ SettingsPage {
         }
         Kirigami.FormLayout {
             QQC2.TextField { id: ssidField; Kirigami.FormData.label: i18n("Network Name:") }
-            QQC2.ComboBox { id: securityBox; Kirigami.FormData.label: i18n("Security:"); model: [i18n("None"), i18n("WPA/WPA2/WPA3 Personal")] }
+            MacComboBox { id: securityBox; Kirigami.FormData.label: i18n("Security:"); model: [i18n("None"), i18n("WPA/WPA2/WPA3 Personal")] }
             QQC2.TextField { id: passField; visible: securityBox.currentIndex === 1; Kirigami.FormData.label: i18n("Password:"); echoMode: TextInput.Password }
         }
     }

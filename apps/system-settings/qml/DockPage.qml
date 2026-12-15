@@ -24,8 +24,7 @@ SettingsPage {
         loading = true;
         sizeSlider.value = Number(dockValue("IconSize", "48")) || 48;
         const magnification = Number(dockValue("Magnification", "2")) || 2;
-        magnifySwitch.checked = magnification > 1.01;
-        magnifySlider.value = magnification > 1.01 ? magnification : 2;
+        magnifySlider.value = magnification > 1.01 ? magnification : 1;
         autohideSwitch.checked = dockValue("Autohide", "false") === "true";
         animateSwitch.checked = dockValue("AnimateLaunch", "true") !== "false";
         indicatorSwitch.checked = dockValue("Indicators", "true") !== "false";
@@ -52,49 +51,43 @@ SettingsPage {
 
     SettingsGroup {
         title: i18n("Dock")
-        SettingsRow {
-            label: i18n("Size")
-            RowLayout {
-                QQC2.Label { text: i18n("Small"); opacity: 0.55; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                QQC2.Slider {
+        // macOS 26: Size and Magnification side by side, the name above each.
+        SliderPairRow {
+            SliderCell {
+                label: i18n("Size")
+                leftText: i18n("Small"); rightText: i18n("Large")
+                MacSliderBar {
                     id: sizeSlider
-                    implicitWidth: 180
                     from: 16; to: 128; stepSize: 1
                     // Live, like macOS: the Dock follows the slider.
                     onMoved: page.setDockValue("IconSize", Math.round(value))
                 }
-                QQC2.Label { text: i18n("Large"); opacity: 0.55; font.pointSize: Kirigami.Theme.smallFont.pointSize }
             }
-        }
-        SettingsRow {
-            label: i18n("Magnification")
-            RowLayout {
-                QQC2.Label { text: i18n("Small"); opacity: 0.55; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                QQC2.Slider {
+            SliderCell {
+                label: i18n("Magnification")
+                // The slider's left end turns magnification off, as on macOS.
+                leftText: i18n("Off"); leftText2: i18n("Small"); rightText: i18n("Large")
+                MacSliderBar {
                     id: magnifySlider
-                    implicitWidth: 180
-                    enabled: magnifySwitch.checked
-                    from: 1.2; to: 2.6; stepSize: 0.05
-                    onMoved: page.setDockValue("Magnification", value.toFixed(2))
-                }
-                QQC2.Label { text: i18n("Large"); opacity: 0.55; font.pointSize: Kirigami.Theme.smallFont.pointSize }
-                QQC2.Switch {
-                    id: magnifySwitch
-                    onToggled: page.setDockValue("Magnification", checked ? magnifySlider.value.toFixed(2) : "1")
+                    from: 1; to: 2.6; stepSize: 0.05
+                    onMoved: page.setDockValue("Magnification", value < 1.05 ? "1" : value.toFixed(2))
                 }
             }
         }
+    }
+    SettingsGroup {
         SettingsRow {
-            label: i18n("Minimize windows using")
-            QQC2.ComboBox {
+            label: i18n("Minimized window animation")
+            MacComboBox {
                 id: minimizeBox
                 model: [i18n("Genie Effect"), i18n("Scale Effect")]
                 onActivated: page.setMinimizeEffect(currentIndex === 0)
             }
         }
         SettingsRow {
-            label: i18n("Double-click a window's title bar to")
-            QQC2.ComboBox {
+            label: i18n("Window title bar double-click action")
+            separator: false
+            MacComboBox {
                 id: titlebarBox
                 model: [i18n("Fill"), i18n("Minimize"), i18n("Do Nothing")]
                 onActivated: {
@@ -105,16 +98,18 @@ SettingsPage {
                 }
             }
         }
+    }
+    SettingsGroup {
         SettingsRow {
             label: i18n("Automatically hide and show the Dock")
-            QQC2.Switch {
+            MacSwitch {
                 id: autohideSwitch
                 onToggled: page.setDockValue("Autohide", checked)
             }
         }
         SettingsRow {
             label: i18n("Animate opening applications")
-            QQC2.Switch {
+            MacSwitch {
                 id: animateSwitch
                 onToggled: page.setDockValue("AnimateLaunch", checked)
             }
@@ -122,7 +117,7 @@ SettingsPage {
         SettingsRow {
             label: i18n("Show indicators for open applications")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 id: indicatorSwitch
                 onToggled: page.setDockValue("Indicators", checked)
             }

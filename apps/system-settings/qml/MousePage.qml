@@ -38,7 +38,6 @@ SettingsPage {
 
     // ---- No mouse --------------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         visible: !page.first
         Item {
             Layout.fillWidth: true
@@ -55,7 +54,6 @@ SettingsPage {
 
     // ---- Settings ----------------------------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         visible: !!page.first
         SettingsRow {
             label: i18n("Tracking speed")
@@ -69,14 +67,14 @@ SettingsPage {
         SettingsRow {
             label: i18n("Natural scrolling")
             description: i18n("Content tracks finger movement")
-            QQC2.Switch {
+            MacSwitch {
                 checked: !!page.first && page.first.naturalScroll
                 onToggled: page.setAll("naturalScroll", checked)
             }
         }
         SettingsRow {
             label: i18n("Secondary click")
-            QQC2.ComboBox {
+            MacComboBox {
                 implicitWidth: 180
                 model: [i18n("Click Right Side"), i18n("Click Left Side")]
                 currentIndex: page.first && page.first.leftHanded ? 1 : 0
@@ -122,7 +120,7 @@ SettingsPage {
             SettingsRow {
                 label: i18n("Pointer acceleration")
                 description: i18n("The pointer moves farther when you move the mouse faster. Turn it off for precise, one-to-one movement, as in games.")
-                QQC2.Switch {
+                MacSwitch {
                     enabled: !!page.first && page.first.supportsPointerAccelerationProfileFlat
                     checked: !!page.first && !page.first.pointerAccelerationProfileFlat
                     onToggled: {
@@ -135,7 +133,7 @@ SettingsPage {
                 label: i18n("Middle click with both buttons")
                 description: i18n("Press the left and right buttons together for a middle click")
                 separator: false
-                QQC2.Switch {
+                MacSwitch {
                     enabled: !!page.first && page.first.supportsMiddleEmulation
                     checked: !!page.first && page.first.middleEmulation
                     onToggled: page.setAll("middleEmulation", checked)

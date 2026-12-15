@@ -90,13 +90,12 @@ SettingsPage {
 
     // ---- Automatic updates ------------------------------------------------------------------
     SettingsGroup {
-        Layout.topMargin: 10
         footer: i18n("MangoOS checks for updates in the background and installs them; they take effect the next time you restart.")
         SettingsRow {
             label: i18n("Automatic updates")
             description: page.automatic ? i18n("MangoOS and apps") : i18n("Off")
             separator: false
-            QQC2.Switch {
+            MacSwitch {
                 checked: page.automatic
                 // Asks for the administrator password.
                 onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "uupd.timer"], () => page.readAutomatic())

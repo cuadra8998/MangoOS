@@ -235,7 +235,11 @@ QQC2.ApplicationWindow {
         // macOS 26's sidebar glass, the same in every MangoOS app: dark, a near-
         // neutral dark gray with a trace of the wallpaper (macOS: 29,34,35 over a
         // lake); light, near-white tinted by the wallpaper (macOS: ~235,249,253).
-        color: window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
+        // Unfocused, macOS draws the sidebar solid, without the wallpaper
+        // (light: 245; selection, traffic lights gray).
+        color: window.active ? (window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86))
+                             : (window.dark ? Qt.rgba(0.125, 0.13, 0.137, 1) : Qt.rgba(0.96, 0.96, 0.96, 1))
+        Behavior on color { ColorAnimation { duration: 180 } }
         Rectangle {   // the rim, drawn over the fill (a border of the panel itself would let the glass through)
             anchors.fill: parent
             radius: parent.radius
@@ -271,7 +275,7 @@ QQC2.ApplicationWindow {
                 x: 10; width: parent.width - 20
                 height: 15; radius: 7.5
                 visible: row.selected
-                color: tree.activeFocus || window.active ? Qt.lighter(Kirigami.Theme.highlightColor, 1.18) : (window.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.1))
+                color: tree.activeFocus || window.active ? Qt.lighter(Kirigami.Theme.highlightColor, 1.18) : (window.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16))
             }
             // the disclosure chevron
             Shapes.Shape {

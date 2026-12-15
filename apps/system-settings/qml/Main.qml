@@ -266,7 +266,11 @@ Kirigami.AbstractApplicationWindow {
         // macOS 26's sidebar glass, the same in every MangoOS app: dark, a near-
         // neutral dark gray with a trace of the wallpaper (macOS: 29,34,35 over a
         // lake); light, near-white tinted by the wallpaper (macOS: ~235,249,253).
-        color: window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
+        // Unfocused, macOS draws the sidebar solid, without the wallpaper
+        // (light: 245; selection, traffic lights gray).
+        color: window.active ? (window.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86))
+                             : (window.dark ? Qt.rgba(0.125, 0.13, 0.137, 1) : Qt.rgba(0.96, 0.96, 0.96, 1))
+        Behavior on color { ColorAnimation { duration: 180 } }
         border.color: window.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
         // Drag the window by the sidebar's empty top.
         DragHandler { target: null; onActiveChanged: if (active) window.startSystemMove() }
@@ -399,7 +403,8 @@ Kirigami.AbstractApplicationWindow {
                     anchors.fill: parent
                     visible: !row.modelData.header
                     radius: 8
-                    color: row.selected ? Kirigami.Theme.highlightColor : (hover.hovered ? Qt.rgba(0.5, 0.5, 0.5, 0.12) : "transparent")
+                    color: row.selected ? (window.active ? Kirigami.Theme.highlightColor : (window.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.16)))
+                                        : (hover.hovered ? Qt.rgba(0.5, 0.5, 0.5, 0.12) : "transparent")
                 }
                 RowLayout {
                     visible: !row.modelData.header
@@ -445,7 +450,7 @@ Kirigami.AbstractApplicationWindow {
                         text: row.modelData.title || ""
                         elide: Text.ElideRight
                         font.pixelSize: 13  // as wide as macOS's sidebar text (Inter runs wider than SF Pro)
-                        color: row.selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                        color: row.selected && window.active ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                     }
                 }
                 HoverHandler { id: hover }

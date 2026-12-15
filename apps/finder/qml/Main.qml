@@ -137,7 +137,10 @@ QQC2.ApplicationWindow {
     Native.ControlGlass {
         window: window
         maskWindow: false
-        surfaces: [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
+        // In dark mode behind the whole window, for macOS's wallpaper tinting (below).
+        surfaces: Ink.dark
+            ? [{ x: 0, y: 0, width: window.width, height: window.height, radius: window.radius }]
+            : [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
     }
 
     // The window: an opaque body with rounded corners, with the sidebar's
@@ -152,7 +155,9 @@ QQC2.ApplicationWindow {
         anchors.fill: parent
         preferredRendererType: Shapes.Shape.CurveRenderer
         Shapes.ShapePath {
-            fillColor: Ink.window
+            // macOS 26's Finder: white in light mode; in dark a dark gray that lets
+            // a trace of the wallpaper through (33,38,39 over a dark blue one).
+            fillColor: Ink.dark ? Qt.rgba(0.114, 0.118, 0.122, 0.96) : "white"
             strokeColor: "transparent"
             fillRule: Shapes.ShapePath.OddEvenFill
             PathSvg {
@@ -176,7 +181,11 @@ QQC2.ApplicationWindow {
         width: window.sidebarWidth + 2
         height: window.height - 14
         radius: 19
-        color: Ink.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86)
+        // Unfocused, macOS draws the sidebar solid, without the wallpaper
+        // (light: 245; selection, traffic lights gray).
+        color: window.active ? (Ink.dark ? Qt.rgba(0.1, 0.105, 0.11, 0.9) : Qt.rgba(0.97, 0.98, 0.99, 0.86))
+                             : (Ink.dark ? Qt.rgba(0.125, 0.13, 0.137, 1) : Qt.rgba(0.96, 0.96, 0.96, 1))
+        Behavior on color { ColorAnimation { duration: 180 } }
         border.color: Ink.wash(0.08)
     }
 

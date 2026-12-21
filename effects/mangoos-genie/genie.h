@@ -17,6 +17,12 @@
 namespace KWin
 {
 
+// Set on a window while Genie animates it, so the glass effect (Tahoe's
+// liquidglass, patched in desktop/patches.py) leaves it out: windows that
+// force their glass otherwise kept a window-sized glass block behind the
+// bending window.
+constexpr int GenieAnimatingRole = 0x4d47454e; // "MGEN"
+
 enum class GenieIconPosition {
     Top,
     Bottom,

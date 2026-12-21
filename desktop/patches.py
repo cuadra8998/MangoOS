@@ -384,6 +384,13 @@ PATCHES = [
     ("offline/kwin-effects/acrylic-glass/src/presets.json", "About This Mac glass",
      "      \"about\": {\n        \"BlurStrength\": 15.65,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 81.56,\n        \"SurfaceTransparencyLight\": 0\n      }",
      "      \"about\": {\n        \"BlurStrength\": 15,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"Saturation\": 1.7,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 97,\n        \"SurfaceTransparencyLight\": 91\n      }"),
+    # No glass behind a window while MangoOS Genie bends it to or from the
+    # Dock: windows that force their glass (Pantry, Settings) skipped the
+    # "transformed window" check, leaving a window-sized block of glass
+    # behind the animation. Genie flags the window while it animates.
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'no glass during Genie',
+     '    if ((scaled || translated) && !w->data(WindowForceBlurRole).toBool()) {\n',
+     '    if (w->data(0x4d47454e).toBool()) { // MangoOS Genie is animating this window\n        return false;\n    }\n    if ((scaled || translated) && !w->data(WindowForceBlurRole).toBool()) {\n'),
     # Light mode: macOS 26's Launchpad and Spotlight are bright frosted glass
     # with dark text. Tahoe draws them as dark glass in both modes (KWin
     # rolls bright backdrops down under white text). Keep that for Dark mode

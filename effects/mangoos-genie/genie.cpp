@@ -317,6 +317,7 @@ void GenieEffect::postPaintScreen()
     auto it = m_animations.begin();
     while (it != m_animations.end()) {
         if ((*it).timeLine.done()) {
+            it.key()->setData(GenieAnimatingRole, QVariant());
             unredirect(it.key());
             it = m_animations.erase(it);
         } else {
@@ -362,6 +363,7 @@ void GenieEffect::startAnimation(EffectWindow *w, TimeLine::Direction direction)
         animation.timeLine.setEasingCurve(QEasingCurve::Linear);
     }
 
+    w->setData(GenieAnimatingRole, true);
     redirect(w);
     effects->addRepaintFull();
 }

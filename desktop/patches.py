@@ -10,7 +10,6 @@ Tahoe update) stops the install with a clear message instead of guessing.
 import pathlib
 import sys
 
-TRASH = "offline/plasmoids/org.kde.mac-tahoe-liquid-kde.trashcan/contents/ui/main.qml"
 
 PATCHES = [
     # macOS's pointer is the black arrow in Light and Dark mode alike; Tahoe
@@ -44,8 +43,8 @@ PATCHES = [
      'for _feature in MANGOOS_OFF:\n'
      '    DEFAULT_FEATURES[_feature] = False\n'),
     ("scripts/cli.py", "no Apple fonts, wallpapers or sounds (saved options)",
-     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES:\n            out[k] = v\n    return out\n',
-     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES:\n            out[k] = v\n'
+     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES or k == "firefox_swipe":\n            out[k] = v\n    return out\n',
+     '    for k, v in data.items():\n        if k in DEFAULT_FEATURES or k == "firefox_swipe":\n            out[k] = v\n'
      '    for k in MANGOOS_OFF:\n        out[k] = False\n    return out\n'),
     # The menu bar logo: by default Tahoe shows the icon theme's
     # start-here-symbolic (an Apple logo). Default to its built-in logo
@@ -108,48 +107,6 @@ PATCHES = [
      'laf, icon, cursor = LAF_DARK, "MacTahoeLiquidKde-Icons-dark", "MacTahoeLiquidKde-Dark"',
      'laf, icon, cursor = LAF_DARK, "MacTahoeLiquidKde-Icons-dark", "MacTahoeLiquidKde"'),
 
-    # Recent apps in the Dock are optional, like macOS's "Show suggested and
-    # recent apps in Dock" (Settings > Dock > Behavior), off by default.
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/contents/config/main.xml",
-     "recent apps setting (schema)",
-     '    <entry name="dockMagnification" type="Int">\n',
-     '    <entry name="showRecentApps" type="Bool">\n'
-     '      <label>MangoOS: show suggested and recent apps after the Dock divider.</label>\n'
-     '      <default>false</default>\n'
-     '    </entry>\n'
-     '    <entry name="dockMagnification" type="Int">\n'),
-    ("scripts/dock_preferences.py", "recent apps setting (Settings switch)",
-     '    "reverseMode": "Reverse where new tasks appear",\n',
-     '    "reverseMode": "Reverse where new tasks appear",\n'
-     '    "showRecentApps": "Show suggested and recent apps in Dock",\n'),
-    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.dockseparator/contents/ui/main.qml",
-     "recent apps setting (Dock divider)",
-     "    readonly property var excluded: manager?.visibleAppIds || []\n",
-     "    readonly property var excluded: manager?.visibleAppIds || []\n"
-     "    // MangoOS: recent apps are optional (Settings > Dock > Behavior).\n"
-     "    readonly property var managerConfig: manager ? manager.Plasmoid.configuration : null\n"
-     "    readonly property bool showRecentApps: managerConfig ? managerConfig.showRecentApps === true : false\n"
-     "    onShowRecentAppsChanged: Qt.callLater(updateRecentApps)\n"),
-    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.dockseparator/contents/ui/main.qml",
-     "recent apps setting (limit)",
-     "for (let row = 0; row < history.count && result.length < 3; ++row) {",
-     "for (let row = 0; row < history.count && result.length < (root.showRecentApps ? 3 : 0); ++row) {"),
-
-    # Trash: count trash records (info/*.trashinfo) like file managers do.
-    # Counting raw files/ entries kept the icon "full" forever when an
-    # orphaned item without a .trashinfo record was left behind.
-    (TRASH, "Trash state follows real trash records",
-     '"ls -1A \\"$HOME/.local/share/Trash/files/\\" 2>/dev/null | wc -l"',
-     '"ls -1A \\"$HOME/.local/share/Trash/info/\\" 2>/dev/null | grep -c \'\\\\.trashinfo$\'"  // MangoOS: count trash records like file managers do'),
-
-    # Trash: macOS plays a sound when the Trash is emptied.
-    (TRASH, "empty-trash sound (command)",
-     "    property bool containsAcceptableDrag: false\n",
-     "    property bool containsAcceptableDrag: false\n"
-     "    // MangoOS: macOS plays a sound when the Trash is emptied.\n"
-     "    readonly property string emptySoundCmd: \"sh -c 't=$(kreadconfig6 --file kdeglobals --group Sounds --key Theme); "
-     "f=\\\"$HOME/.local/share/sounds/$t/stereo/trash-empty.oga\\\"; "
-     "if [ -f \\\"$f\\\" ]; then pw-play \\\"$f\\\"; else canberra-gtk-play -i trash-empty; fi'\"\n"),
     # Menu bar: like macOS, show app status icons (Steam, Discord, ...)
     # directly and never draw the system tray's overflow arrow.
     ("offline/layouts/mac-tahoe.js", "no tray overflow arrow",
@@ -165,26 +122,6 @@ PATCHES = [
      "        qml/about-computer.svg\n",
      "        qml/about-computer.svg\n        qml/about-laptop.svg\n"),
 
-    (TRASH, "empty-trash sound (trigger)",
-     "                if (n !== root.trashCount) {\n                    root.trashCount = n;\n",
-     "                if (n !== root.trashCount) {\n"
-     "                    if (root.trashCount > 0 && n === 0) {\n"
-     "                        executable.exec(root.emptySoundCmd);  // MangoOS\n"
-     "                    }\n"
-     "                    root.trashCount = n;\n"),
-    # macOS Dock magnification goes far past Tahoe's 150% limit (the
-    # magnified icons are drawn in an overlay above the Dock).
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/contents/config/main.xml",
-     "magnification up to 250% (schema)",
-     "      <default>110</default>\n      <min>100</min>\n      <max>150</max>",
-     "      <default>110</default>\n      <min>100</min>\n      <max>250</max>"),
-    ("offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/contents/ui/ConfigAppearance.qml",
-     "magnification up to 250% (widget settings)",
-     "            from: 100\n            to: 150\n            stepSize: 5",
-     "            from: 100\n            to: 250\n            stepSize: 5"),
-    ("scripts/dock_preferences.py", "magnification up to 250% (Tahoe settings)",
-     'RANGES = {"dockMagnification": (100, 150),',
-     'RANGES = {"dockMagnification": (100, 250),'),
     # macOS shows an app's own app menu under its bold name. Qt apps such as
     # MangoOS's Pantry export it as a first menu titled with the app's name;
     # fold that into the name's menu instead of listing the name twice.
@@ -423,8 +360,8 @@ PATCHES = [
      '    const float surfaceOpacity = material.launcherTint ? opacity : opacity * opacity;\n',
      '    // MangoOS: Launchpad and Spotlight roll bright backdrops down for white\n    // text in Dark mode only; Light mode is bright glass with dark text.\n    const bool launcherTint = material.launcherTint && windowPalette.color(QPalette::Window).lightnessF() < 0.5;\n    const float surfaceOpacity = launcherTint ? opacity : opacity * opacity;\n'),
     ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'light Launchpad and Spotlight glass (KWin)',
-     '        m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.launcherTintLocation, int(material.launcherTint));\n',
-     '        m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.launcherTintLocation, int(launcherTint));\n'),
+     '        pass.shader->setUniform(pass.launcherTintLocation, int(material.launcherTint));\n',
+     '        pass.shader->setUniform(pass.launcherTintLocation, int(launcherTint));\n'),
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
      'import QtQuick\nimport QtQuick.Controls as Controls\n',
      'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport QtQuick.Controls as Controls\n'),

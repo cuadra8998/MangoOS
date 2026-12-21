@@ -185,7 +185,6 @@ Item {
         running: view.Window.window ? view.Window.window.visible : false
         onTriggered: localDropRunner.connectSource("mangoos-pantry --localdrop status")
     }
-    Network.EnabledConnections { id: wireless }
     Network.NetworkModel { id: nativeConnections }
     property var connections: nativeConnections
     Instantiator {
@@ -273,6 +272,17 @@ Item {
         if (!shown) return tintCache.value;
         const bounds = view.mapToItem(null, grid.x, grid.y, grid.width,
                                       section === "" ? edit.y + edit.height - grid.y : detail.height);
+        // Control Center uses white labels. Keep them legible until KWin
+        // supplies the first sample and on desktops without the glass effect.
+        if (backdrop && view.Window.window?.fixedForeground?.a) {
+            backdrop.backdropRevision;
+            if (!view.Window.window.inkSettings.dynamicTinting || !backdrop.backdropAt(Qt.point(bounds.x, bounds.y)).a) {
+                // Even over white, limit the brightest channel to 0.44 for white text.
+                const fill = detail.fillColor;
+                const brightest = 1 - fill.a * (1 - Math.max(fill.r, fill.g, fill.b));
+                return Qt.rgba(0, 0, 0, 1 - 0.44 / Math.max(0.44, brightest));
+            }
+        }
         tintCache.value = Native.AdaptiveContrast.componentSurfaceTint(backdrop, view, detail.fillColor, bounds);
         return tintCache.value;
     }
@@ -481,7 +491,23 @@ Item {
         contentItem: ColumnLayout {
             opacity: Math.max(0, Math.min(1, (view.progress - 0.55) / 0.4))
             scale: 0.95 + 0.05 * view.progress
-            QQC.Button { id: backButton; visible: !["BluetoothView.qml", "LocalDropDetails.qml", "WifiView.qml", "FocusView.qml", "MediaDetails.qml", "AudioDetails.qml", "DisplayDetails.qml"].includes(view.section); font.family: "SF Pro Text"; font.pixelSize: 13; text: i18n("Back"); icon.name: "go-previous"; flat: true; onClicked: view.closeSection() }
+            QQC.AbstractButton {
+                id: backButton
+                visible: !["BluetoothView.qml", "LocalDropDetails.qml", "WifiView.qml", "FocusView.qml", "MediaDetails.qml", "AudioDetails.qml", "DisplayDetails.qml"].includes(view.section)
+                text: i18n("Back")
+                padding: 6
+                onClicked: view.closeSection()
+                background: Rectangle { radius: 8; color: "white"; opacity: backButton.hovered || backButton.activeFocus ? 0.12 : 0 }
+                contentItem: RowLayout {
+                    Kirigami.Icon {
+                        source: "go-previous"
+                        implicitWidth: 16; implicitHeight: 16
+                        isMask: true
+                        color: backLabel.color
+                    }
+                    ControlLabel { id: backLabel; text: backButton.text }
+                }
+            }
             Repeater {
                 id: modules
                 model: ["WifiView.qml", "BluetoothView.qml", "LocalDropDetails.qml", "BatteryView.qml", "NotificationsView.qml", "DisplayDetails.qml", "AudioDetails.qml", "FocusView.qml", "MediaDetails.qml", "EditControls.qml"]

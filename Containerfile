@@ -14,7 +14,7 @@ FROM ${BASE_IMAGE}
 
 # Pinned Tahoe version; keep in sync with the checkout used on the desktop.
 ARG TAHOE_REPO=https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde.git
-ARG TAHOE_COMMIT=1b192703e0310d77407c663c1bc48f3e9047dc48
+ARG TAHOE_COMMIT=5d0480479afa212e5fe2cf54d0fd65d439ce0503
 # MangoOS's own version (the build date, set by CI); shown by rpm-ostree,
 # Software Update, Startup Disk and About.
 ARG MANGOOS_VERSION=dev

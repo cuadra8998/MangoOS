@@ -229,6 +229,42 @@ bool ModuleHost::fileExists(const QString &path) const
     return QFileInfo::exists(path);
 }
 
+int ModuleHost::runLines(const QString &program, const QStringList &args, const QJSValue &onLine, const QJSValue &onDone)
+{
+    QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(':'));
+    path.prepend(QDir::homePath() + QStringLiteral("/.local/bin"));
+    const QString exe = QStandardPaths::findExecutable(program, path);
+    auto *process = new QProcess(this);
+    const int id = m_nextRun++;
+    m_runs.insert(id, process);
+    auto line = std::make_shared<QJSValue>(onLine);
+    auto done = std::make_shared<QJSValue>(onDone);
+    connect(process, &QProcess::readyReadStandardOutput, this, [process, line] {
+        while (process->canReadLine()) {
+            const QString text = QString::fromUtf8(process->readLine()).trimmed();
+            if (line->isCallable()) line->call({text});
+        }
+    });
+    connect(process, &QProcess::finished, this, [this, id, process, done](int code, QProcess::ExitStatus status) {
+        m_runs.remove(id);
+        if (done->isCallable()) done->call({status == QProcess::NormalExit ? code : -1});
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, id, process, done](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        m_runs.remove(id);
+        if (done->isCallable()) done->call({-1});
+        process->deleteLater();
+    });
+    process->start(exe.isEmpty() ? program : exe, args);
+    return id;
+}
+
+void ModuleHost::stopRun(int id)
+{
+    if (auto process = m_runs.value(id)) process->kill();
+}
+
 void ModuleHost::runAsync(const QString &program, const QStringList &args, const QJSValue &callback, int timeoutMs)
 {
     QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(':'));

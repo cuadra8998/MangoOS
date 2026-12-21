@@ -13,6 +13,9 @@ echo "==> Installing Tahoe build and runtime packages"
 # own needs: git and PyQt6 for its graphical wizard.
 bash "$HERE/install-packages.sh" "$HERE/packages.txt"
 
+echo "==> FingerID: fingerprint reader drivers and the login rules"
+bash "$HERE/fingerid.sh"
+
 echo "==> Fetching Tahoe ${TAHOE_COMMIT}"
 git clone --filter=blob:none --no-checkout "$TAHOE_REPO" "$SRC"
 git -C "$SRC" checkout --quiet "$TAHOE_COMMIT"
@@ -66,16 +69,17 @@ install -d /usr/share/kwin/effects/mangoos_open/contents/code
 install -m 644 "$HERE/effects/mangoos-open/metadata.json" /usr/share/kwin/effects/mangoos_open/
 install -m 644 "$HERE/effects/mangoos-open/contents/code/main.js" /usr/share/kwin/effects/mangoos_open/contents/code/
 
-for app in dock system-settings finder system-information; do
+for app in dock system-settings pantry system-information auth-dialog; do
     echo "==> Building MangoOS ${app}"
     cmake -S "$HERE/apps/${app}" -B "/tmp/mangoos-${app}-build" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
     cmake --build "/tmp/mangoos-${app}-build" -j"$(nproc)"
     cmake --install "/tmp/mangoos-${app}-build"
 done
-test -x /usr/bin/mangoos-dock && test -x /usr/bin/mangoos-system-settings && test -x /usr/bin/mangoos-finder
+test -x /usr/bin/mangoos-dock && test -x /usr/bin/mangoos-system-settings && test -x /usr/bin/mangoos-pantry
 test -x /usr/bin/mangoos-system-information && test -x /usr/libexec/mangoos/system-information-data
-test -f /etc/xdg/autostart/org.mangoos.Dock.desktop && test -f /etc/xdg/autostart/mangoos-finder.desktop
+test -f /etc/xdg/autostart/org.mangoos.Dock.desktop && test -f /etc/xdg/autostart/mangoos-pantry.desktop
+test -f /usr/lib64/mangoos/libmangoos-auth-dialog.so && test -f /usr/lib/systemd/user/plasma-polkit-agent.service.d/mangoos-auth-dialog.conf
 
 echo "==> Installing MangoOS's Plasma widgets system-wide"
 for widget in /usr/share/mangoos/plasmoids/*/; do

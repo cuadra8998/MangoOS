@@ -79,3 +79,5 @@ kpipewire
 # MangoOS System Settings: hashing new passwords for Users & Groups.
 libxcrypt-devel
 rsms-inter-fonts
+# The lock screen clock: rounded and heavy, as macOS 26's.
+vernnobile-nunito-fonts

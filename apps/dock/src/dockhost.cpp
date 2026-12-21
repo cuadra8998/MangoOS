@@ -124,14 +124,14 @@ static QString launchersPath()
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/mangoos/dock-apps");
 }
 
-// Finder and Launchpad always come first in the Dock, in that order, and
+// Pantry and Launchpad always come first in the Dock, in that order, and
 // can't be removed or moved (as on macOS). Everything after is the user's.
 static const QStringList RequiredLaunchers = {QStringLiteral("preferred://filemanager"),
                                               QStringLiteral("applications:org.mangoos.Launchpad.desktop")};
 static QStringList withRequired(const QStringList &list)
 {
     static const QRegularExpression required(QStringLiteral(
-        "^preferred://filemanager|org\\.mangoos\\.(Finder|Launchpad)\\.desktop|org\\.kde\\.mac-tahoe-liquid-kde\\.apps\\.desktop"));
+        "^preferred://filemanager|org\\.mangoos\\.(Pantry|Launchpad)\\.desktop|org\\.kde\\.mac-tahoe-liquid-kde\\.apps\\.desktop"));
     QStringList out = RequiredLaunchers;
     for (const QString &launcher : list)
         if (!required.match(launcher).hasMatch() && !out.contains(launcher))
@@ -224,7 +224,7 @@ void DockHost::moveToTrash(const QStringList &urls) const
 {
     if (urls.isEmpty())
         return;
-    playSound(QStringLiteral("move-to-trash.wav"));   // installed by Finder
+    playSound(QStringLiteral("move-to-trash.wav"));   // installed by Pantry
     QStringList args{QStringLiteral("move")};
     args += urls;
     args << QStringLiteral("trash:/");
@@ -515,16 +515,16 @@ QVariantList DockHost::folderEntries(const QString &url, const QString &sort, in
 
 void DockHost::showInFileManager(const QString &url) const
 {
-    // MangoOS's Finder: open the folder (a file's folder) in a new window.
-    const QString finder = QStandardPaths::findExecutable(QStringLiteral("mangoos-finder"));
-    if (!finder.isEmpty()) {
+    // MangoOS's Pantry: open the folder (a file's folder) in a new window.
+    const QString pantry = QStandardPaths::findExecutable(QStringLiteral("mangoos-pantry"));
+    if (!pantry.isEmpty()) {
         QUrl target(url);
         if (target.isLocalFile() && !QFileInfo(target.toLocalFile()).isDir())
             target = target.adjusted(QUrl::RemoveFilename);
-        QProcess::startDetached(finder, {target.toString()});
+        QProcess::startDetached(pantry, {target.toString()});
         return;
     }
-    // The freedesktop FileManager1 interface: Finder (Nautilus) opens the
+    // The freedesktop FileManager1 interface: Pantry (Nautilus) opens the
     // folder with the file selected.
     QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.FileManager1"),
         QStringLiteral("/org/freedesktop/FileManager1"), QStringLiteral("org.freedesktop.FileManager1"),

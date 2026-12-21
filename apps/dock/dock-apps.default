@@ -1,4 +1,4 @@
-# MangoOS's default Dock for new users (Finder and Launchpad always come
+# MangoOS's default Dock for new users (Pantry and Launchpad always come
 # first). Apps that aren't installed are skipped until they are.
 preferred://filemanager
 applications:org.mangoos.Launchpad.desktop

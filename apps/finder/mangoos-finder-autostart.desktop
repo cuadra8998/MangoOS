@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Pantry
-Comment=The desktop and file manager
-Exec=mangoos-finder --desktop
-NoDisplay=true
-OnlyShowIn=KDE;
-X-KDE-autostart-phase=2

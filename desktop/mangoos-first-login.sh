@@ -63,17 +63,17 @@ mac-tahoe-theme-switch auto install || echo "   theme switcher reported a proble
 echo "-> App names, text rendering, Pantry as the file manager"
 bash "$OURS/rename-apps.sh" || true
 bash "$OURS/font-rendering.sh" || true
-xdg-mime default org.mangoos.Finder.desktop inode/directory || true
+xdg-mime default org.mangoos.Pantry.desktop inode/directory || true
 
 echo "-> Pantry's menus in the menu bar"
 # Pantry started with the session, possibly before the menu bar could take
 # its menus; started again, it hands them over.
 # By command line: the app names its process "Pantry", so -x on the name never matched.
-if pgrep -f -x '(/usr/bin/)?mangoos-finder( .*)?' >/dev/null; then
-    pkill -f -x '(/usr/bin/)?mangoos-finder( .*)?'
+if pgrep -f -x '(/usr/bin/)?mangoos-pantry( .*)?' >/dev/null; then
+    pkill -f -x '(/usr/bin/)?mangoos-pantry( .*)?'
     sleep 1
 fi
-setsid mangoos-finder --desktop >/dev/null 2>&1 < /dev/null &
+setsid mangoos-pantry --desktop >/dev/null 2>&1 < /dev/null &
 
 touch "$MARK"
 echo "== done: $(date)"

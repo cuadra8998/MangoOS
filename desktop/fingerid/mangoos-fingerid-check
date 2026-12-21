@@ -1,0 +1,39 @@
+#!/bin/sh
+# FingerID: may a fingerprint be used for this? Run by the login rules
+# (PAM, pam_exec) before the fingerprint step; exit 0 to offer the
+# fingerprint, 1 to go straight to the password.
+#   mangoos-fingerid-check unlock   the lock screen (runs as the person)
+#   mangoos-fingerid-check admin    allowing changes (polkit, runs confined
+#                                   as root: it may only see that files in
+#                                   the person's runtime folder exist)
+# FingerID & Password in System Settings keeps the person's choices in
+# ~/.config/mangoosrc, [FingerID] Unlock= and Admin= (on unless false), and
+# mirrors Admin=false as a marker in the runtime folder (and so does
+# mangoos-fingerid-env.sh at every login). "Use Password..." in the password
+# popup leaves a note there that skips the fingerprint for 15 seconds.
+# It only ever sends a request to the password, never past it.
+purpose=$1
+user=$PAM_USER
+[ -n "$user" ] || exit 1
+uid=$(id -u -- "$user" 2>/dev/null) || exit 1
+run=/run/user/$uid
+
+if [ "$purpose" = admin ]; then
+    [ -e "$run/mangoos-fingerid-admin-off" ] && exit 1
+    note=$run/mangoos-use-password
+    if [ -e "$note" ]; then
+        age=$(( $(date +%s) - $(stat -c %Y -- "$note" 2>/dev/null || echo 0) ))
+        [ "$age" -ge 0 ] && [ "$age" -le 15 ] && exit 1
+    fi
+    exit 0
+fi
+
+home=$(getent passwd -- "$user" | cut -d: -f6)
+rc=$home/.config/mangoosrc
+if [ -r "$rc" ]; then
+    value=$(awk '
+        /^\[/ { inside = ($0 == "[FingerID]"); next }
+        inside && /^Unlock=/ { sub(/^Unlock=/, ""); print }' "$rc" | tail -n1)
+    [ "$value" = false ] && exit 1
+fi
+exit 0

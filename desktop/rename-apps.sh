@@ -55,9 +55,9 @@ for id in "${!NAMES[@]}"; do
     tmp="$(mktemp "$USER_APPS/.mangoos.XXXXXX")"
     # Rename only the main [Desktop Entry] name; drop its translations so the
     # macOS name shows in every language. Action sections keep their names.
-    # With MangoOS's own Finder installed, Nautilus stays only as a helper.
+    # With MangoOS's own Pantry installed, Nautilus stays only as a helper.
     hide=0
-    [[ "$id" == org.gnome.Nautilus ]] && command -v mangoos-finder >/dev/null && hide=1
+    [[ "$id" == org.gnome.Nautilus ]] && command -v mangoos-pantry >/dev/null && hide=1
     awk -v name="${NAMES[$id]}" -v marker="$MARKER" -v hide="$hide" '
         /^\[/ { section = $0 }
         section == "[Desktop Entry]" && /^Name=/      { print "Name=" name; next }

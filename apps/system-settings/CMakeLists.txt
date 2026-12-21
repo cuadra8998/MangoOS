@@ -21,6 +21,8 @@ find_package(KF6 REQUIRED COMPONENTS CoreAddons KCMUtils I18n Config)
 add_executable(mangoos-system-settings
     src/main.cpp
     src/modulehost.cpp
+    src/fingerid.cpp
+    src/fingerid.h
     src/modulehost.h
     src/settingsbus.h
     resources.qrc

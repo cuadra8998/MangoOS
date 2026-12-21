@@ -27,6 +27,9 @@
     <file>qml/SliderCell.qml</file>
     <file>qml/SliderPairRow.qml</file>
     <file>qml/MacSwitch.qml</file>
+    <file>qml/MacProgressBar.qml</file>
+    <file>qml/ProgressCard.qml</file>
+    <file>qml/FingerIdPage.qml</file>
     <file>qml/MacComboBox.qml</file>
     <file>qml/MousePage.qml</file>
     <file>qml/TrackpadPage.qml</file>
@@ -66,6 +69,8 @@
     <file>images/sidebar/notifications.svg</file>
     <file>images/sidebar/sound.svg</file>
     <file>images/sidebar/lockscreen.svg</file>
+    <file>images/sidebar/fingerid.svg</file>
+    <file>images/fingerprint.svg</file>
     <file>images/sidebar/privacy.svg</file>
     <file>images/sidebar/users.svg</file>
     <file>images/sidebar/keyboard.svg</file>

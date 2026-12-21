@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MangoOS System Settings, shaped like macOS Tahoe's window (and Finder's):
+// MangoOS System Settings, shaped like macOS Tahoe's window (and Pantry's):
 // one rounded, frameless window; a floating glass sidebar with the traffic
 // lights, a search pill and the sections; back/forward in a glass capsule
 // beside the page title; the page below. Pages are MangoOS's own (QML in
@@ -64,6 +64,7 @@ Kirigami.AbstractApplicationWindow {
         { header: true, title: "" },
         { id: "lockscreen", title: i18n("Lock Screen"), icon: Qt.resolvedUrl("../images/sidebar/lockscreen.svg"), color: "#1c1c1e", kind: "page", target: "LockScreenPage.qml", fallback: "kcm_screenlocker" },
         { id: "privacy", title: i18n("Privacy & Security"), icon: Qt.resolvedUrl("../images/sidebar/privacy.svg"), color: "#1e88f6", kind: "page", target: "PrivacyPage.qml", fallback: "kcm_app-permissions" },
+        { id: "fingerid", title: i18n("FingerID & Password"), icon: Qt.resolvedUrl("../images/sidebar/fingerid.svg"), color: "#f2385a", kind: "page", target: "FingerIdPage.qml" },
         { id: "users", title: i18n("Users & Groups"), icon: Qt.resolvedUrl("../images/sidebar/users.svg"), color: "#1e88f6", kind: "page", target: "UsersPage.qml", fallback: "kcm_users" },
         { header: true, title: "" },
         { id: "keyboard", title: i18n("Keyboard"), icon: Qt.resolvedUrl("../images/sidebar/keyboard.svg"), color: "#8e8e93", kind: "page", target: "KeyboardPage.qml", fallback: "kcm_keyboard" },
@@ -75,7 +76,7 @@ Kirigami.AbstractApplicationWindow {
         { id: "linux", title: i18n("Linux"), icon: Qt.resolvedUrl("../images/linux-penguin.svg"), color: "#1c1c1e", kind: "page", target: "LinuxPage.qml" },
     ]
 
-    // "Sidebar icon size" (Appearance): small, medium or large; Finder too.
+    // "Sidebar icon size" (Appearance): small, medium or large; Pantry too.
     property string sidebarIconSize: moduleHost.readConfig("mangoosrc", "Appearance", "SidebarIconSize", "medium")
     readonly property int sidebarTile: sidebarIconSize === "small" ? 17 : sidebarIconSize === "large" ? 24 : 20
     // Appearance > Icon & widget style, which the sidebar follows as on macOS:

@@ -56,7 +56,7 @@ MangoOS moves those system parts into the image itself:
 | --- | --- |
 | **Image** (`Containerfile`, `build/`) | Tahoe's build and runtime packages, plus its compiled system components: Liquid dock and widgets, global menu, acrylic glass and rounded-corner KWin effects, Kvantum engine. |
 | **Image, as defaults for every user** (`build/new-user-defaults.sh`, `build/free-assets.sh`) | Everything Tahoe's installer used to set up per user: layout, themes, icons, fonts, sounds, wallpapers, Firefox. KDE reads these when a user has no settings of their own, so your own `~/.config` always wins. |
-| **First login** (`desktop/mangoos-first-login.sh`, runs once) | The last touches that need your own session: Tahoe's light/dark switcher, Kvantum and GTK, macOS app names, Finder as the file manager. |
+| **First login** (`desktop/mangoos-first-login.sh`, runs once) | The last touches that need your own session: Tahoe's light/dark switcher, Kvantum and GTK, macOS app names, Pantry as the file manager. |
 
 There is no installer to run on the desktop any more.
 

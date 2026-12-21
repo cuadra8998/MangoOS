@@ -1,0 +1,19 @@
+#%PAM-1.0
+# MangoOS: Plasma's lock screen tries this beside the password. FingerID &
+# Password can turn fingerprint unlocking off (mangoos-fingerid-check).
+auth        requisite     pam_exec.so quiet /usr/libexec/mangoos-fingerid-check unlock
+auth        substack      fingerprint-auth
+auth        include       postlogin
+
+account     required      pam_nologin.so
+account     include       fingerprint-auth
+
+password    include       fingerprint-auth
+
+session     required      pam_selinux.so close
+session     required      pam_loginuid.so
+session     required      pam_selinux.so open
+session     optional      pam_keyinit.so force revoke
+session     required      pam_namespace.so
+session     include       fingerprint-auth
+session     include       postlogin

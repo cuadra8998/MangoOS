@@ -159,12 +159,12 @@ Item {
             if (!onGlass) view.closeRequested();
         }
     }
-    // MangoOS: LocalDrop's discovery lives in Pantry (mangoos-finder --localdrop).
+    // MangoOS: LocalDrop's discovery lives in Pantry (mangoos-pantry --localdrop).
     property string localDrop: "everyone"
     readonly property bool localDropOn: localDrop !== "off" && localDrop !== ""
     function setLocalDrop(mode) {
         localDrop = mode === "minutes" ? "minutes 10" : mode;
-        localDropRunner.connectSource("mangoos-finder --localdrop " + mode);
+        localDropRunner.connectSource("mangoos-pantry --localdrop " + mode);
     }
     Support.DataSource {
         id: localDropRunner
@@ -178,7 +178,7 @@ Item {
     Timer {
         interval: 5000; repeat: true; triggeredOnStart: true
         running: view.Window.window ? view.Window.window.visible : false
-        onTriggered: localDropRunner.connectSource("mangoos-finder --localdrop status")
+        onTriggered: localDropRunner.connectSource("mangoos-pantry --localdrop status")
     }
     Network.EnabledConnections { id: wireless }
     Network.NetworkModel { id: nativeConnections }
@@ -497,7 +497,7 @@ Item {
                         if (modelData === "LocalDropDetails.qml") {
                             item.status = Qt.binding(() => view.localDrop);
                             item.modeRequested.connect(mode => view.setLocalDrop(mode));
-                            item.openRequested.connect(() => { view.closeRequested(); settingsLauncher.connectSource("mangoos-finder localdrop:"); });
+                            item.openRequested.connect(() => { view.closeRequested(); settingsLauncher.connectSource("mangoos-pantry localdrop:"); });
                         }
                         item.implicitHeightChanged.connect(() => Qt.callLater(view.measureModules));
                         Qt.callLater(view.measureModules);

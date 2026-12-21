@@ -305,10 +305,10 @@ Window {
     readonly property bool dragPinned: !!dragItem && !!dragItem.launcherUrl
         && tasksModel.launcherPosition(dragItem.launcherUrl) >= 0
     readonly property bool dragRemoves: dragPinned && !isRequired(dragItem.launcherUrl) && dragPoint.y < glassTop - iconSize * 1.2
-    // Finder and Launchpad: always the first two, can't be moved or removed.
+    // Pantry and Launchpad: always the first two, can't be moved or removed.
     readonly property int requiredCount: 2
     function isRequired(url) {
-        return /^preferred:\/\/filemanager|org\.mangoos\.(Finder|Launchpad)\.desktop|mac-tahoe-liquid-kde\.apps\.desktop/.test(String(url || ""));
+        return /^preferred:\/\/filemanager|org\.mangoos\.(Pantry|Launchpad)\.desktop|mac-tahoe-liquid-kde\.apps\.desktop/.test(String(url || ""));
     }
 
     readonly property var layout: {
@@ -552,7 +552,7 @@ Window {
         case "task": {
             const index = tasksModel.makeModelIndex(i);
             const item = taskRepeater.itemAt(i);
-            if (item && dock.animateLaunch && !item.isLaunchpad && (middle || (!item.isWindow && !item.isFinder)))
+            if (item && dock.animateLaunch && !item.isLaunchpad && (middle || (!item.isWindow && !item.isPantry)))
                 dock.setLaunching(String(item.launcherUrl || item.appId), true);
             if (middle) { tasksModel.requestNewInstance(index); return; }
             if (item && item.isWindow && item.isActive && !item.isGroup) tasksModel.requestToggleMinimized(index);
@@ -711,11 +711,11 @@ Window {
             readonly property bool isKeepBelow: model.IsKeepBelow === true
             slotIndex: index
             source: model.decoration
-            // Finder is always running (it is the desktop), like macOS.
-            readonly property bool isFinder: /^preferred:\/\/filemanager|org\.mangoos\.Finder/.test(String(launcherUrl))
+            // Pantry is always running (it is the desktop), like macOS.
+            readonly property bool isPantry: /^preferred:\/\/filemanager|org\.mangoos\.Pantry/.test(String(launcherUrl))
             // Launchpad opens over the desktop, it isn't an app starting: macOS never bounces it.
             readonly property bool isLaunchpad: /org\.mangoos\.Launchpad|mac-tahoe-liquid-kde\.apps\.desktop/.test(String(launcherUrl))
-            running: (isWindow || isFinder) && dock.indicators
+            running: (isWindow || isPantry) && dock.indicators
             readonly property string launchKey: String(launcherUrl || appId)
             bouncing: !isLaunchpad && (model.IsDemandingAttention === true || (model.IsStartup === true && dock.animateLaunch)
                       || dock.launching[launchKey] !== undefined)
@@ -1139,7 +1139,7 @@ Window {
             }
         }
 
-        // Grid and List: a glass panel with the folder's name and Open in Finder.
+        // Grid and List: a glass panel with the folder's name and Open in Pantry.
         Item {
             id: panel
             visible: stack.mode !== "fan"
@@ -1235,19 +1235,19 @@ Window {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 10
-                width: finderText.implicitWidth + 28
+                width: pantryText.implicitWidth + 28
                 height: 26
                 radius: 13
-                color: finderMouse.containsMouse ? Kirigami.Theme.highlightColor : ink.wash(0.1)
+                color: pantryMouse.containsMouse ? Kirigami.Theme.highlightColor : ink.wash(0.1)
                 Text {
-                    id: finderText
+                    id: pantryText
                     anchors.centerIn: parent
                     text: qsTr("Open in Pantry")
-                    color: finderMouse.containsMouse ? "white" : ink.text
+                    color: pantryMouse.containsMouse ? "white" : ink.text
                     font.pixelSize: 13
                 }
                 MouseArea {
-                    id: finderMouse
+                    id: pantryMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     onClicked: { stack.close(); host.openUrl(host.downloadsUrl); }
@@ -1387,7 +1387,7 @@ Window {
         menu.anchorPoint = point ?? Qt.point(-1, -1);
         menu.open = true;
     }
-    // A file in a stack: the Finder-style menu, with icons.
+    // A file in a stack: the Pantry-style menu, with icons.
     function openFileMenu(entry, point) {
         stack.open = false;
         showMenu([

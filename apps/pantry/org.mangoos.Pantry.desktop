@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pantry
+Comment=Browse your files
+Exec=mangoos-pantry %U
+Icon=system-file-manager
+Terminal=false
+Categories=System;FileManager;Utility;Core;
+MimeType=inode/directory;
+Keywords=pantry;files;folders;file manager;
+StartupWMClass=mangoos-pantry

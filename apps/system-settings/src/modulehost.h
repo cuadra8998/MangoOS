@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJSValue>
 #include <QObject>
+#include <QProcess>
 #include <QPointer>
 #include <QVariantMap>
 #include <memory>
@@ -38,6 +39,10 @@ public:
     // Run without blocking the window; callback(exitCode, stdout, stderr).
     // A run that never finishes is stopped after timeoutMs (0: never).
     Q_INVOKABLE void runAsync(const QString &program, const QStringList &args, const QJSValue &callback, int timeoutMs = 120000);
+    // Run and hand each line of its output to onLine(line) as it comes, then
+    // onDone(exitCode). Returns an id for stopRun().
+    Q_INVOKABLE int runLines(const QString &program, const QStringList &args, const QJSValue &onLine, const QJSValue &onDone);
+    Q_INVOKABLE void stopRun(int id);
 
     // ── Plasma, KConfig and KWin (used by MangoOS's own pages) ──
     // Run a Plasma shell script (panels(), widgets, ...) and return what it print()s.
@@ -83,4 +88,6 @@ private:
     std::shared_ptr<QQmlEngine> m_engine;
     QHash<QString, QPointer<KQuickConfigModule>> m_modules;
     QString m_lastError;
+    QHash<int, QPointer<QProcess>> m_runs;
+    int m_nextRun = 1;
 };

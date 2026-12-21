@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MangoOS has one app per job, built into the system: one System Settings,
-# one Finder, one Dock. Hide the duplicates the base image ships and send
+# one Pantry, one Dock. Hide the duplicates the base image ships and send
 # their entry points to MangoOS's apps. Runs at image build (as root).
 set -euo pipefail
 
@@ -11,8 +11,8 @@ APPS=/usr/share/applications
 HIDE=(
     systemsettings            # KDE System Settings -> MangoOS System Settings
     kdesystemsettings         # its second launcher
-    org.kde.dolphin           # Dolphin -> Finder
-    org.gnome.Nautilus        # Files -> Finder
+    org.kde.dolphin           # Dolphin -> Pantry
+    org.gnome.Nautilus        # Files -> Pantry
     org.kde.kdebugsettings    # developer tool
     org.kde.kmenuedit         # menu editor (no menu to edit on MangoOS)
     kvantummanager            # theme engine tool; Appearance covers it

@@ -1,0 +1,34 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/App.qml</file>
+        <file>qml/Ink.qml</file>
+        <file>qml/MenuGlass.qml</file>
+        <file>qml/qmldir</file>
+        <file>qml/Main.qml</file>
+        <file>qml/Desktop.qml</file>
+        <file>qml/DesktopViewOptions.qml</file>
+        <file>qml/ProgressWindow.qml</file>
+        <file>qml/icons/disk-internal.svg</file>
+        <file>qml/icons/disk-external.svg</file>
+        <file>qml/icons/localdrop.svg</file>
+        <file>qml/LocalDropView.qml</file>
+        <file>qml/Sidebar.qml</file>
+        <file>qml/Toolbar.qml</file>
+        <file>qml/IconGrid.qml</file>
+        <file>qml/ListTable.qml</file>
+        <file>qml/FileIcon.qml</file>
+        <file>qml/Selection.qml</file>
+        <file>qml/SelectionBand.qml</file>
+        <file>qml/ItemDragger.qml</file>
+        <file>qml/FolderDrop.qml</file>
+        <file>qml/ColumnBrowser.qml</file>
+        <file>qml/GalleryView.qml</file>
+        <file>qml/QuickLook.qml</file>
+        <file>qml/TagDots.qml</file>
+        <file>qml/InfoWindow.qml</file>
+        <file>qml/PantrySettings.qml</file>
+        <file>qml/PantryMenu.qml</file>
+        <file>qml/PantryMenuItem.qml</file>
+        <file>qml/PantrySeparator.qml</file>
+    </qresource>
+</RCC>

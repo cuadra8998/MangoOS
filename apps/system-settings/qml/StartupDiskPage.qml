@@ -42,23 +42,66 @@ SettingsPage {
     property bool verbose: false
     property bool verbosePending: false
     property bool verboseBusy: false
+    // The switch waits for the real state: rpm-ostree can take a while (or
+    // be busy with an update), and an "off" shown meanwhile read as the state.
+    property bool verboseKnown: false
+    function applyArgs(text) {
+        const args = String(text || "").trim().split(/\s+/);
+        page.verbose = !(args.includes("rhgb") && args.includes("quiet"));
+        page.verboseKnown = true;
+    }
     function readVerbose() {
+        // What the next start uses; if rpm-ostree can't say, what this one used.
         host.runAsync("rpm-ostree", ["kargs"], (code, out) => {
-            const args = out.trim().split(/\s+/);
-            page.verbose = !(args.includes("rhgb") && args.includes("quiet"));
+            if (code === 0 && String(out).trim() !== "") {
+                page.applyArgs(out);
+                return;
+            }
+            host.runAsync("cat", ["/proc/cmdline"], (code2, out2) => {
+                if (code2 === 0) page.applyArgs(out2);
+            });
         });
+    }
+    onVisibleChanged: if (visible && !verboseBusy) readVerbose()
+    // rpm-ostree writes a whole new start-up entry, which takes a minute or
+    // two and says nothing about how far along it is; the bar moves with the
+    // steps it prints and, between them, with the time it usually takes.
+    property real verboseProgress: 0
+    property string verboseStage: ""
+    property double verboseStarted: 0
+    Timer {
+        interval: 500; repeat: true
+        running: page.verboseBusy
+        // Eases towards 90% over about 90 seconds; the end fills the rest.
+        onTriggered: {
+            const t = (Date.now() - page.verboseStarted) / 1000;
+            page.verboseProgress = Math.max(page.verboseProgress, 0.9 * (1 - Math.exp(-t / 45)));
+        }
+    }
+    function verboseLine(line) {
+        if (/Checking out|Copying/.test(line)) {
+            page.verboseStage = i18n("Preparing the start-up entry…");
+            page.verboseProgress = Math.max(page.verboseProgress, 0.35);
+        } else if (/Writing|Staging|Bootloader|Pruned|Freed/.test(line)) {
+            page.verboseStage = i18n("Saving the start-up entry…");
+            page.verboseProgress = Math.max(page.verboseProgress, 0.85);
+        }
     }
     function setVerbose(on) {
         page.verboseBusy = true;
+        page.verboseProgress = 0;
+        page.verboseStarted = Date.now();
+        page.verboseStage = on ? i18n("Turning on verbose mode…") : i18n("Turning off verbose mode…");
         // Asks for the administrator password; takes effect at the next restart.
         const args = on ? ["kargs", "--delete-if-present=rhgb", "--delete-if-present=quiet"]
                         : ["kargs", "--append-if-missing=rhgb", "--append-if-missing=quiet"];
-        host.runAsync("rpm-ostree", args, code => {
+        host.runLines("rpm-ostree", args, line => page.verboseLine(line), code => {
+            page.verboseProgress = 1;
             page.verboseBusy = false;
             if (code === 0) page.verbosePending = true;
             page.readVerbose();
             page.read();
-        }, 0);
+        });
     }
     Component.onCompleted: { read(); readVerbose(); }
 
@@ -118,10 +161,15 @@ SettingsPage {
             description: i18n("Show Linux's startup messages instead of the MangoOS boot screen. Useful when something goes wrong while starting up.")
             separator: false
             MacSwitch {
-                enabled: !page.verboseBusy
+                enabled: page.verboseKnown && !page.verboseBusy
                 checked: page.verbose
                 onToggled: { const want = checked; checked = Qt.binding(() => page.verbose); page.setVerbose(want); }
             }
+        }
+        ProgressCard {
+            visible: page.verboseBusy
+            title: page.verboseStage
+            value: page.verboseProgress
         }
     }
 }

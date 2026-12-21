@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MangoOS System Settings: one macOS-style settings app for the whole system.
+#include "fingerid.h"
 #include "modulehost.h"
 #include "settingsbus.h"
 
@@ -51,6 +52,8 @@ int main(int argc, char *argv[])
     engine->rootContext()->setContextProperty(QStringLiteral("moduleHost"), &host);
     engine->rootContext()->setContextProperty(QStringLiteral("startPage"), page);
     engine->rootContext()->setContextProperty(QStringLiteral("settingsBus"), &settingsBus);
+    FingerId fingerId;
+    engine->rootContext()->setContextProperty(QStringLiteral("fingerId"), &fingerId);
 
     QQmlComponent component(engine.get(), QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     QObject *root = component.create();

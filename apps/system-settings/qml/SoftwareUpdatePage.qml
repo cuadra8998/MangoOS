@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// General > Software Update, as on macOS: is MangoOS up to date, Update Now,
-// Restart to finish, and automatic updates. One update covers the system
-// image and Flatpak apps (Universal Blue's uupd, which the image runs).
-// Checking needs no password; installing asks for one, as on macOS.
+// General > Software Update, as on macOS 26: the update card (MangoOS's icon,
+// the new version, Update Now, what it brings), then Installed and
+// Automatic Updates. While it updates, the card is macOS's progress card:
+// what is happening, the bar and the time left. One update covers the
+// system image and Flatpak apps (Universal Blue's uupd, which the image
+// runs); its JSON log says how far along it is. Checking needs no password;
+// installing asks for one, as on macOS.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -15,6 +18,7 @@ SettingsPage {
     // checking, current, available, updating, restart, error
     property string state: "checking"
     property string version: ""
+    property string newVersion: ""
     property string imageRef: ""
     property bool imageUpdate: false
     property var appUpdates: []
@@ -22,6 +26,12 @@ SettingsPage {
     property string message: ""
     property bool automatic: false
     property string lastChecked: ""
+
+    // ---- Progress while updating ----
+    property real progress: 0
+    property string stage: ""
+    property int follower: 0
+    property bool cancelling: false
 
     function check() {
         state = "checking";
@@ -32,7 +42,10 @@ SettingsPage {
                 const deployments = JSON.parse(out).deployments || [];
                 booted = deployments.find(d => d.booted);
                 const staged = deployments.find(d => d.staged);
-                page.staged = !!staged;
+                // A start-up entry waiting with the same version (new start-up
+                // options, say) isn't an update.
+                page.staged = !!staged && !!booted
+                    && staged["container-image-reference-digest"] !== booted["container-image-reference-digest"];
                 stagedDigest = staged ? staged["container-image-reference-digest"] || "" : "";
             } catch (e) {}
             if (!booted) {
@@ -44,15 +57,18 @@ SettingsPage {
             // "ostree-unverified-registry:ghcr.io/x/y:latest" -> "ghcr.io/x/y:latest"
             page.imageRef = String(booted["container-image-reference"] || "").replace(/^ostree-[a-z-]+:(registry:|docker:\/\/)?/, "");
             const installed = booted["container-image-reference-digest"] || "";
-            host.runAsync("skopeo", ["inspect", "--format", "{{.Digest}}", "docker://" + page.imageRef], (c2, digest) => {
+            host.runAsync("skopeo", ["inspect", "--format", "{{.Digest}} {{index .Labels \"org.opencontainers.image.version\"}}",
+                                     "docker://" + page.imageRef], (c2, out2) => {
                 if (c2 !== 0) {
                     page.state = "error";
                     page.message = i18n("Couldn't reach the update server. Check your internet connection.");
                     return;
                 }
+                const [digest, label] = out2.trim().split(/\s+/);
+                page.newVersion = label && !label.startsWith("<") ? label : "";
                 // New if neither the running system nor the one waiting for a
                 // restart is the newest image.
-                page.imageUpdate = digest.trim() !== installed && digest.trim() !== stagedDigest;
+                page.imageUpdate = digest !== installed && digest !== stagedDigest;
                 host.runAsync("flatpak", ["remote-ls", "--updates", "--columns=application"], (c3, apps) => {
                     page.appUpdates = c3 === 0 ? apps.split("\n").filter(a => a.trim() !== "") : [];
                     page.lastChecked = Qt.formatTime(new Date(), Qt.locale().timeFormat(Locale.ShortFormat));
@@ -63,18 +79,64 @@ SettingsPage {
         }, 30000);
     }
 
+    // uupd's steps (its "progress" of "total"): the system image takes most
+    // of the time, the rest share what's left.
+    readonly property real systemShare: 0.8
+    function followLine(line) {
+        let d;
+        try { d = JSON.parse(line); } catch (e) { return; }
+        const total = Math.max(2, d.total || 4);
+        const out = String(d.output || "");
+        if (d.module === "system") {
+            const fetched = /^\[(\d+)\/(\d+)\] Fetching/.exec(out);
+            if (fetched) {
+                page.stage = i18n("Downloading MangoOS %1…", page.newVersion);
+                page.progress = Math.max(page.progress, page.systemShare * 0.85 * fetched[1] / fetched[2]);
+            } else if (/Checking out|Staging|Writing|Pruned|Changes queued/.test(out)) {
+                page.stage = i18n("Preparing MangoOS %1…", page.newVersion);
+                page.progress = Math.max(page.progress, page.systemShare * 0.92);
+            }
+            if (d.status === "finished") page.progress = Math.max(page.progress, page.systemShare);
+        } else if (d.module) {
+            const step = Math.max(1, d.progress || 1);
+            const share = (1 - page.systemShare) / (total - 1);
+            page.stage = d.module === "flatpak" ? i18n("Updating apps…")
+                       : d.module === "brew" ? i18n("Updating command-line tools…")
+                       : i18n("Finishing up…");
+            page.progress = Math.max(page.progress, page.systemShare + share * (step - 1 + (d.status === "finished" ? 1 : 0.3)));
+        }
+    }
+
     function updateNow() {
         state = "updating";
+        progress = 0;
+        stage = imageUpdate ? i18n("Preparing MangoOS %1…", newVersion) : i18n("Updating apps…");
+        cancelling = false;
+        // Follow uupd's log for how far along it is.
+        follower = host.runLines("journalctl", ["-f", "-o", "cat", "-n", "0", "-u", "uupd-manual.service"],
+                                 line => page.followLine(line), () => {});
         // Asks for the administrator password, then updates the system image,
         // Flatpaks and the rest in one go; returns when it is finished.
         host.runAsync("systemctl", ["start", "uupd-manual.service"], code => {
+            host.stopRun(page.follower);
+            page.follower = 0;
+            if (page.cancelling) {
+                page.check();
+                return;
+            }
             if (code !== 0) {
                 page.state = "error";
                 page.message = i18n("The update didn't finish. Try again, or check your internet connection.");
                 return;
             }
+            page.progress = 1;
             page.check();
         }, 0);
+    }
+
+    function cancelUpdate() {
+        cancelling = true;
+        host.runAsync("systemctl", ["stop", "uupd-manual.service"], () => {});
     }
 
     function restart() {
@@ -87,80 +149,73 @@ SettingsPage {
     }
 
     Component.onCompleted: { check(); readAutomatic(); }
+    Component.onDestruction: if (follower) host.stopRun(follower)
 
-    // ---- Automatic updates ------------------------------------------------------------------
+    // ---- The update card ------------------------------------------------------------------
     SettingsGroup {
-        footer: i18n("MangoOS checks for updates in the background and installs them; they take effect the next time you restart.")
-        SettingsRow {
-            label: i18n("Automatic updates")
-            description: page.automatic ? i18n("MangoOS and apps") : i18n("Off")
-            separator: false
-            MacSwitch {
-                checked: page.automatic
-                // Asks for the administrator password.
-                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "uupd.timer"], () => page.readAutomatic())
-            }
+        // While updating: macOS's progress card.
+        ProgressCard {
+            visible: page.state === "updating"
+            title: page.stage
+            value: page.progress
+            cancellable: !page.cancelling
+            detail: page.cancelling ? i18n("Stopping…") : ""
+            onCancelRequested: page.cancelUpdate()
         }
-    }
 
-    // ---- Status card ----------------------------------------------------------------------
-    SettingsGroup {
+        // Otherwise: what there is, and what to do about it.
         Item {
+            visible: page.state !== "updating"
             Layout.fillWidth: true
-            implicitHeight: card.implicitHeight + 28
+            implicitHeight: head.implicitHeight + 24
             RowLayout {
-                id: card
+                id: head
                 anchors.left: parent.left; anchors.right: parent.right
-                anchors.margins: 14
+                anchors.leftMargin: 10; anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 14
-                Rectangle {
-                    Layout.alignment: Qt.AlignTop
-                    implicitWidth: 48; implicitHeight: 48
-                    radius: 12
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: "#5ac8fa" }
-                        GradientStop { position: 1; color: "#007aff" }
-                    }
-                    Kirigami.Icon { anchors.centerIn: parent; width: 30; height: 30; source: "system-software-update-symbolic"; isMask: true; color: "white" }
+                spacing: 10
+                Image {
+                    Layout.alignment: Qt.AlignVCenter
+                    source: Qt.resolvedUrl("../images/mangoos-logo.svg")
+                    sourceSize: Qt.size(56, 56)
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: 1
                     QQC2.Label {
                         Layout.fillWidth: true
-                        font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         text: page.state === "checking" ? i18n("Checking for updates…")
                             : page.state === "current" ? i18n("MangoOS is up to date")
-                            : page.state === "available" ? i18n("Updates are available")
-                            : page.state === "updating" ? i18n("Updating…")
+                            : page.state === "available" ? (page.imageUpdate ? i18n("MangoOS %1", page.newVersion) : i18n("App updates"))
                             : page.state === "restart" ? i18n("Restart to finish installing")
                             : i18n("Couldn't check for updates")
                     }
                     QQC2.Label {
                         Layout.fillWidth: true
+                        visible: text !== ""
                         wrapMode: Text.Wrap
                         opacity: 0.6
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
                         text: page.state === "available"
-                                ? [page.imageUpdate ? i18n("A new version of MangoOS") : "",
-                                   page.appUpdates.length ? i18np("%1 app update", "%1 app updates", page.appUpdates.length) : ""].filter(t => t).join(" · ")
-                            : page.state === "updating" ? i18n("This can take a while. You can keep using your computer.")
+                                ? [page.imageUpdate ? page.newVersion : "",
+                                   page.appUpdates.length ? i18np("%1 app update", "%1 app updates", page.appUpdates.length) : ""].filter(t => t).join(" — ")
                             : page.state === "restart" ? i18n("The update is installed and starts the next time you restart.")
                             : page.state === "error" ? page.message
-                            : page.version ? i18n("MangoOS %1", page.version) + (page.lastChecked ? " · " + i18n("Checked at %1", page.lastChecked) : "") : ""
-                    }
-                    QQC2.ProgressBar {
-                        visible: page.state === "updating" || page.state === "checking"
-                        indeterminate: true
-                        Layout.fillWidth: true
-                        Layout.topMargin: 4
+                            : page.state === "current" && page.lastChecked ? i18n("Checked at %1", page.lastChecked)
+                            : ""
                     }
                 }
+                QQC2.BusyIndicator {
+                    visible: page.state === "checking"
+                    running: visible
+                    implicitWidth: 18; implicitHeight: 18
+                }
                 QQC2.Button {
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignVCenter
                     visible: ["available", "restart", "error", "current"].includes(page.state)
-                    highlighted: page.state === "available" || page.state === "restart"
                     text: page.state === "available" ? i18n("Update Now")
                         : page.state === "restart" ? i18n("Restart Now")
                         : i18n("Check Again")
@@ -170,20 +225,55 @@ SettingsPage {
                 }
             }
         }
+
+        // What the update brings, under a line, as macOS lists it.
+        ColumnLayout {
+            visible: page.state === "available"
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 12
+            spacing: 10
+            Kirigami.Separator { Layout.fillWidth: true; opacity: 0.6 }
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.6
+                text: [page.imageUpdate ? i18n("This update brings the latest MangoOS improvements, bug fixes and security updates for your computer.") : "",
+                       page.appUpdates.length ? i18n("Apps: %1", page.appUpdates.map(a => a.split(".").pop()).join(", ")) : ""].filter(t => t).join("\n\n")
+            }
+            Kirigami.Separator { Layout.fillWidth: true; opacity: 0.6 }
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.6
+                text: i18n("The update installs in the background while you work; restart to start using it.")
+            }
+        }
     }
 
-    // ---- Apps waiting for an update ------------------------------------------------------
+    // ---- Installed -------------------------------------------------------------------------
     SettingsGroup {
-        title: i18n("App Updates")
-        visible: page.state === "available" && page.appUpdates.length > 0
-        Repeater {
-            model: page.appUpdates
-            delegate: SettingsRow {
-                required property string modelData
-                required property int index
-                label: modelData.split(".").pop()
-                description: modelData
-                separator: index < page.appUpdates.length - 1
+        SettingsRow {
+            label: i18n("Installed")
+            separator: false
+            QQC2.Label {
+                text: page.version ? i18n("MangoOS %1", page.version) : ""
+                opacity: 0.6
+            }
+        }
+    }
+
+    // ---- Automatic updates ------------------------------------------------------------------
+    SettingsGroup {
+        footer: i18n("MangoOS checks for updates in the background and installs them; they take effect the next time you restart.")
+        SettingsRow {
+            label: i18n("Automatic Updates")
+            separator: false
+            MacSwitch {
+                checked: page.automatic
+                // Asks for the administrator password.
+                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "uupd.timer"], () => page.readAutomatic())
             }
         }
     }

@@ -180,7 +180,7 @@ PATCHES = [
      'RANGES = {"dockMagnification": (100, 150),',
      'RANGES = {"dockMagnification": (100, 250),'),
     # macOS shows an app's own app menu under its bold name. Qt apps such as
-    # MangoOS's Finder export it as a first menu titled with the app's name;
+    # MangoOS's Pantry export it as a first menu titled with the app's name;
     # fold that into the name's menu instead of listing the name twice.
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.h", "app menu under the app name (declarations)",
      "    void refreshWindowActions(QMenu *menu);\n",
@@ -204,11 +204,17 @@ PATCHES = [
      "    return appMenuOffset() ? m_menu->actions().first()->menu() : nullptr;\n"
      "}\n\n"
      "bool AppMenuModel::enableGenericMenu() const { return m_enableGenericMenu; }"),
+    # The desktop's File menu (and its fallback folder window) name Pantry.
+    ('offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp', "Pantry in the File menu",
+     '    auto *window = file->addAction(i18n("New Finder Window"));\n',
+     '    auto *window = file->addAction(i18n("New Pantry Window"));  // MangoOS\n'),
+    ('offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp', "Pantry folder window title",
+     '    auto *browser = new QFileDialog(nullptr, i18n("Finder"));\n',
+     '    auto *browser = new QFileDialog(nullptr, i18n("Pantry"));  // MangoOS\n'),
     # The app's own name menu leaves the menu list: Tahoe 0.108 builds rows,
     # data, updates and activation from presentationActions().
-    # MangoOS's Finder is called Pantry (its launcher, its windows): the menu
-    # bar names it so on the desktop and over file windows, as macOS says
-    # Finder there.
+    # MangoOS's file manager is Pantry: the menu bar names it so on the
+    # desktop and over file windows.
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "menu bar says Pantry",
      '        return showingFinder() ? i18n("Finder") : QString();\n'
      '    if (isFilesWindow(idx)) return i18n("Finder");\n',
@@ -309,7 +315,7 @@ PATCHES = [
      "        font.letterSpacing: controlRoot.horizontalBar ? (controlRoot.font.weight >= Font.Bold ? 0.2 : -0.35) : 0  // MangoOS\n"),
     # Window corners as MangoOS measured them against macOS 26: 26 points
     # (Tahoe 0.108 fixes 22 in the effect), and KWin rounds windows that draw
-    # their own frame too (Finder, System Settings), so they get one smooth
+    # their own frame too (Pantry, System Settings), so they get one smooth
     # edge instead of their own small corner inside KWin's outline.
     ("scripts/rounded_corners_compat.py", "window corners at 26 points",
      "CORNER_RADIUS = 22\n",

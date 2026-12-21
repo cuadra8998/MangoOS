@@ -57,10 +57,10 @@ SPOT=/usr/share/mangoos/add-spotlight.sh
 echo "==> Adding Spotlight to the menu bar"
 bash "$SPOT" || true
 
-# MangoOS's Finder opens folders (Nautilus stays installed as a helper).
-if command -v mangoos-finder >/dev/null; then
+# MangoOS's Pantry opens folders (Nautilus stays installed as a helper).
+if command -v mangoos-pantry >/dev/null; then
     echo "==> Making Pantry the default file manager"
-    xdg-mime default org.mangoos.Finder.desktop inode/directory
+    xdg-mime default org.mangoos.Pantry.desktop inode/directory
 fi
 
 # The MangoOS Dock replaces Tahoe's Plasma dock panel (when it's installed).

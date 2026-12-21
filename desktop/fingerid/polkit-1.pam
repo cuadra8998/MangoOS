@@ -1,0 +1,14 @@
+#%PAM-1.0
+# MangoOS: allowing changes (polkit). As Fedora's system-auth, with FingerID:
+# mangoos-fingerid-check can skip the fingerprint step (turned off in
+# FingerID & Password, or "Use Password..." in the popup).
+auth       required     pam_env.so
+auth       required     pam_faildelay.so delay=2000000
+auth       [success=ignore default=1]  pam_exec.so quiet /usr/libexec/mangoos-fingerid-check admin
+auth       sufficient   pam_fprintd.so
+auth       sufficient   pam_unix.so nullok
+auth       required     pam_deny.so
+
+account    include      system-auth
+password   include      system-auth
+session    include      system-auth

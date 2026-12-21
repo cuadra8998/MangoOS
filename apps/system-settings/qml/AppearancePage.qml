@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Appearance, laid out as on macOS Tahoe: Auto / Light / Dark, Liquid
 // Glass, the accent colour, icon & widget style, the folder colour
-// (Finder), sidebar icon size and what a click in the scroll bar does;
+// (Pantry), sidebar icon size and what a click in the scroll bar does;
 // then MangoOS's window style (buttons, shadows, glass, corners). Everything
 // applies at once.
 import QtQuick
@@ -46,7 +46,7 @@ SettingsPage {
                 : (rgb.startsWith("#") ? rgb.toLowerCase() : "");
         }
     }
-    // MangoOS-wide look, shared with Finder (mangoosrc [Appearance]).
+    // MangoOS-wide look, shared with Pantry (mangoosrc [Appearance]).
     property string folderColour: host.readConfig("mangoosrc", "Appearance", "FolderColour", "")
     property string sidebarSize: host.readConfig("mangoosrc", "Appearance", "SidebarIconSize", "medium")
     property bool pageJumps: host.readConfig("kdeglobals", "KDE", "ScrollbarLeftClickNavigatesByPage", "true") !== "false"

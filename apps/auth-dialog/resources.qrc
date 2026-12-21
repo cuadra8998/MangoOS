@@ -1,0 +1,9 @@
+<RCC version="1.0">
+    <qresource>
+        <file>qml/QuickAuthDialog.qml</file>
+    </qresource>
+    <qresource prefix="/mangoos-auth">
+        <file alias="padlock.svg">qml/padlock.svg</file>
+        <file alias="fingerprint.svg">qml/fingerprint.svg</file>
+    </qresource>
+</RCC>

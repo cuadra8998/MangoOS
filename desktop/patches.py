@@ -27,6 +27,12 @@ PATCHES = [
      '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n'
      '        "window_controls": ("flat", "glassy"),\n'
      '        "shadows": ("none", "soft", "medium", "hard"),\n    }\n'),
+    # Golden Gate's glossy traffic lights are MangoOS's default window buttons
+    # (Settings > Appearance > Window buttons: Glassy). A Flat choice saved in
+    # Settings still wins; this is only the fallback when nothing is saved.
+    ("scripts/theme_switch.py", "Golden Gate window buttons by default",
+     '    return "glassy" if default_wallpaper() == "MacGoldenGate" else "flat"\n',
+     '    return "glassy"   # MangoOS: Golden Gate buttons unless Flat is chosen\n'),
     # MangoOS ships no Apple files: Tahoe's fonts (SF Pro), wallpapers and
     # sounds are removed from the image, and MangoOS's free ones are the
     # system's. Keep those installer steps off, even if saved options say on.
@@ -349,26 +355,44 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (button)",
      "        CompactRepresentation { }\n",
      "        CompactRepresentation { visible: !kicker.hideButton }\n"),
-    # MangoOS: windows, menus and pop-ups all open the same way (mangoos_open);
-    # Control Center keeps its own zoom, now drawn by KWin.
+    # MangoOS: windows, menus and pop-ups all open the same way (mangoos_open).
+    # Control Center opens as in Tahoe's README: Tahoe's own tile zoom (each
+    # tile from 108% about its centre, rims and glass fading in), with the
+    # panel fading in over the zoom's first 120 ms so it never pops in whole.
+    # It closes the same way in reverse: the panel (glass included) grows a
+    # little and fades out in KWin, instead of vanishing.
     ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Launchpad opens like every window',
      '    effect.grab(w, role, true);\n    if (w.caption === "mttkde-apps") return;\n',
      '    // MangoOS: Launchpad opens like every window (mangoos_open), and closes at once.\n    if (w.caption === "mttkde-apps") {\n        if (!opening) effect.grab(w, role, true);\n        return;\n    }\n    effect.grab(w, role, true);\n'),
-    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (function)',
-     'function opened(w) {\n',
-     "// MangoOS: Control Center's zoom (108% to its size, out-cubic) is drawn here\n// rather than by its tiles: KWin scales the glass with the window, where the\n// tiles' zoom resent all fifteen glass shapes at every step and KWin stalled\n// on each, so the zoom froze and popped.\nconst PANEL_ZOOM = 1.08;\n// The window's shadow margin is on the panel's left and below it.\nconst PANEL_SHADOW = 170;\nfunction panelZoom(w, opening) {\n    if (effects.hasActiveFullScreenEffect || (opening ? !w.visible : w.skipsCloseAnimation)) return;\n    const duration = animationTime(opening ? 275 : 188);\n    if (!duration) return;\n    // Zoom about the panel, not the whole window.\n    const shift = {value1: (1 - PANEL_ZOOM) * PANEL_SHADOW / 2, value2: -(1 - PANEL_ZOOM) * PANEL_SHADOW / 2};\n    const still = {value1: 0, value2: 0};\n    w.setData(Effect.WindowForceBlurRole, true);\n    w.panelZoom = animate({window: w, duration: duration, keepAlive: !opening,\n        curve: opening ? QEasingCurve.OutCubic : QEasingCurve.InCubic,\n        animations: [{type: Effect.Scale, from: opening ? PANEL_ZOOM : 1.0, to: opening ? 1.0 : PANEL_ZOOM},\n                     {type: Effect.Translation, from: opening ? shift : still, to: opening ? still : shift}]});\n}\n\neffect.animationEnded.connect((w, id) => {\n    if (w && w.panelZoom !== undefined && [].concat(w.panelZoom).includes(id)) {\n        w.setData(Effect.WindowForceBlurRole, null);\n        delete w.panelZoom;\n    }\n});\n\nfunction opened(w) {\n"),
-    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (open)',
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center fades in as it opens',
      '    w.setData(GLASS_REVEAL_ROLE, animationTime(220));\n}\n',
-     '    w.setData(GLASS_REVEAL_ROLE, animationTime(220));\n    panelZoom(w, true);\n}\n'),
-    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (close)',
+     '    w.setData(GLASS_REVEAL_ROLE, animationTime(220));\n'
+     '    // MangoOS: the panel fades in over the first part of its tile zoom, so\n'
+     '    // it never pops in whole on the first frame.\n'
+     '    const fadeIn = animationTime(120);\n'
+     '    if (fadeIn && !effects.hasActiveFullScreenEffect)\n'
+     '        animate({window: w, type: Effect.Opacity, duration: fadeIn, curve: QEasingCurve.OutSine, from: 0.0, to: 1.0});\n}\n'),
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center fades out as it closes',
      '    if (!isPanel(w)) return;\n    effect.grab(w, Effect.WindowClosedGrabRole, true);\n}\n',
-     '    if (!isPanel(w)) return;\n    effect.grab(w, Effect.WindowClosedGrabRole, true);\n    panelZoom(w, false);\n}\n'),
-    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center zoom in KWin (open)',
-     '                rimProgress = 0;\n                tileScale = 1.08;\n',
-     '                rimProgress = 0;\n                // MangoOS: KWin zooms the panel (mttkde_controlcenter_transition).\n                tileScale = 1;\n'),
-    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center zoom in KWin (close)',
+     '    if (!isPanel(w)) return;\n    effect.grab(w, Effect.WindowClosedGrabRole, true);\n    panelClose(w);\n}\n\n'
+     '// MangoOS: Control Center closes like its tiles open, in reverse: it grows a\n'
+     '// little about the panel (not its transparent shadow margin) and fades out,\n'
+     '// glass included.\n'
+     'const PANEL_CLOSE_SCALE = 1.05;\n'
+     'const PANEL_SHADOW = 170;   // the shadow margin is on the panel\'s left and below it\n'
+     'function panelClose(w) {\n'
+     '    if (effects.hasActiveFullScreenEffect || w.skipsCloseAnimation) return;\n'
+     '    const duration = animationTime(200);\n'
+     '    if (!duration) return;\n'
+     '    const shift = {value1: (1 - PANEL_CLOSE_SCALE) * PANEL_SHADOW / 2, value2: -(1 - PANEL_CLOSE_SCALE) * PANEL_SHADOW / 2};\n'
+     '    w.setData(Effect.WindowForceBlurRole, true);\n'
+     '    animate({window: w, duration: duration, keepAlive: true, curve: QEasingCurve.OutCubic,\n'
+     '        animations: [{type: Effect.Scale, from: 1.0, to: PANEL_CLOSE_SCALE},\n'
+     '                     {type: Effect.Translation, from: {value1: 0, value2: 0}, to: shift},\n'
+     '                     {type: Effect.Opacity, from: 1.0, to: 0.0}]});\n}\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center closes at once',
      '            target: popup; property: "tileScale"; to: 1.08\n            duration: Math.round(Kirigami.Units.longDuration * 0.75)\n',
-     '            // MangoOS: KWin zooms the panel away as it closes.\n            target: popup; property: "tileScale"; to: 1\n            duration: 0\n'),
+     '            // MangoOS: the tiles stay put; KWin fades the whole panel out.\n            target: popup; property: "tileScale"; to: 1\n            duration: 0\n'),
     # About This Mac: macOS 26's glass, the wallpaper blurred to an even wash,
     # richer in colour (its red drained off the sky), behind the window's
     # near-black tint (AboutWindow.qml). The same in every glass preset.

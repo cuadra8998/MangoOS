@@ -269,3 +269,28 @@ done
 [ "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)" = "'Noto Sans  10'" ] \
     && gsettings set org.gnome.desktop.interface font-name 'Inter 10'
 unset _kg _gtk
+
+# Golden Gate's glossy window buttons became MangoOS's default. Accounts that
+# never picked a style in Settings (no saved window_controls) move to them
+# once; a Flat choice saved in Settings stays.
+_mark="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/golden-gate-buttons-done"
+if [ ! -e "$_mark" ]; then
+    _pz="${XDG_STATE_HOME:-$HOME/.local/state}/mac-tahoe-liquid-kde/personalization.json"
+    if ! grep -qs '"window_controls"' "$_pz"; then
+        _th=$(kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme 2>/dev/null)
+        case "$_th" in
+            __aurorae__svg__MacTahoeLiquidKde-Light|__aurorae__svg__MacTahoeLiquidKde-Dark)
+                kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme \
+                    "__aurorae__svg__MacGoldenGateLiquidKde-${_th##*-}" ;;
+        esac
+    fi
+    mkdir -p "$(dirname "$_mark")" && touch "$_mark"
+fi
+unset _mark _pz _th
+# A switcher Tahoe's installer put in the home folder picks the buttons again
+# at every Light/Dark switch: give it the same Golden Gate fallback.
+_bin="$HOME/.local/bin/mac-tahoe-theme-switch"
+if [ -f "$_bin" ] && grep -q 'return "glassy" if default_wallpaper() == "MacGoldenGate" else "flat"' "$_bin"; then
+    sed -i 's/return "glassy" if default_wallpaper() == "MacGoldenGate" else "flat"/return "glassy"   # MangoOS: Golden Gate buttons unless Flat is chosen/' "$_bin"
+fi
+unset _bin

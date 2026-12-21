@@ -69,7 +69,7 @@ SettingsPage {
 
     // Tahoe's look options (icons, glass, window buttons, shadows...), read
     // and applied by mangoos-appearance with Tahoe's own code.
-    property var look: ({ icons: "regular", glass: "clear", controls: "flat", buttons: "left",
+    property var look: ({ icons: "regular", glass: "clear", controls: "glassy", buttons: "left",
                           shadows: "medium", transparency: true, corners: true })
     property bool lookBusy: false
     readonly property var lookCommand: ["-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"$(command -v mangoos-appearance || echo /usr/libexec/mangoos-appearance)\" \"$@\"", "mangoos-appearance"]

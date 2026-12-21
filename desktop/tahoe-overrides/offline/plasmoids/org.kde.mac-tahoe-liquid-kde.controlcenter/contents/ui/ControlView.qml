@@ -58,8 +58,8 @@ Item {
             originRadius = 24;
         }
         section = name;
-        spring.spring = 4.2;
-        spring.damping = 0.24;
+        spring.duration = 520;
+        spring.easing.bezierCurve = [0.2, 0.1, 0.2, 1.35, 1, 1];
         spring.to = 1;
         spring.restart();
     }
@@ -68,17 +68,20 @@ Item {
     function closeSection() {
         if (section === "") return;
         freezeInk(true);
-        spring.spring = 5.0;
-        spring.damping = 0.30;
+        spring.duration = 380;
+        spring.easing.bezierCurve = [0.25, 0.05, 0.35, 1.15, 1, 1];
         spring.to = 0;
         spring.restart();
     }
-    SpringAnimation {
+    // MangoOS: a timed curve shaped like the spring it replaces (soft start,
+    // a small overshoot, then it settles). Qt's SpringAnimation steps in fixed
+    // 16 ms ticks, which at 48-60 Hz puts two ticks into some frames and
+    // none into others: the module jerked as it opened and closed.
+    NumberAnimation {
         id: spring
         target: view
         property: "morph"
-        mass: 1
-        epsilon: 0.004
+        easing.type: Easing.BezierSpline
         // Retargeting mid-flight stops and restarts it; that stop is not an arrival.
         property bool steering: false
         function restart() { steering = true; stop(); steering = false; start(); }
@@ -107,7 +110,9 @@ Item {
     // scale around the shape's centre instead (no growing past the window).
     readonly property real progress: Math.max(0, Math.min(1, morph))
     readonly property real bubble: 1 + (morph - progress) * 0.25
-    readonly property real tilesShown: Math.max(0, 1 - progress * 3.5)
+    // MangoOS: the tiles fade over the first 60% of the spring, so they cross-fade
+    // with the module's contents (which fade in from 55%) and never all vanish at once.
+    readonly property real tilesShown: Math.max(0, 1 - progress * 1.65)
     readonly property real detailX: 10 + shadowMargin
     readonly property real detailY: 16
     function mix(a, b) { return a + (b - a) * progress; }
@@ -218,24 +223,24 @@ Item {
         radius: Math.floor(Math.min(morphRadius, morphRect.width / 2, morphRect.height / 2)), fill: detail.fillColor,
         material: detail.contrastMaterial ?? null, revision: detail.contrastMaterial?.revision ?? 0})
     // Glass while animating: only the module's own shape follows the spring
-    // (each glass shape updated per frame costs the compositor a lot, and
-    // the tiles fade out within the first few frames anyway). As a module
-    // folds back, the tiles get their glass again in one fixed set for the
-    // last stretch, so nothing changes per frame there either.
-    property var settleSurfaces: null
+    // (each glass shape updated per frame costs the compositor a lot). The
+    // other tiles keep their glass, frozen as it was, for as long as they can
+    // be seen (until they are under 10%), so no tile ever
+    // shows the sharp wallpaper and the glass never pops in under a visible
+    // tile. A glass shape cannot fade, so it goes once the tiles are gone.
+    readonly property bool tilesGlass: morphing && tilesShown > 0.1
+    property var frozenTiles: null
+    onTilesGlassChanged: frozenTiles = tilesGlass ? tileSurfaces : null
     readonly property var surfaces: section === "" ? tileSurfaces
         : !morphing ? [surface(detail)]
-        : settleSurfaces ?? [morphSurface]
-    onProgressChanged: {
-        if (morphing && spring.to === 0 && progress < 0.12) {
-            if (!settleSurfaces) {
-                const o = origin ?? detail;
-                settleSurfaces = tileSurfaces.concat([{x: originRect.x, y: originRect.y, width: originRect.width, height: originRect.height,
-                    radius: Math.floor(originRadius), fill: o.fillColor, material: o.contrastMaterial ?? null, revision: o.contrastMaterial?.revision ?? 0}]);
-            }
-        } else if (settleSurfaces) {
-            settleSurfaces = null;
-        }
+        : frozenTiles ? frozenTiles.filter(s => !s.width || !touchesMorph(s)).concat([morphSurface]) : [morphSurface]
+    // KWin recovers each rounded glass shape from the window's blur region;
+    // shapes that overlap merge into one it cannot read, and then no glass is
+    // drawn at all. A tile the module grows over is under its glass anyway.
+    function touchesMorph(s) {
+        const r = morphRect, m = 3;
+        return s.x < r.x + r.width + m && r.x < s.x + s.width + m
+            && s.y < r.y + r.height + m && r.y < s.y + s.height + m;
     }
     function surface(item) {
         if (!item.visible || item.opacity === 0) return {};

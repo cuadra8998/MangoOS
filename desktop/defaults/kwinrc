@@ -1,11 +1,11 @@
-# MangoOS defaults for every user: Tahoe's window buttons and decoration,
+# MangoOS defaults for every user: Golden Gate's window buttons, Tahoe's decoration,
 # Liquid Glass, rounded corners and the MangoOS Genie; no Sliding Notifications.
 [org.kde.kdecoration2]
 BorderSize=Tiny
 ButtonsOnLeft=XIA
 ButtonsOnRight=
 library=org.kde.kwin.aurorae
-theme=__aurorae__svg__MacTahoeLiquidKde-Dark
+theme=__aurorae__svg__MacGoldenGateLiquidKde-Dark
 
 [Plugins]
 blurEnabled=false

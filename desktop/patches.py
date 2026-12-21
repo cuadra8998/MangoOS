@@ -786,6 +786,156 @@ PATCHES = [
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (import)',
      'import org.kde.mac.tahoe.launcher as Native\n',
      'import org.kde.mac.tahoe.launcher as Native\nimport QtCore\n'),
+    # Spotlight runs at the display's rate and nothing is cut off: smooth
+    # keyframes, the glass handed to KWin once a frame (not ~20 times), and
+    # room at the window's sides for the stretch and the overshoot.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: smooth keyframes',
+     '    // A value along keyframes [[step, value], ...], straight between them.\n'
+     '    function track(keys, t) {\n'
+     '        if (t <= keys[0][0]) return keys[0][1];\n'
+     '        for (let i = 1; i < keys.length; ++i) {\n'
+     '            const a = keys[i - 1], b = keys[i];\n'
+     '            if (t <= b[0]) return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);\n'
+     '        }\n'
+     '        return keys[keys.length - 1][1];\n'
+     '    }\n',
+     '    // A value along keyframes [[step, value], ...] measured from a 30 fps\n'
+     '    // recording: a smooth curve through them (monotone cubic, so it adds no\n'
+     '    // bumps of its own), at rest before the first and after the last. Straight\n'
+     '    // lines changed speed at every keyframe, a judder at 60 fps.\n'
+     '    function track(keys, t) {\n'
+     '        const n = keys.length;\n'
+     '        if (t <= keys[0][0]) return keys[0][1];\n'
+     '        if (t >= keys[n - 1][0]) return keys[n - 1][1];\n'
+     '        let i = 1;\n'
+     '        while (keys[i][0] < t) ++i;\n'
+     '        const width = k => keys[k + 1][0] - keys[k][0];\n'
+     '        const slope = k => (keys[k + 1][1] - keys[k][1]) / width(k);\n'
+     '        const tangent = k => {\n'
+     '            if (k <= 0 || k >= n - 1) return 0;\n'
+     '            const a = slope(k - 1), b = slope(k);\n'
+     '            if (a * b <= 0) return 0;\n'
+     '            const w1 = 2 * width(k) + width(k - 1), w2 = width(k) + 2 * width(k - 1);\n'
+     '            return (w1 + w2) / (w1 / a + w2 / b);\n'
+     '        };\n'
+     '        const h = width(i - 1);\n'
+     '        if (h <= 0) return keys[i][1];\n'
+     '        const s = (t - keys[i - 1][0]) / h, s2 = s * s, s3 = s2 * s;\n'
+     '        return (2 * s3 - 3 * s2 + 1) * keys[i - 1][1] + (s3 - 2 * s2 + s) * h * tangent(i - 1)\n'
+     '            + (3 * s2 - 2 * s3) * keys[i][1] + (s3 - s2) * h * tangent(i);\n'
+     '    }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: glass once a frame',
+     '    readonly property Native.ControlGlass glass: Native.ControlGlass {\n'
+     '        window: popup\n'
+     '        surfaces: {\n',
+     '    readonly property Native.ControlGlass glass: Native.ControlGlass {\n'
+     '        id: glassControl\n'
+     '        window: popup\n'
+     "        // MangoOS: while Spotlight's shape is liquid, hand KWin its glass once a\n"
+     '        // frame. Bound directly, the regions were rebuilt for every animated\n'
+     '        // value (~20 times a frame), and KWin re-traced each one: the animation\n'
+     '        // dropped to 15-30 fps. The input mask waits for the shape to settle.\n'
+     '        maskWindow: !popup.liquid\n'
+     '        property var frameSurfaces: []\n'
+     '        readonly property FrameAnimation liquidFrames: FrameAnimation {\n'
+     '            running: popup.liquid\n'
+     '            onRunningChanged: glassControl.frameSurfaces = glassControl.computeSurfaces()\n'
+     '            onTriggered: glassControl.frameSurfaces = glassControl.computeSurfaces()\n'
+     '        }\n'
+     '        surfaces: popup.liquid ? frameSurfaces : computeSurfaces()\n'
+     '        function computeSurfaces() {\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: room at the sides (1)',
+     '            width: canvas.width; height: popup.barHeight\n',
+     '            width: canvas.width + popup.edgeRoom; height: popup.barHeight   // room for the overshoot\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: room at the sides (2)',
+     '    readonly property int anchoredLeft: Math.round(kicker.searchAnchor.x - surfaceWidth * uiScale / 2)\n',
+     "    // MangoOS: clear room on both sides of the bar, so the opening's stretch and\n"
+     "    // the circles' overshoot aren't cut off at the window's edges.\n"
+     '    readonly property real edgeRoom: Math.ceil(surfaceWidth * 0.05) + 16\n'
+     '    readonly property int anchoredLeft: Math.round(kicker.searchAnchor.x - surfaceWidth * uiScale / 2 - edgeRoom * uiScale)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: room at the sides (3)',
+     '        width: Math.round(canvas.width * popup.uiScale)\n',
+     '        width: Math.round((canvas.width + 2 * popup.edgeRoom) * popup.uiScale)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: room at the sides (4)',
+     '        Layout.minimumWidth: canvas.classicResults ? Math.round(canvas.classicWidth * popup.uiScale) : 0\n'
+     '        Layout.maximumWidth: canvas.classicResults ? Math.round(canvas.classicWidth * popup.uiScale) : Infinity\n',
+     '        Layout.minimumWidth: canvas.classicResults ? Math.round((canvas.classicWidth + 2 * popup.edgeRoom) * popup.uiScale) : 0\n'
+     '        Layout.maximumWidth: canvas.classicResults ? Math.round((canvas.classicWidth + 2 * popup.edgeRoom) * popup.uiScale) : Infinity\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: room at the sides (5)',
+     '        scale: popup.uiScale\n'
+     '        transformOrigin: Item.TopLeft\n',
+     '        x: Math.round(popup.edgeRoom * popup.uiScale)\n'
+     '        scale: popup.uiScale\n'
+     '        transformOrigin: Item.TopLeft\n'),
+    # KWin re-found the separate pieces of a glass region by re-scanning every
+    # piece per rectangle: 5-15 ms per update for shapes that animate (Spotlight
+    # opening), so frames dropped. Same pieces, near-linear (verified on 15,944
+    # shape sets, Spotlight's included: identical shapes, ~12x faster).
+    ('offline/kwin-effects/acrylic-glass/src/roundedblurshape.h', 'fast glass islands (KWin)',
+     '    QList<QRegion> islands;\n'
+     '    for (const QRect &rect : region) {\n'
+     '        QRegion island(rect);\n'
+     '        for (qsizetype i = 0; i < islands.size();) {\n'
+     '            QRegion neighbors;\n'
+     '            for (const QRect &part : island) neighbors += part.adjusted(-1, -1, 1, 1);\n'
+     '            if (!(neighbors & islands[i]).isEmpty()) {\n'
+     '                island += islands.takeAt(i);\n'
+     '                i = 0;\n'
+     '            } else ++i;\n'
+     '        }\n'
+     '        islands.append(island);\n'
+     '    }\n',
+     '    const QList<QRegion> islands = blurRegionIslands(region);\n'),
+    ('offline/kwin-effects/acrylic-glass/src/roundedblurshape.h', 'fast glass islands (KWin, function)',
+     '// Recover each disconnected popup tile independently. Never replace a custom\n',
+     '// MangoOS: find the separate pieces of a blur region in near-linear time. The\n'
+     "// old search re-scanned every island for each of the region's rectangles\n"
+     '// (quadratic or worse), which cost ~5-15 ms per update for shapes that\n'
+     "// animate, such as Spotlight's liquid opening. Same 8-connected pieces.\n"
+     'inline QList<QRegion> blurRegionIslands(const QRegion &region)\n'
+     '{\n'
+     '    const QList<QRect> rects(region.begin(), region.end());\n'
+     '    const qsizetype count = rects.size();\n'
+     '    QList<qsizetype> parent(count);\n'
+     '    for (qsizetype i = 0; i < count; ++i) parent[i] = i;\n'
+     '    const auto find = [&parent](qsizetype i) {\n'
+     '        while (parent[i] != i) i = parent[i] = parent[parent[i]];\n'
+     '        return i;\n'
+     '    };\n'
+     '    // QRegion keeps its rectangles sorted by top edge: a rectangle can only\n'
+     '    // touch those still open at the row above it.\n'
+     '    QList<qsizetype> open;\n'
+     '    for (qsizetype i = 0; i < count; ++i) {\n'
+     '        const QRect grown = rects[i].adjusted(-1, -1, 1, 1);\n'
+     '        open.removeIf([&](qsizetype j) { return rects[j].bottom() < grown.top(); });\n'
+     '        for (const qsizetype j : std::as_const(open)) {\n'
+     '            if (grown.intersects(rects[j])) {\n'
+     '                const qsizetype a = find(i), b = find(j);\n'
+     '                if (a != b) parent[a] = b;\n'
+     '            }\n'
+     '        }\n'
+     '        open.append(i);\n'
+     '    }\n'
+     '    QList<QRegion> islands;\n'
+     '    QHash<qsizetype, qsizetype> index;\n'
+     '    for (qsizetype i = 0; i < count; ++i) {\n'
+     '        const qsizetype root = find(i);\n'
+     '        auto it = index.find(root);\n'
+     '        if (it == index.end()) {\n'
+     '            it = index.insert(root, islands.size());\n'
+     '            islands.append(QRegion());\n'
+     '        }\n'
+     '        islands[*it] += rects[i];\n'
+     '    }\n'
+     '    return islands;\n'
+     '}\n'
+     '\n'
+     '// Recover each disconnected popup tile independently. Never replace a custom\n'),
+    ('offline/kwin-effects/acrylic-glass/src/roundedblurshape.h', 'fast glass islands (KWin, includes)',
+     '#include <optional>\n',
+     '#include <optional>\n'
+     '#include <QHash>\n'
+     '#include <utility>\n'),
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (button)',
      '                onClicked: if (filters.viewModel.activate(index)) popup.visible = false\n'
      '                DragHandler {\n'

@@ -330,6 +330,31 @@ PATCHES = [
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center closes at once',
      '            target: popup; property: "tileScale"; to: 1.08\n            duration: Math.round(Kirigami.Units.longDuration * 0.75)\n',
      '            // MangoOS: the tiles stay put; KWin fades the whole panel out.\n            target: popup; property: "tileScale"; to: 1\n            duration: 0\n'),
+    # The menu bar's own menus (the mango menu, the app menus beside it and
+    # their submenus) use About This Mac's glass: the wallpaper blurred to an
+    # even wash, its colour kept rich. Tahoe's dark shell menu drained the
+    # colour and brightened the backdrop, so they looked white and washed out.
+    # Only menus opened from the menu bar panel: desktop menus, apps' menus and
+    # every other glass keep Tahoe's materials.
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "menu bar menus use About This Mac's glass",
+     "    if (component == QStringLiteral(\"menus\") && (w->window()->resourceClass() == QStringLiteral(\"plasmashell\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"org.kde.plasmashell\"))\n"
+     "        && w->window()->palette().color(QPalette::Window).lightnessF() < 0.5) {\n",
+     "    if (component == QStringLiteral(\"menus\") && (w->window()->resourceClass() == QStringLiteral(\"plasmashell\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"org.kde.plasmashell\"))) {\n"
+     "        // MangoOS: a menu opened from the menu bar (directly or as a submenu)\n"
+     "        // uses About This Mac's glass instead of the washed-out shell menu.\n"
+     "        EffectWindow *root = w;\n"
+     "        for (int depth = 0; depth < 8 && root->transientFor(); ++depth) root = root->transientFor();\n"
+     "        if (root != w && root->isDock()) {\n"
+     "            const auto about = m_componentMaterials.constFind(QStringLiteral(\"about\"));\n"
+     "            if (about != m_componentMaterials.cend()) return about.value();\n"
+     "        }\n"
+     "    }\n"
+     "    if (component == QStringLiteral(\"menus\") && (w->window()->resourceClass() == QStringLiteral(\"plasmashell\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"org.kde.plasmashell\"))\n"
+     "        && w->window()->palette().color(QPalette::Window).lightnessF() < 0.5) {\n"),
+
     # About This Mac: macOS 26's glass, the wallpaper blurred to an even wash,
     # richer in colour (its red drained off the sky), behind the window's
     # near-black tint (AboutWindow.qml). The same in every glass preset.

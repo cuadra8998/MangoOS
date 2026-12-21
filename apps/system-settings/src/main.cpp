@@ -26,7 +26,7 @@ int main(int argc, char *argv[])
     app.setApplicationName(QStringLiteral("mangoos-system-settings"));
     app.setApplicationDisplayName(QStringLiteral("System Settings"));
     app.setDesktopFileName(QStringLiteral("org.mangoos.SystemSettings"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("preferences-system")));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("systemsettings")));
     KLocalizedString::setApplicationDomain("mangoos-system-settings");
     // Already open? Show the page there and leave.
     const QString page = app.arguments().value(1);

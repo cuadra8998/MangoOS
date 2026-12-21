@@ -49,6 +49,25 @@ bool DockHost::darkAppearance() const
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
+void DockHost::reloadIconTheme()
+{
+    // kdeglobals as KDE reads it: the user's own, then the look-and-feel
+    // defaults, then the image's.
+    const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    QString theme;
+    for (const QString &file : {config + QStringLiteral("/kdeglobals"), config + QStringLiteral("/kdedefaults/kdeglobals"),
+                                QStringLiteral("/etc/xdg/kdeglobals")}) {
+        theme = QSettings(file, QSettings::IniFormat).value(QStringLiteral("Icons/Theme")).toString();
+        if (!theme.isEmpty())
+            break;
+    }
+    if (!theme.isEmpty() && theme != QIcon::themeName())
+        QIcon::setThemeName(theme);
+    m_squircleCache.clear();
+    ++m_iconRevision;
+    Q_EMIT iconThemeChanged();
+}
+
 DockHost::DockHost(QObject *parent)
     : QObject(parent)
     , m_settings(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/mangoosrc"),
@@ -59,6 +78,10 @@ DockHost::DockHost(QObject *parent)
     QDir().mkpath(stateDir);
     m_appearanceWatcher.addPath(stateDir);
     connect(&m_appearanceWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { Q_EMIT appearanceChanged(); });
+    // KDE announces a new icon theme on /KIconLoader. The Dock always runs,
+    // so it switches theme itself (Qt only reads it at start).
+    QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/KIconLoader"), QStringLiteral("org.kde.KIconLoader"),
+                                          QStringLiteral("iconChanged"), this, SLOT(reloadIconTheme()));
     m_trashDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash/info");
     QDir().mkpath(m_trashDir);
     m_trashWatcher.addPath(m_trashDir);
@@ -246,7 +269,7 @@ double DockHost::squircleScale(const QVariant &value)
     for (int y = 0; y < image.height(); ++y) {
         const QRgb *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
         for (int x = 0; x < image.width(); ++x) {
-            if (qAlpha(line[x]) > 128) {
+            if (qAlpha(line[x]) > 64) {
                 left = std::min(left, x); right = std::max(right, x);
                 top = std::min(top, y); bottom = std::max(bottom, y);
             }
@@ -275,7 +298,8 @@ double DockHost::squircleScale(const QVariant &value)
         }
         in = insideCount ? inside / insideCount : 0;
         out = outsideCount ? outside / outsideCount : 1;
-        if (in > 0.8 && out < 0.2)
+        // Tinted glass tiles are only ~55% opaque: still a full tile.
+        if (in > 0.3 && out < 0.12)
             result = size / body;
     }
     if (qEnvironmentVariableIsSet("MANGOOS_DOCK_DEBUG"))

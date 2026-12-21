@@ -80,7 +80,14 @@ Window {
     function refreshDownloads() { downloads = host.folderEntries(host.downloadsUrl, stackSort, 60); }
     onStackSortChanged: refreshDownloads()
     Component.onCompleted: refreshDownloads()
-    function setStack(key, value) { host.setValue(key, value); }
+    // Saved, and applied at once: the settings file's change notice can be
+    // lost when the file is replaced, which left the menu's choice unshown.
+    function setStack(key, value) {
+        host.setValue(key, value);
+        if (key === "StackSort") stackSort = value;
+        else if (key === "StackDisplay") stackDisplay = value;
+        else if (key === "StackView") stackView = value;
+    }
     Connections {
         target: host
         function onDownloadsChanged() { dock.refreshDownloads(); }
@@ -592,7 +599,7 @@ Window {
     component DockIcon: Item {
         id: slot
         required property int slotIndex
-        property alias source: art.source
+        property var source
         property bool running: false
         property bool bouncing: false
         readonly property bool lifted: dock.dragIndex === slotIndex
@@ -606,7 +613,7 @@ Window {
         // Objects such as the Trash keep their own shape on the theme's grid.
         property bool appIcon: true
         readonly property real bodyScale: !appIcon ? 1024 / 896
-            : art.source ? host.squircleScale(art.source) : 1
+            : art.source ? (host.iconRevision, host.squircleScale(art.source)) : 1
         readonly property bool tiled: bodyScale <= 0
         // The macOS launch bounce.
         property real bounce: 0
@@ -631,6 +638,16 @@ Window {
         }
         Kirigami.Icon {
             id: art
+            source: slot.source
+            // A new icon theme: let go of the old picture, then draw the
+            // same icon again, now from the new theme.
+            Connections {
+                target: host
+                function onIconThemeChanged() {
+                    art.source = "";
+                    art.source = Qt.binding(() => slot.source);
+                }
+            }
             anchors.centerIn: parent
             width: (slot.tiled ? parent.width * 0.78 : parent.width * slot.bodyScale) + dock.iconNudge
             height: width
@@ -688,13 +705,33 @@ Window {
         slotIndex: dock.downloadsIndex
         appIcon: false
         source: "folder-downloads"
-        visible: dock.stackDisplay === "folder" || dock.downloads.length === 0
+        visible: !stack.open && (dock.stackDisplay === "folder" || dock.downloads.length === 0)
+    }
+    // While its stack is open, macOS shows a close button in the icon's place.
+    Rectangle {
+        visible: stack.open
+        readonly property real size: (dock.layout.w[dock.downloadsIndex] ?? dock.iconSize) * 0.86
+        x: (dock.layout.x[dock.downloadsIndex] ?? 0) + ((dock.layout.w[dock.downloadsIndex] ?? dock.iconSize) - size) / 2
+        y: dock.iconBottom - (dock.layout.w[dock.downloadsIndex] ?? dock.iconSize) + ((dock.layout.w[dock.downloadsIndex] ?? dock.iconSize) - size) / 2
+        width: size
+        height: size
+        radius: size * 0.225
+        color: ink.panel(0.85)
+        border.color: ink.wash(0.12)
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            width: parent.size * 0.42
+            height: width
+            source: "go-down-symbolic"
+            isMask: true
+            color: ink.text
+        }
     }
     // "Display as Stack": the newest files piled up, slightly turned; the
     // newest sits on top.
     Item {
         id: stackIcon
-        visible: dock.stackDisplay !== "folder" && dock.downloads.length > 0
+        visible: !stack.open && dock.stackDisplay !== "folder" && dock.downloads.length > 0
         x: dock.layout.x[dock.downloadsIndex] ?? 0
         width: dock.layout.w[dock.downloadsIndex] ?? dock.iconSize
         height: width
@@ -939,8 +976,17 @@ Window {
             if (!overDock) dock.strength = 0;
         }
         anchors.fill: parent
-        visible: open
+        // macOS (the Fan, frame by frame): every file starts on the icon and
+        // the column stretches up out of it, all together, easing out with
+        // no bounce, in about a quarter second; the names fade in at the
+        // end. Closing runs it back faster, names first.
+        property real reveal: open ? 1 : 0
+        Behavior on reveal {
+            NumberAnimation { duration: stack.open ? 260 : 170; easing.type: stack.open ? Easing.OutCubic : Easing.InQuad }
+        }
+        visible: open || reveal > 0
         z: 18
+        readonly property real labelReveal: Math.max(0, Math.min(1, (reveal - 0.55) / 0.45))
         readonly property int count: dock.downloads.length
         readonly property string mode: dock.stackView === "auto" ? (count <= 9 ? "fan" : "grid") : dock.stackView
         readonly property real anchorX: (dock.layout.x[dock.downloadsIndex] ?? 0) + (dock.layout.w[dock.downloadsIndex] ?? 0) / 2
@@ -960,16 +1006,23 @@ Window {
             x: stack.anchorX - width + 60
             y: stack.anchorTop - height - 6
             Repeater {
-                model: stack.open && stack.mode === "fan" ? fan.shown : 0
+                model: stack.visible && stack.mode === "fan" ? fan.shown : 0
                 delegate: Item {
                     id: fanItem
                     required property int index
                     readonly property var entry: dock.downloads[index]
                     // macOS's fan bends right as it rises.
                     readonly property real bend: index * index * 1.6
+                    readonly property real progress: stack.reveal
                     width: fan.width
                     height: fan.row
                     y: fan.height - (index + 1) * fan.row
+                    // Rises out of the Downloads icon.
+                    opacity: Math.min(1, progress * 4)
+                    transform: Translate {
+                        x: (1 - fanItem.progress) * (stack.anchorX - fan.x - (fan.width - 60 + fanItem.bend))
+                        y: (1 - fanItem.progress) * (fan.height - fanItem.y + 4)
+                    }
                     FileThumb {
                         id: fanThumb
                         entry: fanItem.entry
@@ -978,6 +1031,7 @@ Window {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
+                        opacity: stack.labelReveal
                         anchors.right: fanThumb.left
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
@@ -1008,17 +1062,44 @@ Window {
                     }
                 }
             }
-            // The arrow at the top opens the folder.
+            // The arrow at the top opens the folder, with how many files the
+            // fan leaves out ("12 More in Pantry"), as macOS does.
             Rectangle {
+                id: fanOpen
+                readonly property real progress: stack.reveal
                 width: 34; height: 34; radius: 17
                 // Sits just above the top file, following the fan's curve.
                 x: fan.width - 77 + fan.shown * fan.shown * 1.6
                 y: fan.height - (fan.shown + 1) * fan.row + (fan.row - height) / 2
+                opacity: Math.min(1, progress * 4)
+                transform: Translate {
+                    x: (1 - fanOpen.progress) * (stack.anchorX - fan.x - fanOpen.x - 17)
+                    y: (1 - fanOpen.progress) * (fan.height - fanOpen.y)
+                }
                 color: openMouse.containsMouse ? Kirigami.Theme.highlightColor : ink.panel(0.85)
+                Rectangle {
+                    opacity: stack.labelReveal
+                    anchors.right: parent.left
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: moreText.implicitWidth + 20
+                    height: moreText.implicitHeight + 8
+                    radius: height / 2
+                    color: openMouse.containsMouse ? Kirigami.Theme.highlightColor : ink.panel(0.85)
+                    Text {
+                        id: moreText
+                        anchors.centerIn: parent
+                        text: stack.count > fan.shown ? qsTr("%1 More in Pantry").arg(stack.count - fan.shown) : qsTr("Open in Pantry")
+                        color: openMouse.containsMouse ? "white" : ink.text
+                        font.pixelSize: 12
+                    }
+                }
                 Kirigami.Icon { anchors.centerIn: parent; width: 16; height: 16; source: "go-next-symbolic"; isMask: true; color: openMouse.containsMouse ? "white" : ink.text }
                 MouseArea {
                     id: openMouse
+                    // The name pill opens the folder too.
                     anchors.fill: parent
+                    anchors.leftMargin: -(moreText.implicitWidth + 30)
                     hoverEnabled: true
                     onClicked: { stack.close(); host.openUrl(host.downloadsUrl); }
                 }
@@ -1037,6 +1118,15 @@ Window {
             height: 44 + Math.max(30, Math.min(contentHeight, grid ? 108 * 3.5 : 30 * 10)) + 44
             x: Math.max(8, Math.min(dock.width - width - 8, stack.anchorX - width / 2))
             y: stack.anchorTop - height - 18
+            // Grows out of the Downloads icon.
+            readonly property real progress: stack.reveal
+            opacity: Math.min(1, progress * 1.5)
+            transform: Scale {
+                origin.x: stack.anchorX - panel.x
+                origin.y: panel.height + 18
+                xScale: 0.7 + 0.3 * panel.progress
+                yScale: 0.7 + 0.3 * panel.progress
+            }
             Rectangle {
                 anchors.fill: parent
                 radius: 18
@@ -1061,7 +1151,7 @@ Window {
                 Flow {
                     width: panelScroll.width
                     Repeater {
-                        model: stack.open && stack.mode !== "fan" ? dock.downloads : []
+                        model: stack.visible && stack.mode !== "fan" ? dock.downloads : []
                         delegate: Item {
                             id: cellItem
                             required property var modelData

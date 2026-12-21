@@ -52,6 +52,103 @@ if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/macziterc" ] || [ -d "${XDG_DATA_HOME
 fi
 unset -f _mangoos_migrate
 
+# Coming from bazzite-vista (VistaThemePlasma): its per-user setup stays in
+# the home folder and fights MangoOS's. The Command Prompt banner and C:\>
+# prompt, Konsole's Command Prompt profile, the hidden greeting, and Aero/SMOD
+# KWin effects (with KDE's own effects it switched off). Once, keeping a copy.
+_mangoos_from_vista() {
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+    data="${XDG_DATA_HOME:-$HOME/.local/share}"
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos"
+    mark="$state/vista-cleanup-done"
+    [ -e "$mark" ] && return
+    backup="$state/vista-backup"
+    mkdir -p "$backup"
+    for f in "$HOME/.bashrc.d/vista-cmd.sh" \
+             "$data/konsole/CommandPrompt.profile" "$data/konsole/CommandPrompt.colorscheme" \
+             "$cfg/vistathemeplasmarc" "$cfg/plasma-io.gitgud.catpswin56.desktop-appletsrc"; do
+        [ -e "$f" ] && mv "$f" "$backup/"
+    done
+    if grep -qs '^DefaultProfile=CommandPrompt.profile$' "$cfg/konsolerc"; then
+        cp "$cfg/konsolerc" "$backup/"
+        sed -i '/^DefaultProfile=CommandPrompt.profile$/d' "$cfg/konsolerc"
+    fi
+    # Vista hid Bazzite's greeting; MangoOS's own greeting takes its place.
+    [ -e "$backup/vistathemeplasmarc" ] && [ -e "$cfg/no-show-user-motd" ] \
+        && mv "$cfg/no-show-user-motd" "$backup/"
+    # Every key in the [Plugins] group came from Vista: drop the group, so
+    # the image's effects (Liquid Glass, corners, Genie) apply again.
+    if grep -qs -E '^(aeroglassblur|smodglow|smodpeekeffect|squashaero)Enabled=' "$cfg/kwinrc"; then
+        cp "$cfg/kwinrc" "$backup/"
+        awk '/^\[/ { skip = ($0 == "[Plugins]" || $0 == "[Effect-aeroglassblur]") } !skip' \
+            "$backup/kwinrc" > "$cfg/kwinrc.mangoos" && mv "$cfg/kwinrc.mangoos" "$cfg/kwinrc"
+    fi
+    # Vista's fonts (Segoe UI, not installed) instead of MangoOS's Inter.
+    if grep -qs '^font=Segoe UI' "$cfg/kdeglobals"; then
+        cp "$cfg/kdeglobals" "$backup/"
+        for key in font menuFont smallestReadableFont toolBarFont; do
+            kwriteconfig6 --file kdeglobals --group General --key "$key" --delete
+        done
+        kwriteconfig6 --file kdeglobals --group WM --key activeFont --delete
+    fi
+    # ...and GTK apps' copy of it (Firefox's interface font).
+    for gtk in "$cfg/gtk-3.0/settings.ini" "$cfg/gtk-4.0/settings.ini"; do
+        grep -qs '^gtk-font-name=Segoe UI' "$gtk" && sed -i 's/^gtk-font-name=Segoe UI.*/gtk-font-name=Inter,  10/' "$gtk"
+    done
+    case "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)" in
+        *Segoe*) gsettings set org.gnome.desktop.interface font-name 'Inter 10' ;;
+    esac
+    rmdir "$backup" 2>/dev/null
+    touch "$mark"
+}
+_mangoos_from_vista
+unset -f _mangoos_from_vista
+
+# Vista's Firefox look: its Aero stylesheets (loaded after Tahoe's, painting
+# over them), their prefs, and the "Vista Aero Glass" theme add-on. Firefox
+# rewrites its prefs when it quits, so only while it isn't running; it is
+# tried again at the next login until then.
+_mangoos_firefox_from_vista() {
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos"
+    mark="$state/vista-firefox-cleanup-done"
+    [ -e "$mark" ] && return
+    pgrep -x firefox >/dev/null 2>&1 || pgrep -f '/firefox/firefox( |$)' >/dev/null 2>&1 && return
+    vista_theme='{89742fca-e164-480a-918c-c6dacae56381}'
+    for root in "$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox" \
+                "$HOME/.var/app/org.mozilla.firefox/.mozilla/firefox" \
+                "$HOME/.var/app/org.mozilla.firefox/config/mozilla/firefox"; do
+        for profile in "$root"/*/; do
+            profile="${profile%/}"
+            [ -f "$profile/prefs.js" ] || continue
+            [ -d "$profile/chrome/Aero" ] || grep -qs "$vista_theme" "$profile/prefs.js" || continue
+            backup="$state/vista-backup/firefox-$(basename "$profile")"
+            mkdir -p "$backup"
+            for f in chrome/Aero chrome/CSS/aero_button_glow.uc.css chrome/JS/aero_button_glow.uc.js chrome/GTK/shadow.css; do
+                [ -e "$profile/$f" ] && mv "$profile/$f" "$backup/"
+            done
+            rmdir "$profile/chrome/CSS" "$profile/chrome/GTK" "$profile/chrome/JS" 2>/dev/null
+            for f in userChrome.css userContent.css; do
+                if grep -qs 'url("Aero/' "$profile/chrome/$f"; then
+                    cp "$profile/chrome/$f" "$backup/"
+                    sed -i '/@import url("Aero\//d' "$profile/chrome/$f"
+                fi
+            done
+            if grep -qs 'aero-userchrome\|Aero UserChrome' "$profile/user.js"; then
+                cp "$profile/user.js" "$backup/"
+                sed -i '/Aero UserChrome/d; /aero-userchrome/d' "$profile/user.js"
+            fi
+            if grep -qs "\"extensions.activeThemeID\", \"$vista_theme\"" "$profile/prefs.js"; then
+                cp "$profile/prefs.js" "$backup/"
+                sed -i "s/\"extensions.activeThemeID\", \"$vista_theme\"/\"extensions.activeThemeID\", \"default-theme@mozilla.org\"/" "$profile/prefs.js"
+                [ -e "$profile/extensions/$vista_theme.xpi" ] && mv "$profile/extensions/$vista_theme.xpi" "$backup/"
+            fi
+        done
+    done
+    mkdir -p "$state" && touch "$mark"
+}
+_mangoos_firefox_from_vista
+unset -f _mangoos_firefox_from_vista
+
 # Tahoe's widgets installed in the home folder (people who ran Tahoe's
 # installer): their "Settings…" items open MangoOS's System Settings.
 for _f in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/plasmoids/*/contents/ui/main.qml \

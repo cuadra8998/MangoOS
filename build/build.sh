@@ -30,6 +30,28 @@ python3 -I "$HERE/promote-home.py" /tmp/tahoe-home
 test -d /usr/share/plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter
 test -x /usr/bin/mac-tahoe-theme-switch
 
+echo "==> Tinted icons: one glass plate for every app"
+python3 -I "$HERE/tinted-icons.py" "$SRC" /usr/share/icons
+
+echo "==> Apps that ask for a different name than Tahoe's icon"
+# tahoe-name:app-icon-name (Sober plays Roblox; the Claude app's icon name;
+# Bazzite's setup portal)
+for theme in /usr/share/icons/MacTahoeLiquidKde-Icons*; do
+    for pair in roblox:org.vinegarhq.Sober claude:claude-desktop \
+            system-software-install:io.github.ublue_os.yafti_gtk; do
+        find "$theme" -name "${pair%%:*}.*" | while read -r icon; do
+            ln -sfn "$(basename "$icon")" "$(dirname "$icon")/${pair#*:}.${icon##*.}"
+        done
+    done
+    if [ -f "$theme/icon-theme.cache" ]; then
+        gtk-update-icon-cache -f -q "$theme" || true
+    fi
+done
+
+# Bazzite's launchers point at image files, which no icon theme can restyle.
+sed -i 's|^Icon=.*|Icon=help-browser|' /usr/share/applications/bazzite-documentation.desktop 2>/dev/null || true
+sed -i 's|^Icon=.*|Icon=internet-chat|' /usr/share/applications/discourse.desktop 2>/dev/null || true
+
 bash "$HERE/bootsplash.sh" "$SRC"
 
 echo "==> Building the MangoOS Genie minimize effect"
@@ -102,6 +124,14 @@ grep -q MangoOS /usr/bin/systemsettings
 echo "==> Settings… in widget menus opens MangoOS System Settings"
 install -m755 /usr/share/mangoos/mangoos-settings-open /usr/bin/mangoos-settings-open
 install -m755 /usr/share/mangoos/appearance/mangoos-appearance /usr/libexec/mangoos-appearance
+
+echo "==> A Tahoe icon for every app (made from its own, per user)"
+install -m755 /usr/share/mangoos/app-icons/mangoos-app-icons /usr/libexec/mangoos-app-icons
+ln -sf /usr/libexec/mangoos-app-icons /usr/bin/mangoos-app-icons
+install -Dm644 /usr/share/mangoos/app-icons/mangoos-app-icons.desktop /etc/xdg/autostart/mangoos-app-icons.desktop
+install -Dm644 /usr/share/mangoos/app-icons/mangoos-app-icons.service /usr/lib/systemd/user/mangoos-app-icons.service
+install -Dm644 /usr/share/mangoos/app-icons/mangoos-app-icons.path /usr/lib/systemd/user/mangoos-app-icons.path
+systemctl --global enable mangoos-app-icons.path
 
 echo "==> Firefox: Tahoe's Safari-style theme for every user (at login)"
 install -m755 /usr/share/mangoos/firefox/mangoos-firefox-theme /usr/libexec/mangoos-firefox-theme

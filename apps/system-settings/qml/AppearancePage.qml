@@ -20,14 +20,14 @@ SettingsPage {
     readonly property var accents: [
         // No override: the theme's own colour, which matches the wallpaper.
         { name: i18n("Automatic"), color: "", hint: i18n("Matches your wallpaper") },
-        { name: i18n("Blue"), color: "#007aff" },
-        { name: i18n("Purple"), color: "#a550a7" },
-        { name: i18n("Pink"), color: "#f74f9e" },
-        { name: i18n("Red"), color: "#ff5257" },
-        { name: i18n("Orange"), color: "#f7821b" },
-        { name: i18n("Yellow"), color: "#ffc600" },
-        { name: i18n("Green"), color: "#62ba46" },
-        { name: i18n("Graphite"), color: "#8c8c8c" },
+        { name: i18n("Blue"), color: "#007aff", icons: "blue" },
+        { name: i18n("Purple"), color: "#a550a7", icons: "purple" },
+        { name: i18n("Pink"), color: "#f74f9e", icons: "pink" },
+        { name: i18n("Red"), color: "#ff5257", icons: "red" },
+        { name: i18n("Orange"), color: "#f7821b", icons: "orange" },
+        { name: i18n("Yellow"), color: "#ffc600", icons: "yellow" },
+        { name: i18n("Green"), color: "#62ba46", icons: "green" },
+        { name: i18n("Graphite"), color: "#8c8c8c", icons: "gray" },
     ]
 
     function shell(cmd) {
@@ -78,17 +78,22 @@ SettingsPage {
             }
         });
     }
-    function setLook(key, value, argument) {
+    function setLook(key, value, argument, command) {
         const next = Object.assign({}, look);
         next[key] = value;
         look = next;
         lookBusy = true;
-        host.runAsync("sh", lookCommand.concat([key, argument !== undefined ? argument : String(value)]), () => {
+        host.runAsync("sh", lookCommand.concat([command || key, argument !== undefined ? argument : String(value)]), () => {
             lookBusy = false;
             // The sidebar follows the icon style too.
             if (key === "icons") applicationWindow().iconStyle = value;
             readLook();
         });
+    }
+
+    // Tinted icons set to Automatic take the accent's colour, as in macOS.
+    function iconsFollowAccent() {
+        host.runAsync("sh", lookCommand.concat(["accent-changed"]), () => readLook());
     }
 
     function setMode(value) {
@@ -115,6 +120,11 @@ SettingsPage {
             if (original) host.writeConfig("mangoosrc", "Appearance", "ThemeHighlight", original);
         }
         if (color) {
+            // KDE applies the accent without saving it: save it here, so this
+            // page and Tahoe's light/dark switches keep it.
+            const rgb = [1, 3, 5].map(i => parseInt(color.substr(i, 2), 16)).join(",");
+            host.writeConfig("kdeglobals", "General", "AccentColor", rgb);
+            iconsFollowAccent();
             shell("plasma-apply-colorscheme --accent-color '" + color + "' >/dev/null 2>&1; " + kvantumHighlight(color) + renotify);
             return;
         }
@@ -123,6 +133,7 @@ SettingsPage {
         const scheme = host.readConfig("kdeglobals", "General", "ColorScheme", "");
         host.deleteConfig("kdeglobals", "General", "AccentColor");
         host.deleteConfig("kdeglobals", "General", "LastUsedCustomAccentColor");
+        iconsFollowAccent();
         shell((scheme ? "plasma-apply-colorscheme BreezeDark >/dev/null 2>&1; plasma-apply-colorscheme '" + scheme + "' >/dev/null 2>&1; " : "")
               + (original ? kvantumHighlight(original) : "") + renotify);
     }
@@ -372,18 +383,44 @@ SettingsPage {
                 IconTile { style: "glass"; name: i18n("Tinted") }
             }
         }
+        // macOS: Clear and Tinted icons can stay light or dark, or follow the
+        // appearance (Auto).
         SettingsRow {
-            label: i18n("Folder color")
-            description: i18n("The color of folders in Pantry and on the desktop")
+            visible: page.look.icons === "clear" || page.look.icons === "glass"
+            label: ""
+            RowLayout {
+                spacing: 14
+                Repeater {
+                    model: [{ key: "light", name: i18n("Light") }, { key: "dark", name: i18n("Dark") }, { key: "auto", name: i18n("Auto") }]
+                    delegate: QQC2.RadioButton {
+                        required property var modelData
+                        text: modelData.name
+                        checked: (page.look.icon_appearance || "auto") === modelData.key
+                        onToggled: if (checked) page.setLook("icon_appearance", modelData.key, undefined, "icon-appearance")
+                    }
+                }
+            }
+        }
+        SettingsRow {
+            // With Tinted icons this colour tints them too (macOS's "Icon,
+            // widget & folder color"); Automatic follows the accent colour.
+            readonly property bool tinted: page.look.icons === "glass"
+            label: tinted ? i18n("Icon, widget & folder color") : i18n("Folder color")
+            description: tinted ? "" : i18n("The color of folders in Pantry and on the desktop")
             separator: false
             MacComboBox {
                 id: folderBox
                 implicitWidth: 170
-                readonly property var choices: [{ name: i18n("Automatic"), color: "" }].concat(page.accents.filter(a => a.color))
+                readonly property var choices: [{ name: i18n("Automatic"), color: "", icons: "auto" }].concat(page.accents.filter(a => a.color))
                 model: choices
                 textRole: "name"
-                currentIndex: Math.max(0, choices.findIndex(c => c.color.toLowerCase() === page.folderColour.toLowerCase()))
-                onActivated: page.setFolderColour(choices[currentIndex].color)
+                currentIndex: parent.tinted
+                    ? Math.max(0, choices.findIndex(c => c.icons === (page.look.color || "auto")))
+                    : Math.max(0, choices.findIndex(c => c.color.toLowerCase() === page.folderColour.toLowerCase()))
+                onActivated: {
+                    page.setFolderColour(choices[currentIndex].color);
+                    if (parent.tinted) page.setLook("color", choices[currentIndex].icons);
+                }
                 // A colour dot beside each name, as macOS's menu.
                 delegate: QQC2.ItemDelegate {
                     required property var modelData

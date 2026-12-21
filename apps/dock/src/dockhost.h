@@ -15,9 +15,13 @@ class DockHost : public QObject
     Q_OBJECT
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(QString downloadsUrl READ downloadsUrl CONSTANT)
+    // Bumped when the icon theme changes (System Settings > Appearance >
+    // Icons, or a light/dark switch): app icons redraw from the new theme.
+    Q_PROPERTY(int iconRevision READ iconRevision NOTIFY iconThemeChanged)
 public:
     explicit DockHost(QObject *parent = nullptr);
     bool trashFull() const { return m_trashFull; }
+    int iconRevision() const { return m_iconRevision; }
     Q_INVOKABLE QVariant value(const QString &key, const QVariant &fallback = {}) const;
     Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
     // Pinned apps: MangoOS's own list, else the Tahoe Dock's launchers.
@@ -59,6 +63,9 @@ Q_SIGNALS:
     // mangoosrc changed (System Settings, or another Dock instance).
     void settingsChanged();
     void downloadsChanged();
+    void iconThemeChanged();
+private Q_SLOTS:
+    void reloadIconTheme();
 private:
     void updateTrash();
     QStringList plasmaLaunchers() const;
@@ -70,5 +77,6 @@ private:
     QString m_settingsPath;
     QString m_trashDir;
     bool m_trashFull = false;
+    int m_iconRevision = 0;
     QHash<QString, double> m_squircleCache;
 };

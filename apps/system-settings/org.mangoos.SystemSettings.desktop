@@ -2,7 +2,7 @@
 Type=Application
 Name=System Settings
 Comment=MangoOS settings for the whole system
-Icon=preferences-system
+Icon=systemsettings
 Exec=mangoos-system-settings %u
 Categories=Qt;KDE;Settings;
 StartupWMClass=mangoos-system-settings

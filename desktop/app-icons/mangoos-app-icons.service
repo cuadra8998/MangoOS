@@ -1,0 +1,9 @@
+[Unit]
+Description=MangoOS: Tahoe icons for newly installed apps
+
+[Service]
+Type=oneshot
+# Installers write several files; let them finish first.
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=/usr/libexec/mangoos-app-icons
+Nice=10

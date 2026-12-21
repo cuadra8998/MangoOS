@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MangoOS app icons
+Comment=Gives apps Tahoe doesn't know a Tahoe icon made from their own
+Exec=/usr/libexec/mangoos-app-icons
+NoDisplay=true
+X-KDE-autostart-phase=2

@@ -373,6 +373,167 @@ PATCHES = [
     ("offline/kwin-effects/acrylic-glass/src/presets.json", "About This Mac glass",
      "      \"about\": {\n        \"BlurStrength\": 15.65,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 81.56,\n        \"SurfaceTransparencyLight\": 0\n      }",
      "      \"about\": {\n        \"BlurStrength\": 15,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"Saturation\": 1.7,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 97,\n        \"SurfaceTransparencyLight\": 0\n      }"),
+    # Light mode: macOS 26's Launchpad and Spotlight are bright frosted glass
+    # with dark text. Tahoe draws them as dark glass in both modes (KWin
+    # rolls bright backdrops down under white text). Keep that for Dark mode
+    # only, and give Light mode white glass, dark ink and light pills.
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'light Launchpad and Spotlight glass (KWin)',
+     '    const float surfaceOpacity = material.launcherTint ? opacity : opacity * opacity;\n',
+     '    // MangoOS: Launchpad and Spotlight roll bright backdrops down for white\n    // text in Dark mode only; Light mode is bright glass with dark text.\n    const bool launcherTint = material.launcherTint && windowPalette.color(QPalette::Window).lightnessF() < 0.5;\n    const float surfaceOpacity = launcherTint ? opacity : opacity * opacity;\n'),
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'light Launchpad and Spotlight glass (KWin)',
+     '        m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.launcherTintLocation, int(material.launcherTint));\n',
+     '        m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.launcherTintLocation, int(launcherTint));\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
+     'import QtQuick\nimport QtQuick.Controls as Controls\n',
+     'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport QtQuick.Controls as Controls\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
+     '    property color textInk: "#f7f7f8"\n',
+     '    // MangoOS: Light mode\'s pills are white glass with dark grey labels.\n    readonly property bool light: Kirigami.Theme.backgroundColor.hslLightness >= 0.5\n    property color textInk: light ? "#3c3c43" : "#f7f7f8"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
+     '    readonly property color baseFill: Qt.rgba(1, 1, 1, selected ? 0.16 : 0.06)\n',
+     '    readonly property color baseFill: light ? Qt.rgba(1, 1, 1, selected ? 0.85 : 0.42)\n                                            : Qt.rgba(1, 1, 1, selected ? 0.16 : 0.06)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
+     '        border.color: Qt.rgba(1, 1, 1, pill.visualFocus ? 0.5 : pill.selected ? 0.18 : 0.08)\n',
+     '        border.color: pill.light ? Qt.rgba(1, 1, 1, pill.visualFocus ? 0.95 : 0.7)\n                                 : Qt.rgba(1, 1, 1, pill.visualFocus ? 0.5 : pill.selected ? 0.18 : 0.08)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
+     '            color: "white"\n            opacity: pill.down ? 0.14 : pill.hovered ? 0.08 : 0\n',
+     '            color: pill.light ? "black" : "white"\n            opacity: pill.light ? (pill.down ? 0.08 : pill.hovered ? 0.04 : 0) : pill.down ? 0.14 : pill.hovered ? 0.08 : 0\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MainView.qml', 'light Launchpad and Spotlight',
+     '        const saved = isDarkTheme ? settings.darkOpacity : settings.lightOpacity;\n        return LauncherGlass.base(saved);\n',
+     '        if (!isDarkTheme) return LauncherGlass.lightFill;\n        return LauncherGlass.base(settings.darkOpacity);\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MainView.qml', 'light Launchpad and Spotlight',
+     '\treadonly property color textColor: "#f7f7f8"\n',
+     '\treadonly property color textColor: lightSurface ? "#1d1d1f" : "#f7f7f8"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MainView.qml', 'light Launchpad and Spotlight',
+     '\tproperty color contrastBgColor: Qt.rgba(1, 1, 1, 0.12)\n',
+     '\tproperty color contrastBgColor: lightSurface ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MenuButton.qml', 'light Launchpad and Spotlight',
+     '    readonly property color foregroundColor: "white"\n',
+     '    readonly property color foregroundColor: Kirigami.Theme.backgroundColor.hslLightness >= 0.5 ? "#3c3c43" : "white"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MenuRepresentation.qml', 'light Launchpad and Spotlight',
+     'import org.kde.plasma.plasmoid\nimport org.kde.kirigami as Kirigami\n',
+     'import org.kde.plasma.plasmoid\nimport "js/LauncherGlass.js" as LauncherGlass\nimport org.kde.kirigami as Kirigami\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/MenuRepresentation.qml', 'light Launchpad and Spotlight',
+     '        }\n\n',
+     "        }\n        // MangoOS: Light mode is bright frosted glass (macOS 26's Launchpad),\n        // not the dark glass Tahoe draws in both modes.\n        Rectangle {\n            parent: root.contentItem\n            anchors.fill: parent\n            z: -1\n            visible: main.lightSurface\n            radius: LauncherGlass.lightRadius\n            color: LauncherGlass.lightFill\n            border.width: 1\n            border.color: Qt.rgba(1, 1, 1, 0.55)\n        }\n\n"),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SearchEmptyState.qml', 'light Launchpad and Spotlight',
+     'import QtQuick\nimport QtQuick.Controls.impl as ControlsImpl\n',
+     'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport QtQuick.Controls.impl as ControlsImpl\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SearchEmptyState.qml', 'light Launchpad and Spotlight',
+     '    property color ink: "#f7f7f8"\n',
+     '    property color ink: Kirigami.Theme.backgroundColor.hslLightness >= 0.5 ? "#3c3c43" : "#f7f7f8"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SectionBackButton.qml', 'light Launchpad and Spotlight',
+     'import QtQuick\nimport QtQuick.Controls as Controls\n',
+     'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport QtQuick.Controls as Controls\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SectionBackButton.qml', 'light Launchpad and Spotlight',
+     '            source: button.source\n            color: "white"\n            opacity: (1 - button.arrowOpacity) * button.iconOpacity\n',
+     '            source: button.source\n            color: Kirigami.Theme.backgroundColor.hslLightness >= 0.5 ? "#3c3c43" : "white"\n            opacity: (1 - button.arrowOpacity) * button.iconOpacity\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SectionBackButton.qml', 'light Launchpad and Spotlight',
+     '            name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next-symbolic" : "go-previous-symbolic"\n            color: "white"\n            opacity: button.arrowOpacity\n',
+     '            name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next-symbolic" : "go-previous-symbolic"\n            color: Kirigami.Theme.backgroundColor.hslLightness >= 0.5 ? "#3c3c43" : "white"\n            opacity: button.arrowOpacity\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '    readonly property color ink: "#f7f7f8"\n',
+     '    // MangoOS: Light mode is bright glass with dark ink, like macOS 26.\n    readonly property color ink: dark ? "#f7f7f8" : "#1d1d1f"\n    readonly property color glyph: dark ? "white" : "#3c3c43"\n    readonly property color rimIdle: dark ? "#30ffffff" : "#b3ffffff"\n    readonly property color rimHover: dark ? "#58ffffff" : "#f2ffffff"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '            property color rim: hovered ? "#58ffffff" : "#30ffffff"\n',
+     '            property color rim: hovered ? popup.rimHover : popup.rimIdle\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '            readonly property color fill: LauncherGlass.base(savedOpacity)\n',
+     '            readonly property color fill: popup.dark ? LauncherGlass.base(savedOpacity) : LauncherGlass.lightFill\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '            surfaceGradient: popup.siriSurface ? siriInputGlass : popup.modeButtons ? inputGlass : null\n',
+     '            surfaceGradient: popup.siriSurface ? siriInputGlass : popup.modeButtons && popup.dark ? inputGlass : null\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                        color: "white"; opacity: (index + 1) / 8\n',
+     '                        color: popup.glyph; opacity: (index + 1) / 8\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                    : hovered ? "#58ffffff" : "#30ffffff"\n',
+     '                    : hovered ? popup.rimHover : popup.rimIdle\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                    source: popup.icons[button.index]\n                    color: "white"\n                }\n',
+     '                    source: popup.icons[button.index]\n                    color: popup.glyph\n                }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                placeholderTextColor: "#dadddf"\n',
+     '                placeholderTextColor: popup.dark ? "#dadddf" : "#8e8e93"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                color: "white"; opacity: popup.pageReveal.progress * (askPointer.hovered ? 1 : .85)\n',
+     '                color: popup.glyph; opacity: popup.pageReveal.progress * (askPointer.hovered ? 1 : .85)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                        color: "white"\n',
+     '                        color: popup.glyph\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                                source: popup.icons[index]; color: "white"\n',
+     '                                source: popup.icons[index]; color: popup.glyph\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                    SearchLabel { anchors.right: parent.right; anchors.rightMargin: 28; anchors.verticalCenter: parent.verticalCenter; color: "#bbbcc0"; text: "⌘" + (index + 1) }\n',
+     '                    SearchLabel { anchors.right: parent.right; anchors.rightMargin: 28; anchors.verticalCenter: parent.verticalCenter; color: popup.dark ? "#bbbcc0" : "#8e8e93"; text: "⌘" + (index + 1) }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '                Rectangle { visible: parent.suggestions.length > 0; width: parent.width; height: 1; color: "#30ffffff" }\n',
+     '                Rectangle { visible: parent.suggestions.length > 0; width: parent.width; height: 1; color: popup.dark ? "#30ffffff" : Qt.rgba(0, 0, 0, 0.1) }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'light Launchpad and Spotlight',
+     '            contentItem: ControlsImpl.IconImage { name: "window-close-symbolic"; color: "white"; sourceSize: Qt.size(16, 16); fillMode: Image.Pad }\n',
+     '            contentItem: ControlsImpl.IconImage { name: "window-close-symbolic"; color: popup.glyph; sourceSize: Qt.size(16, 16); fillMode: Image.Pad }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/TahoeOptionsMenu.qml', 'light Launchpad and Spotlight',
+     'import QtQuick\nimport "../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui" as Controls\n',
+     'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport "../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui" as Controls\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/TahoeOptionsMenu.qml', 'light Launchpad and Spotlight',
+     '    checkColor: "white"\n',
+     '    checkColor: Kirigami.Theme.backgroundColor.hslLightness >= 0.5 ? "#1d1d1f" : "white"\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/js/LauncherGlass.js', 'light Launchpad and Spotlight',
+     '// Matches the launcher SVG frame paint. KWin tints the blurred backdrop itself.\nfunction base(opacity) {\n',
+     "// Matches the launcher SVG frame paint. KWin tints the blurred backdrop itself.\n// MangoOS: Light mode's frosted fill and its corners (the glass's own).\nvar lightFill = Qt.rgba(1, 1, 1, 0.62);\nvar lightRadius = 26;\n\nfunction base(opacity) {\n"),
+    # Tinted icons: Tahoe gives only a few hand-made icons (Finder, Launchpad,
+    # Firefox...) translucent tinted glass; every other app was painted on an
+    # opaque block of the accent colour. Give them all Finder's glass plate,
+    # light and dark, and keep its transparency (build.sh regenerates the
+    # Tinted sets with these).
+    ("scripts/icon_materials.py", "Tinted icons: one glass plate for every app",
+     "    plate = paint(background, plate_low, plate_high,\n                           opacity=.60 if clear else 1)\n",
+     "    if clear:\n        plate = paint(background, plate_low, plate_high, opacity=.60)\n    else:\n"
+     "        # MangoOS: every Tinted icon sits on the same translucent tinted glass\n"
+     "        # as Finder (macOS 26), not an opaque block of the accent colour.\n"
+     "        # Linear in the accent, so one shared Tinted file can take any colour.\n"
+     "        # Dark mode: macOS 26's dark Tinted tile is the same deep glass for\n"
+     "        # every colour; only the glyph takes the accent.\n"
+     "        base, plate_opacity = ((5, 25, 40), .75) if dark else (_blend((0, 0, 0), tint, .5), .85)\n"
+     "        plate = paint(background, _blend(base, (0, 0, 0), .07), _blend(base, (255, 255, 255), .08 if dark else .045),\n"
+     "                      opacity=plate_opacity)\n"),
+    ("scripts/icon_materials.py", "Tinted icons: Finder-like artwork in light mode",
+     "        foreground = paint(lifted if dark else artwork,\n"
+     "                                    low if dark or clear else mix(material.relief_tint * .4375, 255), high)\n",
+     "        if dark or clear:\n            foreground = paint(lifted if dark else artwork, low, high)\n        else:\n"
+     "            # MangoOS: like Finder, deep tint where the artwork is dark and\n"
+     "            # near-white where it is light, not a pale wash over the plate.\n"
+     "            foreground = paint(artwork, _blend((0, 0, 0), tint, .55), _blend(tint, (255, 255, 255), .9))\n"),
+    # Dark Tinted, measured from macOS 26: hand-made icons (Finder,
+    # Launchpad...) get the same deep navy glass, and the glyphs glow with
+    # an almost pure accent.
+    ("scripts/icon_materials.py", "Tinted icons: macOS 26 dark glass",
+     "        plate = _blend(black, tint, .095)\n        opacity = .83\n        ink = _blend(tint, white, .26)\n",
+     "        # MangoOS: macOS 26's dark Tinted tile is the same dark glass for\n"
+     "        # every colour; only the glyph takes the accent, nearly pure.\n"
+     "        plate = (5, 25, 40)\n        opacity = .75\n        ink = _blend(tint, white, .12)\n"),
+    ("scripts/icon_materials.py", "Tinted icons: macOS 26 dark glass",
+     "        low, high = mix(.30), mix(.78, 255)\n",
+     "        low, high = mix(.30), mix(.9, 255)\n"),
+    # Some icons are one picture with no tile layer: Tahoe's Roblox (which
+    # Sober uses), and the icons people add from macOSicons. Tinted painted
+    # them as an opaque block of the accent. Split them at their plain tile
+    # (for added pictures, a coloured or gradient tile too) so they get the
+    # same glass as the rest.
+    ("scripts/icon_materials.py", 'Tinted icons: picture icons get the glass too',
+     '    if background is None or artwork is None:\n        # No background layer exists.',
+     '    if (background is None or artwork is None) and not clear:\n        # MangoOS: a single-bitmap icon (Roblox...) still has a plain tile, so\n        # split it there and give it the same glass plate as every other app.\n        if "plate_split" not in cache:\n            if shape is not None and classification in ("light-plate", "dark-plate"):\n                cache["plate_split"] = _split_neutral_plate(image, shape)\n            elif image.info.get("bitmap_source"):\n                cache["plate_split"] = _split_colored_plate(image)\n            else:\n                cache["plate_split"] = None\n        if cache["plate_split"] is not None:\n            background, artwork = cache["plate_split"]\n    if background is None or artwork is None:\n        # No background layer exists.'),
+    ("scripts/icon_materials.py", 'Tinted icons: picture icons get the glass too',
+     'def dark_foreground(artwork: Image.Image) -> Image.Image:',
+     'def _split_neutral_plate(image: Image.Image, coarse: Image.Image) -> tuple[Image.Image, Image.Image]:\n    """MangoOS: separate a bitmap icon\'s plain tile from its glyph at full size."""\n    rgb = image.convert("RGB")\n    r, g, b = rgb.split()\n    spread = ImageChops.subtract(ImageChops.lighter(ImageChops.lighter(r, g), b),\n                                 ImageChops.darker(ImageChops.darker(r, g), b))\n    neutral = spread.point(lambda v: 255 if v < 22 else 0)\n    grey = ImageOps.grayscale(rgb)\n    sure = coarse.point(lambda v: 255 if v > 250 else 0)\n    histogram = grey.histogram(mask=sure)\n    total = sum(histogram)\n    running, lower, upper = 0, 0, 255\n    for value, count in enumerate(histogram):\n        running += count\n        if running <= total * .01:\n            lower = value\n        if running < total * .99:\n            upper = value + 1\n    lower, upper = max(0, lower - 15), min(255, upper + 15)\n    in_range = grey.point(lambda v: 255 if lower <= v <= upper else 0)\n    reach = coarse.point(lambda v: 255 if v > 0 else 0).filter(\n        ImageFilter.MaxFilter(max(3, image.width // 32 * 2 + 1)))\n    plate = ImageChops.multiply(ImageChops.multiply(neutral, in_range), reach)\n    alpha = image.getchannel("A")\n    artwork = image.copy()\n    artwork.putalpha(ImageChops.multiply(alpha, ImageOps.invert(plate)))\n    background = Image.new("RGBA", image.size, (128, 128, 128, 0))\n    background.putalpha(alpha)\n    return background, artwork\n\n\ndef _split_colored_plate(image: Image.Image):\n    """MangoOS: separate a coloured (or top-to-bottom gradient) bitmap tile.\n\n    The tile\'s colour is read row by row from a band just inside its edge,\n    and only tile-coloured pixels joined to that band count as the tile.\n    """\n    size = image.width\n    alpha = image.getchannel("A")\n    tile = alpha.point(lambda v: 255 if v > 200 else 0)\n    box = tile.getbbox()\n    if box is None or (box[2] - box[0]) < size * .6:\n        return None\n    inset = max(2, size // 40)\n    band = ImageChops.subtract(minimum_filter(tile, inset * 2 + 1), minimum_filter(tile, inset * 5 + 1))\n    rgb = image.convert("RGB")\n    pixels, band_pixels = rgb.load(), band.load()\n    rows = []\n    for y in range(size):\n        found = [pixels[x, y] for x in range(size) if band_pixels[x, y]]\n        if found:\n            found.sort(key=sum)\n            rows.append(found[len(found) // 2])\n        else:\n            rows.append(None)\n    known = [y for y, colour in enumerate(rows) if colour is not None]\n    if len(known) < size * .5:\n        return None\n    # One smooth top-to-bottom gradient: rows where the picture touches the\n    # edge must not streak the tile. Refit without the rows that disagree.\n    use = known\n    for _ in range(3):\n        fit = []\n        for channel in range(3):\n            n = len(use)\n            mean_y = sum(use) / n\n            mean_c = sum(rows[y][channel] for y in use) / n\n            spread_y = sum((y - mean_y) ** 2 for y in use) or 1\n            slope = sum((y - mean_y) * (rows[y][channel] - mean_c) for y in use) / spread_y\n            fit.append((mean_c - slope * mean_y, slope))\n        model = [tuple(round(a + b * y) for a, b in fit) for y in range(size)]\n        kept = [y for y in known if max(abs(p - q) for p, q in zip(rows[y], model[y])) < 30]\n        if len(kept) < len(known) * .5:\n            return None\n        use = kept\n    rows = [tuple(max(0, min(255, v)) for v in colour) for colour in model]\n    # The band must itself be one tile colour, not a busy picture.\n    spread = [max(abs(a - b) for a, b in zip(pixels[x, y], rows[y]))\n              for y in range(0, size, 4) for x in range(0, size, 4) if band_pixels[x, y]]\n    if not spread or sum(v < 40 for v in spread) < len(spread) * .65:\n        return None\n    reference = Image.new("RGB", (1, size))\n    reference.putdata(rows)\n    reference = reference.resize((size, size), Image.Resampling.NEAREST)\n    difference = ImageChops.difference(rgb, reference)\n    r, g, b = difference.split()\n    close = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v < 40 else 0)\n    close = ImageChops.multiply(close, tile)\n    # Keep only tile colour reachable from the band (not matching glyph bits).\n    probe = close.resize((96, 96), Image.Resampling.BOX).point(lambda v: 255 if v > 160 else 0)\n    seeds = band.resize((96, 96), Image.Resampling.BOX).point(lambda v: 255 if v > 160 else 0)\n    probe_pixels, seed_pixels = probe.load(), seeds.load()\n    queue = deque((x, y) for y in range(96) for x in range(96) if seed_pixels[x, y] and probe_pixels[x, y])\n    reach = Image.new("L", (96, 96))\n    reach_pixels = reach.load()\n    while queue:\n        x, y = queue.popleft()\n        if not (0 <= x < 96 and 0 <= y < 96) or reach_pixels[x, y] or not probe_pixels[x, y]:\n            continue\n        reach_pixels[x, y] = 255\n        queue.extend(((x-1, y), (x+1, y), (x, y-1), (x, y+1)))\n    reach = reach.resize((size, size), Image.Resampling.BILINEAR).filter(ImageFilter.MaxFilter(5))\n    plate = ImageChops.multiply(close, reach.point(lambda v: 255 if v > 0 else 0))\n    area = sum(tile.histogram()[1:])\n    covered = sum(plate.histogram()[128:])\n    if not .25 < covered / max(area, 1) < .97:\n        return None\n    artwork = image.copy()\n    artwork.putalpha(ImageChops.multiply(alpha, ImageOps.invert(plate)))\n    background = Image.new("RGBA", image.size, (128, 128, 128, 0))\n    background.putalpha(alpha)\n    return background, artwork\n\n\ndef dark_foreground(artwork: Image.Image) -> Image.Image:'),
+    ("scripts/icon_materials.py", 'Tinted icons: picture icons get the glass too',
+     '    image.info["artwork_name"] = source.resolve().stem\n',
+     '    image.info["artwork_name"] = source.resolve().stem\n    # MangoOS: icons added as pictures (macOSicons downloads) have no layers.\n    image.info["bitmap_source"] = source.suffix.lower() == ".png"\n'),
+    ("scripts/icon_materials.py", "Tinted icons: keep the plate translucent",
+     "    result.putalpha(ImageChops.darker(result.getchannel(\"A\"), original_alpha) if clear else original_alpha)\n",
+     "    # MangoOS: Tinted keeps its translucent plate too, as Clear does.\n"
+     "    result.putalpha(ImageChops.darker(result.getchannel(\"A\"), original_alpha))\n"),
 ]
 
 

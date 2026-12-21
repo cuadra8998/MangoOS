@@ -1,0 +1,12 @@
+[Unit]
+Description=MangoOS: watch for installed and removed apps
+
+[Path]
+PathChanged=%h/.local/share/applications
+PathChanged=%h/.local/share/flatpak/exports/share/applications
+PathChanged=/var/lib/flatpak/exports/share/applications
+PathChanged=%h/.local/share/mangoos/app-icons
+Unit=mangoos-app-icons.service
+
+[Install]
+WantedBy=default.target

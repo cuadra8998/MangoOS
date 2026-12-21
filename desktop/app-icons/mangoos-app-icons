@@ -1,0 +1,506 @@
+#!/usr/bin/python3 -I
+"""MangoOS: a Tahoe icon for every app.
+
+Tahoe draws icons for thousands of apps, but not all of them. For any app it
+doesn't know, this takes the app's own icon and makes a Tahoe one from it, as
+macOS 26 does with old icons: a full-tile icon is reshaped into the squircle,
+anything else (round logos, odd shapes) sits on a light tile. Tahoe's own
+icon generator then makes every style from it: Default, Dark, Clear and
+Tinted, in light and dark.
+
+Generated icons go into the user's icon folder, under the same theme names
+as Tahoe's styles (an icon theme can span several folders), so nothing in
+the image changes and every user gets icons for exactly the apps they have.
+Launchers that point at a picture file (EmuDeck, Waydroid...) can't follow
+an icon theme; MangoOS points them at the icon's new name.
+
+MangoOS's own apps (org.mangoos.*) and the icons MangoOS ships are left
+alone. Your own pictures win everywhere else: put <icon name>.png, .svg or .icns (an icon from
+anywhere, for your own use) in ~/.local/share/mangoos/app-icons/ and run
+this again. A launcher's Icon= name or its file name (without .desktop)
+both work as the picture's name.
+
+Runs at login and whenever apps are installed or removed; it does nothing
+when nothing changed. Set MANGOOS_APP_ICONS=0 to turn it off.
+
+    mangoos-app-icons            update the icons
+    mangoos-app-icons --force    rebuild them all
+    mangoos-app-icons --list     show what each app gets
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+VERSION = "1"
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "mangoos/app-icons"
+PICTURES = DATA / "mangoos/app-icons"
+SRC = Path(os.environ.get("MANGOOS_TAHOE_SRC", "/usr/share/mac-tahoe-liquid-kde-src"))
+BASE = "MacTahoeLiquidKde-Icons"
+STYLES = [("regular", "Regular"), ("dark", "Dark"), ("clear", "Clear"), ("glass", "Glass")]
+MANIFEST = "mangoos-app-icons.json"
+MARKER = "X-MangoOS-Icon"
+PREFIX = "mangoos-app-"
+
+
+def data_dirs() -> list[Path]:
+    dirs = [DATA, DATA / "flatpak/exports/share"]
+    system = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    dirs += [Path(d) for d in system.split(":") if d]
+    dirs += [Path("/var/lib/flatpak/exports/share"), Path("/usr/local/share"), Path("/usr/share")]
+    seen, out = set(), []
+    for d in dirs:
+        if d not in seen:
+            seen.add(d)
+            out.append(d)
+    return out
+
+
+# --- Launchers -------------------------------------------------------------
+
+def read_entry(path: Path) -> dict:
+    """The [Desktop Entry] keys. Tolerates EmuDeck's tab-indented lines."""
+    entry, section = {}, None
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return {}
+    for line in lines:
+        line = line.strip()
+        if line.startswith("["):
+            section = line
+        elif section == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            entry.setdefault(key.strip(), value.strip())
+    return entry
+
+
+def launchers() -> dict[str, tuple[Path, dict]]:
+    """Visible app launchers by desktop id, the first one in XDG order."""
+    found = {}
+    for base in data_dirs():
+        folder = base / "applications"
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob("*.desktop")):
+            if path.name in found:
+                continue
+            found[path.name] = (path, read_entry(path))
+    return {name: (path, entry) for name, (path, entry) in found.items()
+            if entry.get("Type", "Application") == "Application"
+            and entry.get("NoDisplay", "false").lower() != "true"
+            and entry.get("Hidden", "false").lower() != "true"
+            and entry.get("Icon")}
+
+
+# --- Icons ------------------------------------------------------------------
+
+def tahoe_names() -> set[str]:
+    names = set()
+    for base in (Path("/usr/share/icons") / BASE / "apps", Path("/usr/share/icons") / BASE / "places"):
+        for path in base.glob("*/*"):
+            names.add(path.stem if path.suffix in (".svg", ".png") else path.name)
+    return names
+
+
+def own_icon(name: str) -> Path | None:
+    """The app's own picture: an icon name in hicolor (or breeze), or a file."""
+    if name.startswith("/"):
+        path = Path(name)
+        return path if path.is_file() else None
+    best, best_size = None, -1
+    for base in data_dirs():
+        for theme in ("hicolor", "breeze"):
+            folder = base / "icons" / theme
+            if not folder.is_dir():
+                continue
+            for path in folder.glob(f"*/apps/{name}.*"):
+                if path.suffix not in (".svg", ".svgz", ".png", ".xpm"):
+                    continue
+                size_dir = path.parent.parent.name
+                digits = re.match(r"\d+", size_dir)
+                size = 10_000 if path.suffix in (".svg", ".svgz") else int(digits.group()) if digits else 0
+                if "@" in size_dir:
+                    size *= 2
+                if size > best_size:
+                    best, best_size = path, size
+        if best is None:
+            for ext in ("svg", "png", "xpm"):
+                path = base / "pixmaps" / f"{name}.{ext}"
+                if path.is_file():
+                    return path
+    if best is None:
+        # Not an app icon (steamdeck-gaming-return): any picture by that name.
+        for base in data_dirs():
+            for theme in ("hicolor", BASE, "breeze"):
+                for pattern in (f"*/*/{name}.svg", f"*/*/{name}.png"):
+                    found = sorted((base / "icons" / theme).glob(pattern), reverse=True)
+                    if found:
+                        return found[0]
+    return best
+
+
+def key(name: str) -> str:
+    """Loose spelling: PCSX2 = pcsx2, ES-DE = es_de = esde."""
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+# Programs that start other programs: their name says nothing about the app.
+WRAPPERS = {"steam", "flatpak", "env", "sh", "bash", "xdg-open", "gtk-launch", "wine", "proton", "umu-run",
+            "gamemoderun", "gamescope", "distrobox", "distrobox-enter", "kioclient", "kioclient5", "python",
+            "python3", "java", "mono", "dotnet", "electron", "appimagelauncher", "sudo", "pkexec", "systemd-run"}
+
+
+def candidates(desktop_id: str, entry: dict) -> list[str]:
+    """Names the app might go by, most specific first."""
+    stem = desktop_id[:-len(".desktop")]
+    icon = entry.get(MARKER) or entry.get("Icon", "")
+    command = entry.get("Exec", "").split()
+    program = Path(command[0].strip('"')).name if command else ""
+    program = "" if program in WRAPPERS else re.sub(r"\.(sh|AppImage|exe)$", "", program)
+    names = [Path(icon).stem if icon.startswith("/") else icon, stem, stem.split(".")[-1], program]
+    # PCSX2-QT -> PCSX2. Never the icon name (steamdeck-gaming-return) or
+    # words of a title (Grand Theft Auto...).
+    names += [re.split(r"[-_]", name)[0] for name in (stem, program) if name and " " not in name]
+    return [name for name in dict.fromkeys(names) if len(key(name)) >= 3]
+
+
+class Names:
+    """Find a name exactly, then loosely (by key or by its last dotted part)."""
+    def __init__(self, items: dict[str, object]):
+        self.items, self.loose, self.last = items, {}, {}
+        for name in items:
+            self.loose.setdefault(key(name), name)
+            part = key(name.rsplit(".", 1)[-1])
+            if "." in name and len(part) >= 4:
+                self.last.setdefault(part, name)
+
+    def find(self, names: list[str]):
+        for table, spell in ((self.items, str), (self.loose, key), (self.last, key)):
+            for name in names:
+                if spell(name) in table:
+                    return table[spell(name)] if table is not self.items else name
+        return None
+
+
+def own_pictures() -> Names:
+    pictures = {}
+    if PICTURES.is_dir():
+        for path in sorted(PICTURES.iterdir()):
+            if path.suffix.lower() in (".icns", ".svg", ".png") and path.is_file():
+                pictures.setdefault(path.stem, path)
+    return Names(pictures)
+
+
+def mangoos_own(desktop_id: str, icon: str) -> bool:
+    """MangoOS's own apps and icons are drawn for MangoOS: never replaced."""
+    names = (desktop_id.lower(), Path(icon).name.lower())
+    return (any(name.startswith(("org.mangoos.", "mangoos")) and not name.startswith(PREFIX) for name in names)
+            or icon.startswith("/usr/share/mangoos/"))
+
+
+def tidy(name: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "-", name)
+
+
+def plan() -> list[dict]:
+    """What each launcher Tahoe doesn't cover gets."""
+    tahoe = Names(dict.fromkeys(tahoe_names()))
+    pictures = own_pictures()
+    jobs = []
+    for desktop_id, (path, entry) in sorted(launchers().items()):
+        original = entry.get(MARKER) or entry["Icon"]
+        if mangoos_own(desktop_id, original):
+            continue
+        names = candidates(desktop_id, entry)
+        is_file = original.startswith("/")
+        picture = pictures.find(names)
+        job = {"id": desktop_id, "launcher": str(path), "original": original}
+        if picture:
+            job["source"] = str(pictures.items[picture])
+            # The launcher's own icon name if the picture is for it, else
+            # the picture's (never take over a shared name like
+            # steamdeck-gaming-return).
+            job["name"] = original if not is_file and key(picture) == key(original) else tidy(picture)
+        elif not is_file and original in tahoe.items:
+            continue  # Tahoe already draws it
+        elif match := tahoe.find(names):
+            job["name"] = match
+            job["tahoe"] = True
+        else:
+            source = own_icon(original)
+            if source is None or BASE in source.parts:
+                continue  # no picture, or a Tahoe one already (media-flash)
+            job["source"] = str(source)
+            shared = not is_file and "/apps/" not in str(source) and source.parent.name != "pixmaps"
+            job["name"] = (PREFIX + tidy(desktop_id[:-len(".desktop")]) if shared
+                           else original if not is_file else PREFIX + tidy(Path(original).stem))
+        jobs.append(job)
+    return jobs
+
+
+# --- Pictures to Tahoe tiles -----------------------------------------------
+
+def render(path: Path, size: int):
+    from PIL import Image
+    if path.suffix in (".svg", ".svgz"):
+        png = subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "--keep-aspect-ratio", str(path)],
+                             capture_output=True, check=True).stdout
+        import io
+        image = Image.open(io.BytesIO(png))
+    else:
+        image = Image.open(path)
+        if path.suffix == ".icns":
+            width, height, scale = max(image.info["sizes"], key=lambda s: s[0] * s[2])
+            image.size = (width, height)
+            image.load(scale=scale)
+    image = image.convert("RGBA")
+    canvas = Image.new("RGBA", (size, size))
+    image.thumbnail((size, size), Image.LANCZOS) if max(image.size) > size else None
+    if max(image.size) < size:
+        factor = size / max(image.size)
+        image = image.resize((round(image.width * factor), round(image.height * factor)), Image.LANCZOS)
+    canvas.alpha_composite(image, ((size - image.width) // 2, (size - image.height) // 2))
+    return canvas
+
+
+def squircle(size: int, side: int):
+    """Tahoe's tile outline (a superellipse), antialiased."""
+    from PIL import Image, ImageDraw
+    scale = 4
+    big = Image.new("L", (size * scale, size * scale))
+    half = side * scale / 2
+    centre = size * scale / 2
+    points = []
+    for step in range(720):
+        import math
+        t = step / 720 * 2 * math.pi
+        c, s = math.cos(t), math.sin(t)
+        points.append((centre + half * math.copysign(abs(c) ** 0.4, c),
+                       centre + half * math.copysign(abs(s) ** 0.4, s)))
+    ImageDraw.Draw(big).polygon(points, fill=255)
+    return big.resize((size, size), Image.LANCZOS)
+
+
+def tahoe_tile(path: Path):
+    """512 px, tile at Tahoe's 56 of 64 px, like the icons Tahoe draws."""
+    from PIL import Image, ImageChops, ImageDraw
+    size, side = 1024, 896
+    if path.suffix == ".icns":
+        # Apple's grid: the tile is 824 of 1024, art may overhang it.
+        image = render(path, 1024)
+        if image.getpixel((0, 0))[3] > 200:  # an opaque square behind the tile
+            for corner in ((0, 0), (1023, 0), (0, 1023), (1023, 1023)):
+                ImageDraw.floodfill(image, corner, (0, 0, 0, 0), thresh=40)
+            box = image.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+            tile = image.crop(box).resize((824, 824), Image.LANCZOS)
+            image = Image.new("RGBA", (1024, 1024))
+            image.alpha_composite(tile, (100, 100))
+        span = 1024 * 824 / side
+        offset = (1024 - span) / 2
+        return image.transform((512, 512), Image.EXTENT, (offset, offset, offset + span, offset + span),
+                               Image.BICUBIC)
+    image = render(path, size)
+    alpha = image.getchannel("A")
+    box = alpha.point(lambda v: 255 if v > 128 else 0).getbbox()
+    if box is None:
+        raise ValueError("empty icon")
+    width, height = box[2] - box[0], box[3] - box[1]
+    filled = sum(alpha.crop(box).point(lambda v: 255 if v > 128 else 0).histogram()[255:]) / (width * height)
+    mask = squircle(size, side)
+    if abs(width - height) < .06 * max(width, height) and min(width, height) > .6 * size and filled > .86:
+        # Already a full tile: reshape it into the squircle.
+        art = image.crop(box).resize((side, side), Image.LANCZOS)
+        tile = Image.new("RGBA", (size, size))
+        tile.alpha_composite(art, ((size - side) // 2, (size - side) // 2))
+        tile.putalpha(ImageChops.darker(tile.getchannel("A"), mask))
+    else:
+        # Anything else sits on a light tile, as macOS 26 shows old icons.
+        top, bottom = (250, 250, 252), (232, 232, 237)
+        tile = Image.new("RGBA", (size, size))
+        paint = ImageDraw.Draw(tile)
+        for y in range(size):
+            f = y / (size - 1)
+            paint.line([(0, y), (size, y)], fill=tuple(round(a + (b - a) * f) for a, b in zip(top, bottom)) + (255,))
+        tile.putalpha(mask)
+        art = image.crop(box)
+        fit = side * .66 / max(width, height)
+        art = art.resize((max(1, round(width * fit)), max(1, round(height * fit))), Image.LANCZOS)
+        tile.alpha_composite(art, ((size - art.width) // 2, (size - art.height) // 2))
+    return tile.resize((512, 512), Image.LANCZOS)
+
+
+# --- Generating and installing ---------------------------------------------
+
+def generate(jobs: list[dict], work: Path) -> Path:
+    sys.path.insert(0, str(SRC / "src/scripts"))
+    import icon_toolset
+    from accent_colors import COLORS
+    staging = work / "staging" / icon_toolset.BASE / "apps/scalable"
+    staging.mkdir(parents=True)
+    for job in jobs:
+        tahoe_tile(Path(job["source"])).save(staging / (job["name"] + ".png"))
+    out = work / "generated"
+    icon_toolset.installer_library(work / "staging", out,
+                                   [(style, COLORS["blue"], label) for style, label in STYLES],
+                                   icons=[job["name"] for job in jobs], shared_tint=True,
+                                   workers=max(1, min(8, len(os.sched_getaffinity(0)))))
+    # The plain base theme (Tahoe's "keep my icons" fallback) gets the tiles.
+    for theme, label in ((BASE, "Regular-Light"), (BASE + "-dark", "Regular-Dark")):
+        target = out / theme / "apps/scalable"
+        target.mkdir(parents=True)
+        for file in (out / f"{BASE}-{label}/apps/256").iterdir():
+            shutil.copyfile(file.resolve(), target / file.name)
+    return out
+
+
+def install(generated: Path | None) -> None:
+    """Swap each theme's MangoOS icons for the new set, keeping nothing stale."""
+    themes = DATA / "icons"
+    names = {p.name for p in generated.iterdir()} if generated else set()
+    for folder in themes.glob(BASE + "*"):
+        if (folder / MANIFEST).is_file():
+            names.add(folder.name)
+    for name in sorted(names):
+        dest = themes / name
+        manifest = dest / MANIFEST
+        old = json.loads(manifest.read_text()) if manifest.is_file() else {"files": []}
+        for file in old.get("files", []):
+            path = dest / file
+            if path.is_symlink() or path.is_file():
+                path.unlink()
+        files, painted = [], []
+        source = generated / name if generated else None
+        if source and source.is_dir():
+            for path in sorted(source.rglob("*")):
+                if path.is_dir() or path.parent.name not in ("256", "scalable"):
+                    continue
+                relative = path.relative_to(source)
+                target = dest / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink() or target.exists():
+                    target.unlink()
+                shutil.copyfile(path.resolve(), target)
+                files.append(str(relative))
+                if path.suffix == ".svg" and path.read_bytes()[:40].startswith(b'<svg class="mac-tahoe-paint-'):
+                    painted.append(path.name)
+        if files:
+            manifest.write_text(json.dumps({"files": files, "painted": painted}, indent=1) + "\n")
+        elif manifest.is_file():
+            manifest.unlink()
+        if (dest / "index.theme").is_file():
+            subprocess.run(["gtk-update-icon-cache", "-f", "-q", "-t", str(dest)], check=False)
+        else:
+            # A partial theme folder: a cache here would hide icons from GTK.
+            (dest / "icon-theme.cache").unlink(missing_ok=True)
+            try:
+                dest.rmdir() if not any(dest.iterdir()) else None
+            except OSError:
+                pass
+
+
+def point_launchers(jobs: list[dict]) -> None:
+    """Launchers whose Icon= can't find the new icon get pointed at it."""
+    apps = DATA / "applications"
+    apps.mkdir(parents=True, exist_ok=True)
+    backup = STATE / "launchers"
+    wanted = {job["id"]: job for job in jobs}
+    for desktop_id, (path, entry) in launchers().items():
+        job = wanted.get(desktop_id)
+        mine = MARKER in entry
+        if job is None or job["name"] == job["original"]:
+            if mine:  # no longer needed: put the launcher back
+                saved = backup / desktop_id
+                if path.parent == apps and saved.is_file():
+                    shutil.copyfile(saved, path)
+                    saved.unlink()
+                elif path.parent == apps:
+                    path.unlink()
+            continue
+        if entry.get("Icon") == job["name"] and mine:
+            continue
+        if path.parent == apps and not mine:
+            backup.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, backup / desktop_id)
+        section, out = None, []
+        for line in path.read_text(errors="replace").splitlines(keepends=True):
+            stripped = line.strip()
+            indent = line[:len(line) - len(line.lstrip())]
+            if stripped.startswith("["):
+                section = stripped
+                out.append(line)
+                if section == "[Desktop Entry]" and not mine:
+                    out.append(f"{indent}{MARKER}={job['original']}\n")
+            elif section == "[Desktop Entry]" and stripped.startswith("Icon="):
+                out.append(f"{indent}Icon={job['name']}\n")
+            else:
+                out.append(line)
+        target = apps / desktop_id
+        tmp = target.with_name(f".{desktop_id}.mangoos")
+        tmp.write_text("".join(out))
+        os.chmod(tmp, path.stat().st_mode & 0o777 or 0o644)
+        tmp.replace(target)
+    subprocess.run(["update-desktop-database", str(apps)], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def fingerprint(jobs: list[dict]) -> str:
+    parts = [VERSION]
+    for file in ("icon_materials.py", "icon_toolset.py", "icon_palette.py"):
+        path = SRC / "src/scripts" / file
+        parts.append(f"{file}:{path.stat().st_mtime_ns if path.exists() else 0}")
+    for job in jobs:
+        source = Path(job.get("source", ""))
+        stamp = source.stat().st_mtime_ns if job.get("source") and source.exists() else 0
+        parts.append(f"{job['id']}|{job['name']}|{job.get('source')}|{stamp}")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def main(argv: list[str]) -> int:
+    if os.environ.get("MANGOOS_APP_ICONS") == "0":
+        return 0
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    jobs = plan()
+    if argv[:1] == ["--list"]:
+        for job in jobs:
+            how = "Tahoe icon" if job.get("tahoe") else "made from " + job["source"]
+            print(f"{job['id']}: {job['name']} ({how})")
+        return 0
+    if not (SRC / "src/scripts/icon_toolset.py").is_file():
+        sys.exit(f"Tahoe's icon generator is missing ({SRC})")
+    STATE.mkdir(parents=True, exist_ok=True)
+    stamp = STATE / "fingerprint"
+    current = fingerprint(jobs)
+    if argv[:1] != ["--force"] and stamp.is_file() and stamp.read_text() == current:
+        return 0
+    made = [job for job in jobs if not job.get("tahoe")]
+    good = []
+    for job in made:
+        try:
+            tahoe_tile(Path(job["source"]))
+            good.append(job)
+        except Exception as error:  # one broken picture must not stop the rest
+            print(f"{job['id']}: skipped ({error})", file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix="mangoos-app-icons-") as work:
+        install(generate(good, Path(work)) if good else None)
+    point_launchers([job for job in jobs if job.get("tahoe") or job in good])
+    stamp.write_text(current)
+    # Tinted colour copies and the running desktop pick the icons up.
+    tool = shutil.which("mangoos-appearance") or "/usr/libexec/mangoos-appearance"
+    if Path(tool).exists():
+        subprocess.run([tool, "icons-changed"], check=False)
+    print(f"MangoOS app icons: {len(good)} made, {len(jobs) - len(made)} from Tahoe")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

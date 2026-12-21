@@ -4,6 +4,13 @@ its own settings app, applied with Tahoe's own code so both stay in step.
 
   mangoos-appearance get                       JSON of the current choices
   mangoos-appearance icons regular|dark|clear|glass
+  mangoos-appearance color auto|blue|purple|pink|red|orange|yellow|green|gray
+                                               Tinted icons' colour (auto: the accent's)
+  mangoos-appearance icon-appearance auto|light|dark
+                                               Clear and Tinted icons: light, dark or
+                                               following the appearance
+  mangoos-appearance accent-changed            Settings changed the accent colour
+  mangoos-appearance icons-changed             mangoos-app-icons made new app icons
   mangoos-appearance glass clear|tinted|official|water
   mangoos-appearance controls flat|glassy      window buttons
   mangoos-appearance buttons left|right        which side they are on
@@ -70,6 +77,13 @@ def reconfigure_kwin() -> None:
 
 def mode() -> str:
     """light or dark, as the theme is now."""
+    state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+    try:
+        applied = json.loads((state / "mac-tahoe-liquid-kde/appearance.json").read_text()).get("applied")
+        if applied in ("light", "dark"):
+            return applied
+    except (OSError, ValueError, AttributeError):
+        pass
     scheme = kread("kdeglobals", "General", "ColorScheme")
     return "light" if scheme.endswith("Light") else "dark"
 
@@ -116,11 +130,15 @@ def remembered(key: str, default: str) -> str:
 # ── reading ──────────────────────────────────────────────────────────────
 def current() -> dict:
     icon_theme = kread("kdeglobals", "Icons", "Theme")
-    icons = "regular"
-    for style in ("glass", "clear", "dark", "regular"):
-        if f"-Icons-{style.title()}" in icon_theme:
-            icons = style
-            break
+    # The theme's name says the style; Tahoe's plain light/dark sets (what a
+    # light/dark switch writes before a style is saved) don't, so then the
+    # saved choice does.
+    icons = next((style for style in ("glass", "clear", "dark", "regular")
+                  if f"-Icons-{style.title()}" in icon_theme), None)
+    if icons is None:
+        icons = remembered("icons", "regular")
+        if icons not in ("regular", "dark", "clear", "glass"):
+            icons = "regular"
     preset = kread("kwinrc", "Effect-liquidglass", "MaterialPreset", "1")
     tint = kread("kwinrc", "Effect-liquidglass", "BackingTint", "0")
     glass = {"2": "official", "3": "water"}.get(preset, "tinted" if tint == "1" else "clear")
@@ -128,6 +146,8 @@ def current() -> dict:
     left = kread("kwinrc", "org.kde.kdecoration2", "ButtonsOnLeft", "XIA")
     return {
         "icons": icons,
+        "color": remembered("color_choice", "auto"),
+        "icon_appearance": remembered("icon_appearance", "auto"),
         "glass": glass,
         "controls": "glassy" if "MacGoldenGate" in theme else "flat",
         "buttons": "left" if "X" in left else "right",
@@ -138,6 +158,152 @@ def current() -> dict:
 
 
 # ── applying ─────────────────────────────────────────────────────────────
+def icon_dirs() -> list[Path]:
+    system = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [DATA / "icons", HOME / ".icons"] + [Path(d) / "icons" for d in system.split(":") if d]
+
+
+def icon_theme_installed(name: str) -> bool:
+    return any((d / name / "index.theme").is_file() for d in icon_dirs())
+
+
+def icon_theme_dir(name: str) -> Path | None:
+    return next((d / name for d in icon_dirs() if (d / name / "index.theme").is_file()), None)
+
+
+ICON_COLORS = ("blue", "purple", "pink", "red", "orange", "yellow", "green", "gray")
+TINT_MARK = ".mangoos-tint"
+
+
+def build_tinted(color: str) -> None:
+    """Tinted icons in a colour other than blue. Each Tinted icon holds all
+    eight colours and the first bytes of the file pick one; Tahoe changes
+    them in place, which the image's read-only icons don't allow. So the
+    colour gets its own theme in the home folder: reflinked copies (almost
+    no disk space on btrfs) of just the colourable icons, inheriting the
+    rest. Tahoe's light/dark switcher already looks there for it."""
+    from accent_colors import ICON_PAINT_PREFIX, ICON_PAINT_IDS
+    themes = DATA / "icons"
+    # Only one colour at a time: drop the ones MangoOS made before.
+    for old in themes.glob("MacTahoeLiquidKde-Icons-Glass-*-*"):
+        if (old / TINT_MARK).is_file() and not old.name.startswith(f"MacTahoeLiquidKde-Icons-Glass-{color.title()}-"):
+            shutil.rmtree(old)
+    if color == "blue":
+        return
+    paint = ICON_PAINT_IDS[color]
+    offset = len(ICON_PAINT_PREFIX)
+    for mode in ("Light", "Dark"):
+        parent_name = f"MacTahoeLiquidKde-Icons-Glass-{mode}"
+        parent = icon_theme_dir(parent_name)
+        if parent is None or not (parent / "paint-files.json").is_file():
+            sys.exit(f"{parent_name} has no colourable icons")
+        name = f"MacTahoeLiquidKde-Icons-Glass-{color.title()}-{mode}"
+        dest = themes / name
+        # Icons mangoos-app-icons made for apps Tahoe doesn't know.
+        extra_dir = themes / parent_name
+        extra_list = extra_dir / "mangoos-app-icons.json"
+        extra = json.loads(extra_list.read_text()).get("painted", []) if extra_list.is_file() else []
+        stamp = (f"{parent}:{(parent / 'paint-files.json').stat().st_mtime_ns}:{color}"
+                 f":{extra_list.stat().st_mtime_ns if extra_list.is_file() else 0}")
+        if (dest / TINT_MARK).is_file() and (dest / TINT_MARK).read_text() == stamp:
+            continue
+        work = themes / f".{name}.new"
+        shutil.rmtree(work, ignore_errors=True)
+        (work / "apps/256").mkdir(parents=True)
+        files = json.loads((parent / "paint-files.json").read_text())
+        sources = {file: parent / "apps/256" / file for file in files}
+        sources.update({file: extra_dir / "apps/256" / file for file in extra})
+        files = sorted(set(files) | set(extra))
+        for file in files:
+            if Path(file).name != file or not file.endswith(".svg") or not sources[file].is_file():
+                continue
+            target = work / "apps/256" / file
+            subprocess.run(["cp", "--reflink=auto", str(sources[file]), str(target)], check=True)
+            with open(target, "r+b") as stream:
+                head = stream.read(offset + 1)
+                if head.startswith(ICON_PAINT_PREFIX):
+                    stream.seek(offset)
+                    stream.write(paint)
+        # Most names are links to those icons (steam.svg -> 10B4_steam.0.svg).
+        painted = set(files)
+        for link in (parent / "apps/256").iterdir():
+            if link.is_symlink():
+                target = os.readlink(link)
+                if "/" not in target and target in painted:
+                    (work / "apps/256" / link.name).symlink_to(target)
+        (work / "index.theme").write_text(
+            f"[Icon Theme]\nName={name}\nInherits={parent_name},MacTahoeLiquidKde-Icons,hicolor,breeze\n"
+            "FollowsColorScheme=true\nDirectories=apps/256\n\n"
+            "[apps/256]\nSize=256\nType=Scalable\nMinSize=32\nMaxSize=512\nContext=Applications\n")
+        (work / TINT_MARK).write_text(stamp)
+        shutil.rmtree(dest, ignore_errors=True)
+        work.rename(dest)
+
+
+# macOS's accent colours (System Settings' swatches) and their Tinted icons.
+ACCENT_ICON_COLORS = {
+    (0, 122, 255): "blue", (165, 80, 167): "purple", (247, 79, 158): "pink", (255, 82, 87): "red",
+    (247, 130, 27): "orange", (255, 198, 0): "yellow", (98, 186, 70): "green", (140, 140, 140): "gray",
+}
+
+
+def accent_icon_color() -> str:
+    """Automatic: the Tinted colour nearest the accent (none set: blue)."""
+    raw = kread("kdeglobals", "General", "AccentColor")
+    try:
+        rgb = tuple(int(v) for v in raw.split(",")[:3])
+    except ValueError:
+        return "blue"
+    if len(rgb) != 3:
+        return "blue"
+    return min(ACCENT_ICON_COLORS.items(), key=lambda item: sum((a - b) ** 2 for a, b in zip(item[0], rgb)))[1]
+
+
+def set_color(choice: str) -> None:
+    remember("color_choice", choice)
+    color = accent_icon_color() if choice == "auto" else choice
+    remember("color", color)
+    build_tinted(color)
+    if remembered("icons", "regular") == "glass":
+        set_icons("glass", force=True)
+
+
+def set_icons(style: str, force: bool = False) -> None:
+    """Default, Dark, Clear or Tinted app icons. MangoOS ships every set in
+    the image (/usr/share/icons), so this picks one rather than running
+    Tahoe's per-user icon installer, which refuses the home folder on an
+    atomic system (/home is a link to /var/home). The choice is saved where
+    Tahoe's light/dark switcher reads it, so Clear and Tinted follow
+    light/dark and every style survives each switch."""
+    import theme_switch
+    options = dict(theme_switch._installer_options())
+    options["icons"] = style
+    # Clear and Tinted come light or dark, or follow the appearance (Auto),
+    # as in macOS; Tahoe's switcher reads the same saved choice.
+    if options.get("icon_appearance") not in ("auto", "light", "dark"):
+        options["icon_appearance"] = "auto"
+    variant = theme_switch.icon_appearance(options)
+    variant = mode() if variant == "auto" else variant
+    label = style.title()
+    color = options.get("color", "blue")
+    if style == "glass" and color in ICON_COLORS and color != "blue":
+        if not (DATA / "icons" / f"MacTahoeLiquidKde-Icons-Glass-{color.title()}-{variant.title()}" / TINT_MARK).is_file():
+            build_tinted(color)
+        label += "-" + color.title()
+    name = f"MacTahoeLiquidKde-Icons-{label}-{variant.title()}"
+    if not icon_theme_installed(name):
+        sys.exit(f"icon theme {name} is not installed")
+    remember("icons", style)
+    remember("icon_appearance", options.get("icon_appearance", "auto"))
+    if kread("kdeglobals", "Icons", "Theme") == name and not force:
+        return
+    # Cross-fade the old icons into the new ones, as Tahoe's Settings does.
+    qdbus("org.kde.KWin", "/org/kde/KWin/BlendChanges", "org.kde.KWin.BlendChanges.start", "300")
+    kwrite("kdeglobals", "Icons", "Theme", name)
+    theme_switch.flush_icon_caches()
+    theme_switch.refresh_icons_live()
+
+
 def set_personalization(key: str, value: str) -> None:
     """Icons and button side: what Tahoe's own Settings applies live."""
     import personalization_settings
@@ -146,9 +312,15 @@ def set_personalization(key: str, value: str) -> None:
 
 def set_glass(choice: str) -> None:
     from installer_choices import GLASS_PRESETS
-    # Liquid Glass's "Clear" is Tahoe's classic material.
-    tahoe = {"clear": "classic"}.get(choice, choice)
-    preset = next(p for p in GLASS_PRESETS if p["choice"] == tahoe)
+    # Tahoe's names for the materials: Clear and Tinted are its frosted glass
+    # (preset 1) without and with the backing tint; Official is its normal
+    # glass (2). Older Tahoe releases called them classic and official.
+    names = {"clear": ("frosted", "classic"), "tinted": ("frosted", "classic", "tinted"),
+             "official": ("normal", "official"), "water": ("water",)}[choice]
+    preset = next((p for name in names for p in GLASS_PRESETS if p["choice"] == name), None)
+    if preset is None:
+        sys.exit(f"Tahoe has no {choice} glass")
+    tint = {"clear": 0, "tinted": 1}.get(choice, preset["variant"])
     values = preset["values"]
     components = {"general": dict(values)}
     for name, overrides in preset.get("components", {}).items():
@@ -156,7 +328,7 @@ def set_glass(choice: str) -> None:
     for key, value in values.items():
         kwrite("kwinrc", "Effect-liquidglass", key, str(value).lower() if isinstance(value, bool) else str(value))
     kwrite("kwinrc", "Effect-liquidglass", "ComponentMaterials", json.dumps(components, separators=(",", ":")))
-    kwrite("kwinrc", "Effect-liquidglass", "BackingTint", str(preset["variant"]))
+    kwrite("kwinrc", "Effect-liquidglass", "BackingTint", str(tint))
     # The selector last, as Tahoe does: a failed write can't announce it.
     kwrite("kwinrc", "Effect-liquidglass", "MaterialPreset", str(preset["value"]))
     qdbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "liquidglass")
@@ -205,11 +377,28 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] == "get":
         print(json.dumps(current()))
         return 0
+    if argv == ["accent-changed"]:
+        argv = ["accent-changed", ""]
+    if argv == ["icons-changed"]:
+        # mangoos-app-icons made or removed app icons: recolour and refresh.
+        import theme_switch
+        build_tinted(remembered("color", "blue"))
+        theme_switch.flush_icon_caches()
+        theme_switch.refresh_icons_live()
+        return 0
     if len(argv) != 2:
         sys.exit(__doc__)
     what, value = argv
     if what == "icons" and value in ("regular", "dark", "clear", "glass"):
-        set_personalization("icons", value)
+        set_icons(value)
+    elif what == "color" and (value in ICON_COLORS or value == "auto"):
+        set_color(value)
+    elif what == "accent-changed":
+        if remembered("color_choice", "auto") == "auto":
+            set_color("auto")
+    elif what == "icon-appearance" and value in ("auto", "light", "dark"):
+        remember("icon_appearance", value)
+        set_icons(remembered("icons", "regular"))
     elif what == "buttons" and value in ("left", "right"):
         set_personalization("button_position", value)
     elif what == "glass" and value in ("clear", "tinted", "official", "water"):

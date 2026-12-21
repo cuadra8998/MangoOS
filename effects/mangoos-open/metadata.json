@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Window Open/Close Animation",
+        "Description": "Windows open as on macOS 26: they pop in at once and spring from slightly smaller to full size. Closing has no animation.",
+        "EnabledByDefault": false,
+        "Id": "mangoos_open",
+        "License": "GPL",
+        "Name": "MangoOS Open"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "toplevel-open-close-animation",
+    "X-Plasma-API": "javascript"
+}

@@ -206,6 +206,14 @@ PATCHES = [
      "bool AppMenuModel::enableGenericMenu() const { return m_enableGenericMenu; }"),
     # The app's own name menu leaves the menu list: Tahoe 0.108 builds rows,
     # data, updates and activation from presentationActions().
+    # MangoOS's Finder is called Pantry (its launcher, its windows): the menu
+    # bar names it so on the desktop and over file windows, as macOS says
+    # Finder there.
+    ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "menu bar says Pantry",
+     '        return showingFinder() ? i18n("Finder") : QString();\n'
+     '    if (isFilesWindow(idx)) return i18n("Finder");\n',
+     '        return showingFinder() ? QStringLiteral("Pantry") : QString();  // MangoOS\n'
+     '    if (isFilesWindow(idx)) return QStringLiteral("Pantry");\n'),
     ("offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/appmenumodel.cpp", "app menu under the app name (menus)",
      "    auto actions = m_menu->actions();\n    actions.removeOne(applicationHelp());\n",
      "    auto actions = m_menu->actions();\n    if (appMenuOffset()) actions.removeFirst();  // MangoOS: under the app name\n    actions.removeOne(applicationHelp());\n"),
@@ -335,32 +343,6 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (button)",
      "        CompactRepresentation { }\n",
      "        CompactRepresentation { visible: !kicker.hideButton }\n"),
-    # macOS's tinted menu bar: the wallpaper under it, very widely blurred,
-    # 0.87 as bright and 1.15 as saturated (measured on macOS 26), as a
-    # band with a flat lower edge; light text on it until the bar is light.
-    # The panel ink samples it (16 colours across); the menu paints them.
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/launcher/panelwallpaper.cpp', 'menu bar tint: includes',
-     '#include <limits>\n',
-     '#include <limits>\n#include <algorithm>\n#include <array>\n#include <cmath>\n'),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/launcher/panelwallpaper.cpp', 'menu bar tint: property',
-     '    Q_PROPERTY(quint64 revision READ revision NOTIFY changed)\npublic:\n    PanelInk(',
-     '    Q_PROPERTY(quint64 revision READ revision NOTIFY changed)\n    Q_PROPERTY(QVariantList barColors READ barColors NOTIFY changed)\npublic:\n    PanelInk('),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/launcher/panelwallpaper.cpp', 'menu bar tint: getter',
-     '    QColor baseForeground() const { return m_foreground; }\n',
-     '    QColor baseForeground() const { return m_foreground; }\n    QVariantList barColors() const { return m_barColors; }\n'),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/launcher/panelwallpaper.cpp', 'menu bar tint: member',
-     '    QColor m_foreground = Qt::black;\n',
-     '    QColor m_foreground = Qt::black;\n    QVariantList m_barColors;\n'),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.taskmanager/launcher/panelwallpaper.cpp', 'menu bar tint: sampling',
-     '        double light = 0;\n        int count = 0;\n        const QRectF band(panel.x(), panel.y() + panel.height() / 2., panel.width(), 1);\n        GlassInk::zonePoints(band, 15, [&](QPointF point) {\n            const auto color = pixel(point);\n            if (color.isValid()) {\n                light += GlassInk::luminance(color);\n                ++count;\n            }\n        });\n        if (!count) return;\n        const QColor requested = GlassInk::isLightInk(light / count) ? Qt::black : Qt::white;\n',
-     "        // MangoOS: macOS's menu bar. Its tint is the wallpaper under and just\n        // below it, blurred very widely, a shade darker and richer: 16 colours\n        // across, each a linear-light average three segments wide. Measured\n        // on macOS 26: 0.87 as bright and 1.15 as saturated as the wallpaper.\n        constexpr int segments = 16, perSegment = 4, columns = segments * perSegment, rows = 6;\n        const auto linear = [](double x) { return x <= .04045 ? x / 12.92 : std::pow((x + .055) / 1.055, 2.4); };\n        const auto encode = [](double x) {\n            x = std::clamp(x, 0., 1.);\n            return x <= .0031308 ? 12.92 * x : 1.055 * std::pow(x, 1 / 2.4) - .055;\n        };\n        std::array<std::array<double, 3>, columns> cells{};\n        std::array<int, columns> counts{};\n        for (int c = 0; c < columns; ++c) {\n            for (int r = 0; r < rows; ++r) {\n                const QPointF point(panel.x() + (c + .5) * panel.width() / columns,\n                                    panel.y() + (r + .5) * panel.height() * 3. / rows);\n                const auto color = pixel(point);\n                if (!color.isValid()) continue;\n                cells[c][0] += linear(color.redF());\n                cells[c][1] += linear(color.greenF());\n                cells[c][2] += linear(color.blueF());\n                ++counts[c];\n            }\n        }\n        QVariantList bar;\n        double light = 0;\n        for (int s = 0; s < segments; ++s) {\n            std::array<double, 3> sum{};\n            int n = 0;\n            const int centre = s * perSegment + perSegment / 2;\n            for (int c = std::max(0, centre - 6); c < std::min(columns, centre + 6); ++c) {\n                for (int k = 0; k < 3; ++k) sum[k] += cells[c][k];\n                n += counts[c];\n            }\n            if (!n) return;\n            QColor color = QColor::fromRgbF(encode(sum[0] / n), encode(sum[1] / n), encode(sum[2] / n));\n            float hue, saturation, value, alpha;\n            color.getHsvF(&hue, &saturation, &value, &alpha);\n            color = QColor::fromHsvF(std::max(hue, 0.f), std::min(1.f, saturation * 1.15f), value * .87f);\n            bar.append(color);\n            light += GlassInk::luminance(color);\n        }\n        if (bar != m_barColors) {\n            m_barColors = bar;\n            samplesChanged();\n        }\n        // macOS keeps light text on its tinted bar until the bar itself is\n        // light, well past the equal-contrast point (white at 0.23 on macOS 26).\n        const QColor requested = light / segments > .3 ? Qt::black : Qt::white;\n"),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/main.qml', 'menu bar tint: no scrim on the tinted bar',
-     '        readonly property real shadowStrength: menuInk.foreground.hslLightness > 0.5 ? 0.128 : 0\n',
-     '        readonly property real shadowStrength: menuInk.foreground.hslLightness > 0.5 && !macBar.visible ? 0.128 : 0\n'),
-    ('offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/main.qml', 'menu bar tint: the bar',
-     '        Repeater {\n            model: barTint.cornerExtent > 0 ? 2 : 0\n',
-     "        // MangoOS: macOS's tinted menu bar, under the scrim and the applets:\n        // the wallpaper under it, widely blurred (16 colours from the panel\n        // ink, blended across the width).\n        Item {\n            id: macBar\n            anchors.fill: parent\n            z: -1\n            readonly property var colors: {\n                const source = menuInk.panelSource;\n                if (!source) return [];\n                source.revision;\n                return source.barColors ?? [];\n            }\n            visible: colors.length > 1\n            Repeater {\n                model: macBar.colors.length + 1\n                delegate: Rectangle {\n                    required property int index\n                    readonly property int count: macBar.colors.length\n                    readonly property real step: macBar.width / count\n                    x: index === 0 ? 0 : (index - 0.5) * step\n                    width: index === 0 || index === count ? step / 2 : step\n                    height: macBar.height\n                    gradient: Gradient {\n                        orientation: Gradient.Horizontal\n                        GradientStop { position: 0; color: macBar.colors[Math.max(0, index - 1)] }\n                        GradientStop { position: 1; color: macBar.colors[Math.min(count - 1, index)] }\n                    }\n                }\n            }\n        }\n\n        Repeater {\n            model: barTint.cornerExtent > 0 ? 2 : 0\n"),
-
     # About This Mac: macOS 26's glass, the wallpaper blurred to an even wash,
     # richer in colour (its red drained off the sky), behind the window's
     # near-black tint (AboutWindow.qml). The same in every glass preset.
@@ -534,6 +516,319 @@ PATCHES = [
      "    result.putalpha(ImageChops.darker(result.getchannel(\"A\"), original_alpha) if clear else original_alpha)\n",
      "    # MangoOS: Tinted keeps its translucent plate too, as Clear does.\n"
      "    result.putalpha(ImageChops.darker(result.getchannel(\"A\"), original_alpha))\n"),
+    # ---- MangoOS Spotlight as macOS 26 (from recordings) ----
+    # macOS 26 (dark): the search bar is one even smoky glass, not darker at the top.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: even glass bar',
+     '            surfaceGradient: popup.siriSurface ? siriInputGlass : popup.modeButtons && popup.dark ? inputGlass : null\n',
+     '            surfaceGradient: popup.siriSurface ? siriInputGlass : null   // MangoOS: even glass, as macOS 26\n'
+     '            painted: !popup.liquid\n'),
+    # A pane can leave its painting to the liquid shape (below) while keeping its glass.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: panes can hand their paint over',
+     '            property Gradient surfaceGradient: null\n',
+     '            property Gradient surfaceGradient: null\n'
+     '            property bool painted: true   // MangoOS\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: panes can hand their paint over (loader)',
+     '                sourceComponent: pane.circularCorners ? roundedGlass : shapedGlass\n',
+     '                sourceComponent: pane.circularCorners ? roundedGlass : shapedGlass\n'
+     '                visible: pane.painted\n'),
+
+    # Opening, as on macOS 26 (measured frame by frame from a recording, 30 fps):
+    # the bar fades in at full width from a little larger (0.1 s) and rests
+    # (0.3 s). Then (0.37 s) its end pulls back, a thin drip pushes out of it and
+    # swells into one lumpy blob, which pinches off the bar and beads into the
+    # four circles, joined by thinning bridges until they snap apart. The bar
+    # and the circles are drawn as one shape meanwhile (shaders/spotlightliquid.frag).
+    # Typing runs the same thing backwards: the circles flow into the bar.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (state)',
+     '    readonly property real chooserProgress: smartSearch ? 0 : Math.max(0, trailingControls)\n',
+     '    readonly property real chooserProgress: smartSearch ? 0 : Math.max(0, trailingControls)\n'
+     '    // MangoOS: the liquid opening of macOS 26 (see shaders/spotlightliquid.frag).\n'
+     '    property real intro: 1\n'
+     '    property real split: 1\n'
+     '    // A value along keyframes [[step, value], ...], straight between them.\n'
+     '    function track(keys, t) {\n'
+     '        if (t <= keys[0][0]) return keys[0][1];\n'
+     '        for (let i = 1; i < keys.length; ++i) {\n'
+     '            const a = keys[i - 1], b = keys[i];\n'
+     '            if (t <= b[0]) return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);\n'
+     '        }\n'
+     '        return keys[keys.length - 1][1];\n'
+     '    }\n'
+     '    readonly property int fullButtonSize: Math.max(0, Math.min(barHeight, Math.floor((surfaceWidth - 96) / modes.length) - 8))\n'
+     '    readonly property real liquidStep: split < 1 ? split : chooserProgress\n'
+     '    readonly property bool liquid: !smartSearch && !previewing && modes.length === 4 && fullButtonSize > 0\n'
+     '        && liquidStep < 1 && (split < 1 || liquidStep > 0)\n'
+     '    // Where the bar ends once the circles are out, and the room they take.\n'
+     '    readonly property real liquidSpan: modes.length * (fullButtonSize + 8)\n'
+     '    readonly property real liquidBar: canvas.width - liquidSpan\n'
+     '    readonly property real liquidBarRight: liquidBar + liquidSpan * track([[0, 1], [0.021, 0.967], [0.064, 0.73], [0.106, 0.428], [0.149, 0.3], [0.191, 0.15], [0.234, 0.02], [0.261, -0.082], [0.304, -0.085], [0.348, -0.071], [0.391, -0.049], [0.435, -0.025], [0.478, -0.009], [0.522, 0.002], [0.565, 0.005], [0.609, 0.006], [0.652, 0.005], [0.696, 0.005], [0.739, 0.002], [0.783, 0]], liquidStep)\n'
+     '    readonly property real liquidRadius: fullButtonSize / 2 * track([[0, 0.35], [0.174, 0.42], [0.217, 0.6], [0.26, 0.85], [0.304, 0.95], [0.348, 1]], liquidStep)\n'
+     '    readonly property real liquidLeft: liquidBar + track([[0, -0.4 * liquidSpan], [0.13, -0.25 * liquidSpan], [0.174, -0.18 * liquidSpan], [0.217, -0.1 * liquidSpan], [0.261, 8]], liquidStep)\n'
+     '    readonly property real liquidRight: liquidBar + liquidSpan * track([[0, 0], [0.13, 0.39], [0.174, 0.583], [0.217, 0.727], [0.261, 0.832], [0.304, 0.919], [0.348, 0.964], [0.391, 1.005], [0.435, 1.03], [0.478, 1.041], [0.522, 1.042], [0.565, 1.041], [0.609, 1.036], [0.652, 1.028], [0.696, 1.022], [0.739, 1.016], [0.783, 1.011], [0.826, 1.006], [0.87, 1.003], [0.913, 1.002], [0.957, 1]], liquidStep)\n'
+     '    // Once a circle pinches off it springs past its place and back, and comes\n'
+     '    // off stretched wide and rounds up: each a beat after the one before\n'
+     '    // (measured on macOS 26, frame by frame; offsets in circle pitches).\n'
+     '    readonly property var liquidOffsets: [\n'
+     '        track([[0.304, 0], [0.348, 0.056], [0.391, 0.019], [0.435, 0], [0.478, -0.003], [0.522, 0]], liquidStep),\n'
+     '        track([[0.348, 0], [0.391, 0.139], [0.435, 0.046], [0.478, 0], [0.522, -0.027], [0.565, -0.044], [0.609, -0.053], [0.652, -0.049], [0.696, -0.041], [0.739, -0.029], [0.783, -0.023], [0.826, -0.014], [0.913, -0.001], [1, 0]], liquidStep),\n'
+     '        track([[0.435, 0], [0.478, 0.053], [0.522, 0.018], [0.565, 0.003], [0.609, -0.016], [0.652, -0.023], [0.696, -0.028], [0.739, -0.03], [0.783, -0.027], [0.826, -0.021], [0.87, -0.019], [0.913, -0.012], [0.957, -0.007], [1, 0]], liquidStep),\n'
+     '        track([[0.478, 0], [0.522, -0.003], [0.565, -0.006], [0.609, -0.009], [0.739, -0.009], [0.783, -0.006], [0.826, -0.003], [0.913, -0.003], [0.957, 0]], liquidStep)\n'
+     '    ]\n'
+     '    readonly property var liquidStretch: [\n'
+     '        track([[0.304, 1], [0.348, 1.135], [0.391, 1.06], [0.435, 1.03], [0.478, 1.008], [0.522, 1]], liquidStep),\n'
+     '        track([[0.348, 1], [0.391, 1.158], [0.435, 1.06], [0.478, 1.045], [0.522, 1.045], [0.565, 1.03], [0.609, 1.023], [0.652, 1.008], [0.696, 1.008], [0.739, 1]], liquidStep),\n'
+     '        track([[0.435, 1], [0.478, 1.038], [0.609, 1.038], [0.652, 1.03], [0.696, 1.023], [0.739, 1.008], [0.783, 1.015], [0.826, 1]], liquidStep),\n'
+     '        track([[0.478, 1], [0.522, 1.008], [0.565, 1.015], [0.609, 1.023], [0.739, 1.023], [0.783, 1.015], [0.826, 1.008], [0.913, 1.008], [0.957, 1]], liquidStep)\n'
+     '    ]\n'
+     '    readonly property var liquidCenters: {\n'
+     '        const r = liquidRadius, step = Math.max(0, liquidRight - liquidLeft - 2 * r) / 3;\n'
+     '        return [0, 1, 2, 3].map(i => liquidLeft + r + i * step + liquidOffsets[i] * liquidSpan / 4);\n'
+     '    }\n'
+     '    readonly property real liquidBlend: fullButtonSize / 2 * track([[0, 1.2], [0.26, 1], [0.304, 0.8], [0.348, 0.6], [0.391, 0.4], [0.435, 0.25], [0.478, 0.12], [0.522, 0]], liquidStep)\n'
+     '    readonly property real liquidBarBlend: fullButtonSize / 2 * track([[0, 1.2], [0.217, 1], [0.26, 0.5], [0.29, 0]], liquidStep)\n'
+     '    // The circles pinch off one at a time, left to right (macOS 26: the first\n'
+     '    // lets go 3 frames before the second, the last 1 frame after that).\n'
+     '    readonly property var liquidGaps: [\n'
+     '        fullButtonSize / 2 * track([[0, 1.2], [0.26, 1], [0.304, 0.8], [0.33, 0.35], [0.348, 0]], liquidStep),\n'
+     '        fullButtonSize / 2 * track([[0, 1.2], [0.26, 1], [0.304, 0.8], [0.348, 0.45], [0.391, 0]], liquidStep),\n'
+     '        fullButtonSize / 2 * track([[0, 1.2], [0.26, 1], [0.304, 0.8], [0.348, 0.6], [0.391, 0.45], [0.435, 0.25], [0.478, 0]], liquidStep)\n'
+     '    ]\n'
+     '    readonly property real liquidTail: fullButtonSize / 2 * track([[0, 0.3], [0.13, 0.3], [0.174, 0.45], [0.217, 0.7], [0.26, 0.6], [0.304, 0.4], [0.348, 0.25], [0.391, 0]], liquidStep)\n'
+     '    // The glass behind the liquid shape: its bridges as capsules (each as thick\n'
+     '    // as the melted shape at its middle), besides the bar and the circles.\n'
+     '    readonly property var liquidBridges: {\n'
+     '        if (!liquid) return [];\n'
+     '        const out = [], c = liquidCenters, r = liquidRadius, k = liquidBlend, mid = barHeight / 2;\n'
+     '        const bridge = (x0, x1, half) => {\n'
+     '            if (half > 0.5 && x1 > x0) out.push({x: x0, y: mid - half, width: x1 - x0, height: 2 * half, radius: half});\n'
+     '        };\n'
+     '        const neck = (ra, d, blend) => Math.min(ra, Math.sqrt(Math.max(0, Math.pow(ra + blend / 4, 2) - d * d / 4)));\n'
+     '        bridge(c[0], c[3], liquidTail);\n'
+     '        for (let i = 0; i < 3; ++i) bridge(c[i], c[i + 1], neck(r, c[i + 1] - c[i], liquidGaps[i]));\n'
+     '        const end = liquidBarRight - mid;\n'
+     '        bridge(end, c[0], neck(Math.min(mid, r), c[0] - end, liquidBarBlend));\n'
+     '        return out;\n'
+     '    }\n'
+     '    readonly property real liquidIcons: liquid ? track([[0.348, 0], [0.478, 1]], liquidStep) : 1\n'
+     '    readonly property SequentialAnimation openAnimation: SequentialAnimation {\n'
+     '        NumberAnimation { target: popup; property: "intro"; from: 0; to: 1; duration: 100; easing.type: Easing.OutCubic }\n'
+     '        PauseAnimation { duration: 230 }\n'
+     '        NumberAnimation { target: popup; property: "split"; from: 0; to: 1; duration: 770 }\n'
+     '    }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (start)',
+     '        input.clear();\n        choosing = false;\n        position();\n        visible = true;\n',
+     '        input.clear();\n        choosing = false;\n        position();\n'
+     '        // MangoOS: the liquid opening (not for Siri, nor with animations off).\n'
+     '        const animate = !smart && kicker.switchDuration > 0 && !visible;\n'
+     '        intro = animate ? 0 : 1;\n'
+     '        split = animate ? 0 : 1;\n'
+     '        visible = true;\n'
+     '        if (animate) openAnimation.restart();\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (glass)',
+     '        surfaces: {\n            const regions = popup.previewing ? [previewPane.glassRegion] : field.visible ? [field.glassRegion] : [];\n',
+     '        surfaces: {\n            if (popup.intro < 0.4) return [];   // MangoOS: the glass appears with the bar\n'
+     '            const regions = popup.previewing ? [previewPane.glassRegion] : field.visible ? [field.glassRegion] : [];\n'
+     '            if (popup.liquid) for (const bridge of popup.liquidBridges) regions.push(bridge);\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (fade in)',
+     '        scale: popup.uiScale\n        transformOrigin: Item.TopLeft\n        id: canvas\n',
+     '        scale: popup.uiScale\n        transformOrigin: Item.TopLeft\n        id: canvas\n'
+     '        // MangoOS: the bar fades in stretched wide and squashed flat, and springs into shape.\n'
+     '        opacity: popup.intro\n'
+     '        transform: Scale {\n'
+     '            origin.x: canvas.width / 2; origin.y: popup.barHeight / 2\n'
+     '            xScale: 1 + 0.09 * (1 - popup.intro); yScale: 1 - 0.2 * (1 - popup.intro)\n'
+     '        }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (field)',
+     '                : canvas.width - buttons.count * (popup.modeButtonSize + popup.modeButtonGap)\n',
+     '                : popup.liquid ? popup.liquidBarRight : canvas.width - buttons.count * (popup.modeButtonSize + popup.modeButtonGap)\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (circles)',
+     '                x: field.width + popup.modeButtonGap + index * (width + popup.modeButtonGap)\n'
+     '                y: Math.round((popup.barHeight - height) / 2)\n'
+     '                width: popup.modeButtonSize; height: width\n',
+     '                x: popup.liquid ? popup.liquidCenters[index] - popup.liquidRadius * popup.liquidStretch[index] : field.width + popup.modeButtonGap + index * (width + popup.modeButtonGap)\n'
+     '                y: (popup.barHeight - height) / 2\n'
+     '                width: popup.liquid ? 2 * popup.liquidRadius * popup.liquidStretch[index] : popup.modeButtonSize; height: popup.liquid ? 2 * popup.liquidRadius : width\n'
+     '                painted: !popup.liquid\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (icons)',
+     '                    scale: Math.min(popup.chooserProgress, button.width / width)\n',
+     '                    scale: Math.min(popup.chooserProgress, button.width / width)\n'
+     '                    opacity: popup.liquidIcons\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: liquid opening (shape)',
+     '        GlassPane {\n            id: body\n',
+     '        // MangoOS: while Spotlight opens, and while the circles flow back in as\n'
+     '        // you type, the bar and the circles are one liquid shape.\n'
+     '        ShaderEffect {\n'
+     '            visible: popup.liquid\n'
+     '            width: canvas.width; height: popup.barHeight\n'
+     '            readonly property size size: Qt.size(width, height)\n'
+     '            readonly property real barRight: popup.liquidBarRight\n'
+     '            readonly property real barHeight: popup.barHeight\n'
+     '            readonly property vector4d centers: Qt.vector4d(popup.liquidCenters[0], popup.liquidCenters[1], popup.liquidCenters[2], popup.liquidCenters[3])\n'
+     '            readonly property real radius: popup.liquidRadius\n'
+     '            readonly property vector4d stretch: Qt.vector4d(popup.liquidStretch[0], popup.liquidStretch[1], popup.liquidStretch[2], popup.liquidStretch[3])\n'
+     '            readonly property real blend: popup.liquidBlend\n'
+     '            readonly property vector4d gaps: Qt.vector4d(popup.liquidGaps[0], popup.liquidGaps[1], popup.liquidGaps[2], 0)\n'
+     '            readonly property real barBlend: popup.liquidBarBlend\n'
+     '            readonly property real tail: popup.liquidTail\n'
+     '            readonly property real rimWidth: field.rimWidth\n'
+     '            readonly property real pixel: 1 / Math.max(0.1, popup.uiScale * Screen.devicePixelRatio)\n'
+     '            readonly property vector4d fill: Qt.vector4d(field.fill.r, field.fill.g, field.fill.b, field.fill.a)\n'
+     '            readonly property vector4d rim: Qt.vector4d(popup.rimIdle.r, popup.rimIdle.g, popup.rimIdle.b, popup.rimIdle.a)\n'
+     '            fragmentShader: Qt.resolvedUrl("shaders/spotlightliquid.frag.qsb")\n'
+     '        }\n'
+     '        GlassPane {\n            id: body\n'),
+
+    # Typing: macOS shows the top hit's name beside the text ("wolf - LibreWolf")
+    # and its icon at the end of the bar.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: top hit in the bar',
+     '            ControlsImpl.IconImage {\n'
+     '                visible: (!popup.browsing || !kicker.appsWindow.clipboardMode) && popup.smartSearch',
+     '            // MangoOS: the top hit beside the text and its icon at the end, as macOS 26.\n'
+     '            readonly property bool showTopHit: !popup.smartSearch && !popup.browsing && !popup.previewing\n'
+     '                && input.text.trim().length > 0 && popup.topName.length > 0 && list.count > 0\n'
+     '            Rectangle {\n'
+     '                visible: inputRow.showTopHit && hitLabel.text.length > 0\n'
+     '                x: input.leftPadding + input.contentWidth + 8\n'
+     '                anchors.verticalCenter: parent.verticalCenter\n'
+     '                width: Math.min(hitLabel.implicitWidth + 16, Math.max(0, parent.width - x - 64)); height: 30\n'
+     '                radius: 8\n'
+     '                color: popup.dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.05)\n'
+     '                SearchLabel {\n'
+     '                    id: hitLabel\n'
+     '                    anchors.fill: parent; leftPadding: 8; rightPadding: 8\n'
+     '                    verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight\n'
+     '                    text: popup.quickAction.length ? "\\u2014 " + popup.quickAction : "\\u2014 " + popup.topName\n'
+     '                    color: popup.ink; opacity: 0.55; font.pixelSize: 18\n'
+     '                }\n'
+     '            }\n'
+     '            LauncherIcon {\n'
+     '                visible: inputRow.showTopHit && popup.topIcon.length > 0\n'
+     '                anchors.right: parent.right; anchors.rightMargin: 14\n'
+     '                anchors.verticalCenter: parent.verticalCenter\n'
+     '                width: 32; height: 32\n'
+     '                source: popup.topIcon\n'
+     '                applicationIcon: popup.topIsApp\n'
+     '            }\n'
+     '            ControlsImpl.IconImage {\n'
+     '                visible: (!popup.browsing || !kicker.appsWindow.clipboardMode) && popup.smartSearch'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: top hit in the bar (room)',
+     '                rightPadding: popup.conversation ? 86 : popup.smartSearch ? 114 : popup.browsing ? 54 : 16\n',
+     '                rightPadding: popup.conversation ? 86 : popup.smartSearch ? 114 : popup.browsing ? 54 : inputRow.showTopHit ? 60 : 16\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: top hit (state)',
+     '    readonly property var modeIconSizes: [34, 26, 28, 25]\n',
+     '    readonly property var modeIconSizes: [34, 26, 28, 25]\n'
+     '    // MangoOS: the first result, shown in the bar as on macOS 26.\n'
+     '    property string topName: ""\n'
+     '    property string topIcon: ""\n'
+     '    property bool topIsApp: false\n'),
+
+    # macOS 26's result rows: taller, with larger icons and a readable second line.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: macOS result rows',
+     '                height: classicCalculation ? (index === 0 ? 64 : 56) : 42\n',
+     '                height: classicCalculation ? (index === 0 ? 64 : 56) : popup.smartSearch ? 42 : 52\n'
+     '                // MangoOS: the first row feeds the top hit shown in the bar.\n'
+     '                Binding { when: row.index === 0; target: popup; property: "topName"; value: row.model.display; restoreMode: Binding.RestoreNone }\n'
+     '                Binding { when: row.index === 0; target: popup; property: "topIcon"; value: row.decoration; restoreMode: Binding.RestoreNone }\n'
+     '                Binding { when: row.index === 0; target: popup; property: "topIsApp"; value: popup.actionResults || !!row.model.applicationIcon; restoreMode: Binding.RestoreNone }\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: macOS result rows (icon)',
+     '                    LauncherIcon {\n'
+     '                        width: 26\n'
+     '                        height: parent.height\n'
+     '                        source: row.decoration\n',
+     '                    LauncherIcon {\n'
+     '                        width: popup.smartSearch ? 26 : 34\n'
+     '                        height: parent.height\n'
+     '                        source: row.decoration\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: macOS result rows (text)',
+     '                    Column {\n'
+     '                        width: parent.width - 48\n'
+     '                        anchors.verticalCenter: parent.verticalCenter\n'
+     '                        SearchLabel { text: row.model.display; width: parent.width; color: popup.ink; elide: Text.ElideRight; font.pixelSize: 15 }\n'
+     '                        SearchLabel { text: row.description || row.group; width: parent.width; color: popup.ink; opacity: .65; elide: Text.ElideMiddle; font.pixelSize: 11 }\n'
+     '                    }\n',
+     '                    Column {\n'
+     '                        width: parent.width - 48 - (quickKeys.visible ? quickKeys.width + 12 : 0)\n'
+     '                        anchors.verticalCenter: parent.verticalCenter\n'
+     '                        SearchLabel { text: row.model.display; width: parent.width; color: popup.ink; elide: Text.ElideRight; font.pixelSize: popup.smartSearch ? 15 : 16 }\n'
+     '                        SearchLabel { text: row.description || row.group; width: parent.width; color: popup.ink; opacity: .55; elide: Text.ElideMiddle; font.pixelSize: popup.smartSearch ? 11 : 13 }\n'
+     '                    }\n'),
+
+    # Quick keys (macOS 26): give an action a few letters; typing them in
+    # Spotlight offers that action first.
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (store)',
+     '    property bool showAllMatches: false\n',
+     '    property bool showAllMatches: false\n'
+     '    // MangoOS: quick keys for actions (macOS 26), "tm" -> Start Timer.\n'
+     '    readonly property Settings quickKeyStore: Settings { category: "MangoOSSpotlightQuickKeys"; property string keys: "{}" }\n'
+     '    property var quickKeys: { try { return JSON.parse(quickKeyStore.keys); } catch (e) { return {}; } }\n'
+     '    function setQuickKey(action, key) {\n'
+     '        const next = Object.assign({}, quickKeys);\n'
+     '        for (const name in next) if (next[name] === key) delete next[name];\n'
+     '        if (key) next[action] = key; else delete next[action];\n'
+     '        quickKeys = next;\n'
+     '        quickKeyStore.keys = JSON.stringify(next);\n'
+     '    }\n'
+     '    // The action whose quick key the text starts with ("tm 20 min").\n'
+     '    readonly property string quickAction: {\n'
+     '        const word = input ? input.text.trim().split(/\\s+/)[0].toLowerCase() : "";\n'
+     '        if (!word || scope !== Native.SpotlightModel.Everywhere) return "";\n'
+     '        for (const name in quickKeys) if (quickKeys[name] === word) return name;\n'
+     '        return "";\n'
+     '    }\n'
+     '    onQuickActionChanged: updateSearch()\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (search)',
+     '        matches.search(visible && !chat && !browsing ? input.text : "", visible && !chat && !browsing ? scope : Native.SpotlightModel.Everywhere);\n',
+     '        if (visible && !chat && !browsing && quickAction.length) {\n'
+     '            matches.search(quickAction, Native.SpotlightModel.Actions);   // MangoOS: quick key\n'
+     '            return;\n'
+     '        }\n'
+     '        matches.search(visible && !chat && !browsing ? input.text : "", visible && !chat && !browsing ? scope : Native.SpotlightModel.Everywhere);\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (import)',
+     'import org.kde.mac.tahoe.launcher as Native\n',
+     'import org.kde.mac.tahoe.launcher as Native\nimport QtCore\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/SpotlightWindow.qml', 'Spotlight: quick keys (button)',
+     '                onClicked: if (filters.viewModel.activate(index)) popup.visible = false\n'
+     '                DragHandler {\n'
+     '                    target: null\n'
+     '                    enabled: row.url.toString().length > 0\n',
+     '                onClicked: if (filters.viewModel.activate(index)) popup.visible = false\n'
+     '                // MangoOS: "Add quick keys" on each action, as macOS 26.\n'
+     '                Controls.AbstractButton {\n'
+     '                    id: quickKeys\n'
+     '                    visible: popup.actionResults && !popup.smartSearch && popup.quickAction.length === 0\n'
+     '                    readonly property string key: popup.quickKeys[row.model.display] || ""\n'
+     '                    anchors.right: parent.right; anchors.rightMargin: 10\n'
+     '                    anchors.verticalCenter: parent.verticalCenter\n'
+     '                    width: keyEditor.visible ? 96 : keyText.implicitWidth + 20; height: 24\n'
+     '                    hoverEnabled: true\n'
+     '                    background: Rectangle {\n'
+     '                        radius: 6\n'
+     '                        color: quickKeys.hovered ? (popup.dark ? "#30ffffff" : "#18000000") : (popup.dark ? "#18ffffff" : "#0c000000")\n'
+     '                    }\n'
+     '                    contentItem: Item {\n'
+     '                        SearchLabel {\n'
+     '                            id: keyText\n'
+     '                            visible: !keyEditor.visible\n'
+     '                            anchors.centerIn: parent\n'
+     '                            text: quickKeys.key || i18n("Add quick keys")\n'
+     '                            color: popup.ink; opacity: quickKeys.key ? 0.9 : 0.55; font.pixelSize: 11\n'
+     '                        }\n'
+     '                        TextInput {\n'
+     '                            id: keyEditor\n'
+     '                            visible: false\n'
+     '                            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8\n'
+     '                            verticalAlignment: TextInput.AlignVCenter\n'
+     '                            color: popup.ink; font.pixelSize: 12; maximumLength: 8\n'
+     '                            onAccepted: { popup.setQuickKey(row.model.display, text.trim().toLowerCase()); visible = false; input.forceActiveFocus(); }\n'
+     '                            Keys.onEscapePressed: { visible = false; input.forceActiveFocus(); }\n'
+     '                            onActiveFocusChanged: if (!activeFocus) visible = false\n'
+     '                        }\n'
+     '                    }\n'
+     '                    onClicked: { keyEditor.text = quickKeys.key; keyEditor.visible = true; keyEditor.forceActiveFocus(); }\n'
+     '                }\n'
+     '                DragHandler {\n'
+     '                    target: null\n'
+     '                    enabled: row.url.toString().length > 0\n'),
 ]
 
 

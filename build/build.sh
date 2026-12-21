@@ -61,6 +61,11 @@ cmake --build /tmp/mangoos-genie-build -j"$(nproc)"
 cmake --install /tmp/mangoos-genie-build
 test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_genie.so
 
+echo "==> Installing the MangoOS window-open effect"
+install -d /usr/share/kwin/effects/mangoos_open/contents/code
+install -m 644 "$HERE/effects/mangoos-open/metadata.json" /usr/share/kwin/effects/mangoos_open/
+install -m 644 "$HERE/effects/mangoos-open/contents/code/main.js" /usr/share/kwin/effects/mangoos_open/contents/code/
+
 for app in dock system-settings finder system-information; do
     echo "==> Building MangoOS ${app}"
     cmake -S "$HERE/apps/${app}" -B "/tmp/mangoos-${app}-build" \

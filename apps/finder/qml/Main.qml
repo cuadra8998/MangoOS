@@ -150,9 +150,11 @@ QQC2.ApplicationWindow {
         window: window
         maskWindow: false
         // In dark mode behind the whole window, for macOS's wallpaper tinting (below).
-        surfaces: Ink.dark
+        // Open menus get glass too (as on macOS).
+        surfaces: (Ink.dark
             ? [{ x: 0, y: 0, width: window.width, height: window.height, radius: window.radius }]
-            : [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }]
+            : [{ x: 8, y: 8, width: window.sidebarWidth, height: window.height - 16, radius: 18 }])
+            .concat(MenuGlass.surfaces(window))
     }
 
     // The window: an opaque body with rounded corners, with the sidebar's

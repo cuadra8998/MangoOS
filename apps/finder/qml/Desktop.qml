@@ -9,6 +9,7 @@ import QtQuick.Window
 import org.kde.layershell as LayerShell
 import org.kde.kirigami as Kirigami
 import org.mangoos.finder
+import org.kde.mac.tahoe.launcher as Native
 
 Window {
     id: desk
@@ -25,6 +26,14 @@ Window {
         | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: 0          // stay clear of the menu bar and Dock
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+
+    // Right-click menus: the glass of About This Computer behind them.
+    Native.GlassSettings { component: "about"; window: desk }
+    Native.ControlGlass {
+        window: desk
+        maskWindow: false
+        surfaces: MenuGlass.surfaces(desk)
+    }
 
     // ---- View Options --------------------------------------------------------------------
     function opt(key, fallback) { return host.setting(key, fallback); }

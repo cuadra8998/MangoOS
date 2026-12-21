@@ -1,4 +1,5 @@
 singleton Ink 1.0 Ink.qml
+singleton MenuGlass 1.0 MenuGlass.qml
 App 1.0 App.qml
 ColumnBrowser 1.0 ColumnBrowser.qml
 Desktop 1.0 Desktop.qml

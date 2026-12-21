@@ -521,6 +521,25 @@ Window {
     }
     Timer { id: hideTimer; interval: 600; onTriggered: if (!menu.open) dock.revealed = false }
 
+    // macOS bounces an app's icon from the click until its window shows.
+    // Plasma reports a start only briefly, on a row of its own, and not at
+    // all for some launches, so the Dock keeps track itself.
+    property var launching: ({})
+    function setLaunching(key, on) {
+        if (!key || !!launching[key] === on) return;
+        const next = Object.assign({}, launching);
+        if (on) next[key] = Date.now(); else delete next[key];
+        launching = next;
+    }
+    Timer {
+        // An app that never opens a window (or fails) stops after 15 s.
+        interval: 1000; repeat: true; running: Object.keys(dock.launching).length > 0
+        onTriggered: {
+            for (const key in dock.launching)
+                if (Date.now() - dock.launching[key] > 15000) dock.setLaunching(key, false);
+        }
+    }
+
     function activate(i, middle) {
         switch (kindAt(i)) {
         case "trash": host.openUrl("trash:/"); return;
@@ -532,8 +551,10 @@ Window {
         }
         case "task": {
             const index = tasksModel.makeModelIndex(i);
-            if (middle) { tasksModel.requestNewInstance(index); return; }
             const item = taskRepeater.itemAt(i);
+            if (item && dock.animateLaunch && (middle || (!item.isWindow && !item.isFinder)))
+                dock.setLaunching(String(item.launcherUrl || item.appId), true);
+            if (middle) { tasksModel.requestNewInstance(index); return; }
             if (item && item.isWindow && item.isActive && !item.isGroup) tasksModel.requestToggleMinimized(index);
             else if (item && item.isGroup && !item.isActive) bringForward(index);
             else tasksModel.requestActivate(index);
@@ -603,6 +624,8 @@ Window {
         property bool running: false
         property bool bouncing: false
         readonly property bool lifted: dock.dragIndex === slotIndex
+        // macOS darkens an icon while it's held down.
+        readonly property bool held: pointer.pressed && pointer.pressIndex === slotIndex && !lifted
         x: lifted ? dock.dragPoint.x - width / 2 : (dock.layout.x[slotIndex] ?? 0)
         width: dock.layout.w[slotIndex] ?? dock.iconSize
         y: (lifted ? Math.min(dock.iconBottom, dock.dragPoint.y + width / 2) : dock.iconBottom) - width - bounce
@@ -628,6 +651,8 @@ Window {
         Rectangle {
             visible: slot.tiled
             anchors.fill: parent
+            layer.enabled: slot.held
+            layer.effect: MultiEffect { brightness: -0.35 }
             radius: width * 0.225
             gradient: Gradient {
                 GradientStop { position: 0; color: "#f4f4f6" }
@@ -639,6 +664,8 @@ Window {
         Kirigami.Icon {
             id: art
             source: slot.source
+            layer.enabled: slot.held
+            layer.effect: MultiEffect { brightness: -0.35 }
             // A new icon theme: let go of the old picture, then draw the
             // same icon again, now from the new theme.
             Connections {
@@ -687,7 +714,11 @@ Window {
             // Finder is always running (it is the desktop), like macOS.
             readonly property bool isFinder: /^preferred:\/\/filemanager|org\.mangoos\.Finder/.test(String(launcherUrl))
             running: (isWindow || isFinder) && dock.indicators
+            readonly property string launchKey: String(launcherUrl || appId)
             bouncing: model.IsDemandingAttention === true || (model.IsStartup === true && dock.animateLaunch)
+                      || dock.launching[launchKey] !== undefined
+            // The window is up: this bounce ends (once it lands).
+            onIsWindowChanged: if (isWindow) dock.setLaunching(launchKey, false)
         }
     }
 

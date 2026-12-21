@@ -54,7 +54,7 @@ QQC2.MenuItem {
     arrow: Item { implicitWidth: 0 }
     background: Rectangle {
         implicitWidth: 220
-        radius: 7
+        radius: 5
         color: item.highlighted && item.enabled ? Kirigami.Theme.highlightColor : "transparent"
     }
 }

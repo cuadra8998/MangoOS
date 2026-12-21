@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>qml/App.qml</file>
         <file>qml/Ink.qml</file>
+        <file>qml/MenuGlass.qml</file>
         <file>qml/qmldir</file>
         <file>qml/Main.qml</file>
         <file>qml/Desktop.qml</file>

@@ -111,8 +111,8 @@ SettingsPage {
                     spacing: 8
                     Kirigami.Icon { implicitWidth: 20; implicitHeight: 20; source: appRow.info.icon }
                     QQC2.Button {
-                        icon.name: "list-remove-symbolic"
-                        display: QQC2.AbstractButton.IconOnly
+                        text: "−"      // macOS's minus button
+                        font.pixelSize: 18
                         flat: true
                         QQC2.ToolTip.text: i18n("Don't allow")
                         QQC2.ToolTip.visible: hovered

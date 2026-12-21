@@ -18,6 +18,7 @@ Window {
     width: Screen.width
     height: Screen.height
     title: qsTr("Desktop")
+    objectName: "pantryDesktop"   // PantryMenu: KWin's glass behind menus here
 
     // KWin treats "dock" layers as shell surfaces (no frame blur).
     LayerShell.Window.scope: "dock"

@@ -12,16 +12,16 @@ SettingsPage {
     id: page
     title: i18n("Sharing")
 
-    property bool remoteLogin: false
-    property bool screenSharing: false
-    property string hostname: ""
+    // Read before the page shows, so the switches open on the real state.
+    property bool remoteLogin: host.runText("systemctl", ["is-enabled", "sshd.service"]).trim() === "enabled"
+    property bool screenSharing: host.runText("systemctl", ["--user", "is-active", "app-org.kde.krdpserver.service"]).trim() === "active"
+    property string hostname: host.runText("hostnamectl", ["hostname"]).trim()
 
     function read() {
         host.runAsync("systemctl", ["is-enabled", "sshd.service"], (c, out) => page.remoteLogin = out.trim() === "enabled");
         host.runAsync("systemctl", ["--user", "is-active", "app-org.kde.krdpserver.service"], (c, out) => page.screenSharing = out.trim() === "active");
         host.runAsync("hostnamectl", ["hostname"], (c, out) => page.hostname = out.trim());
     }
-    Component.onCompleted: read()
 
     SettingsGroup {
         title: i18n("Content & Media")
@@ -40,8 +40,12 @@ SettingsPage {
                     onClicked: applicationWindow().openSubpage("kcm_krdpserver", i18n("Screen Sharing"))
                 }
                 MacSwitch {
+                    id: screenSwitch
                     checked: page.screenSharing
-                    onToggled: host.runAsync("systemctl", ["--user", checked ? "start" : "stop", "app-org.kde.krdpserver.service"], () => page.read())
+                    onToggled: host.runAsync("systemctl", ["--user", checked ? "start" : "stop", "app-org.kde.krdpserver.service"], () => {
+                        screenSwitch.checked = Qt.binding(() => page.screenSharing);
+                        page.read();
+                    })
                 }
             }
         }
@@ -54,8 +58,14 @@ SettingsPage {
             description: i18n("Lets people sign in to this computer with SSH")
             separator: false
             MacSwitch {
+                id: sshSwitch
                 checked: page.remoteLogin
-                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "sshd.service"], () => page.read())
+                // Back to the real state once done: a cancelled password or a
+                // failed change must not leave the switch showing it.
+                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "sshd.service"], () => {
+                    sshSwitch.checked = Qt.binding(() => page.remoteLogin);
+                    page.read();
+                })
             }
         }
     }

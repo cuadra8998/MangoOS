@@ -54,7 +54,9 @@ SettingsPage {
     }
     function setAutoLogin(userName) {
         asAdmin('f="$1"; if [ -z "$2" ]; then rm -f "$f"; else mkdir -p "$(dirname "$f")" && printf "[Autologin]\\nUser=%s\\nSession=plasma.desktop\\n" "$2" > "$f"; fi',
-                [autoLoginFile, userName]);
+                [autoLoginFile, userName],
+                // Back to the real choice: a cancelled password leaves it unchanged.
+                () => autoBox.currentIndex = Qt.binding(() => Math.max(0, autoBox.names.indexOf(page.autoLogin))));
     }
 
     // ---- People and groups ---------------------------------------------------------------------------

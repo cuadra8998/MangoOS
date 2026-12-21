@@ -60,6 +60,9 @@ SettingsPage {
         { name: i18n("Fit to Screen"), mode: 1 },
         { name: i18n("Stretch to Fill Screen"), mode: 0 },
         { name: i18n("Centre Image"), mode: 6 },
+        { name: i18n("Tile"), mode: 3 },
+        { name: i18n("Tile Vertically"), mode: 4 },
+        { name: i18n("Tile Horizontally"), mode: 5 },
     ]
 
     function lockRead(key, plugin, fallback) {
@@ -201,11 +204,6 @@ SettingsPage {
                     }
                     }
                 }
-                QQC2.Button {
-                    Layout.alignment: Qt.AlignTop
-                    text: i18n("Add Photo…")
-                    onClicked: photoDialog.open()
-                }
             }
         }
     }
@@ -229,10 +227,12 @@ SettingsPage {
         property string label
         property bool chosen: false
         signal picked()
-        implicitWidth: 120; implicitHeight: 92
+        // Three to a row, filling the group's width (the window's width is fixed).
+        property real tw: 120
+        implicitWidth: tw; implicitHeight: Math.round(tw * 74 / 120) + 18
         Rectangle {
             id: frame
-            width: 120; height: 74
+            width: thumb.tw; height: Math.round(thumb.tw * 74 / 120)
             radius: 9
             color: thumb.source ? Qt.rgba(0.5, 0.5, 0.5, 0.15) : thumb.colour
             border.width: thumb.chosen ? 3 : 0
@@ -242,7 +242,7 @@ SettingsPage {
                 anchors.margins: thumb.chosen ? 3 : 0
                 visible: thumb.source !== ""
                 source: thumb.source
-                sourceSize: Qt.size(240, 148)
+                sourceSize: Qt.size(320, 198)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 cache: true
@@ -290,12 +290,26 @@ SettingsPage {
                     model: section.items
                     delegate: Thumb {
                         required property var modelData
+                        tw: Math.floor((parent.width - 24) / 3)
                         source: modelData.thumb
                         label: modelData.name
                         chosen: page.owns(modelData, page.current)
                         onPicked: page.setImage(modelData.url)
                     }
                 }
+            }
+        }
+    }
+
+    // macOS 26: your own pictures come from a "Your Photos" section's Add Photo.
+    SettingsGroup {
+        title: i18n("Your Photos")
+        SettingsRow {
+            label: i18n("Use a photo or picture of your own")
+            separator: false
+            QQC2.Button {
+                text: i18n("Add Photo…")
+                onClicked: photoDialog.open()
             }
         }
     }

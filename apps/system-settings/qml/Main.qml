@@ -51,7 +51,7 @@ Kirigami.AbstractApplicationWindow {
         { id: "battery", title: i18n("Battery"), icon: Qt.resolvedUrl("../images/sidebar/battery.svg"), color: "#34c759", kind: "page", target: "BatteryPage.qml", fallback: "kcm_powerdevilprofilesconfig" },
         { header: true, title: "" },
         { id: "general", title: i18n("General"), icon: Qt.resolvedUrl("../images/sidebar/general.svg"), color: "#8e8e93", kind: "page", target: "GeneralPage.qml" },
-        { id: "accessibility", title: i18n("Accessibility"), icon: Qt.resolvedUrl("../images/sidebar/accessibility.svg"), color: "#1e88f6", kind: "kcm", target: "kcm_access" },
+        { id: "accessibility", title: i18n("Accessibility"), icon: Qt.resolvedUrl("../images/sidebar/accessibility.svg"), color: "#1e88f6", kind: "page", target: "AccessibilityPage.qml", fallback: "kcm_access" },
         { id: "appearance", title: i18n("Appearance"), icon: Qt.resolvedUrl("../images/sidebar/appearance.svg"), color: "#1c1c1e", kind: "page", target: "AppearancePage.qml" },
         { id: "dock", title: i18n("Desktop & Dock"), icon: Qt.resolvedUrl("../images/sidebar/dock.svg"), color: "#1c1c1e", kind: "page", target: "DockPage.qml" },
         { id: "displays", title: i18n("Displays"), icon: Qt.resolvedUrl("../images/sidebar/displays.svg"), color: "#1e88f6", kind: "page", target: "DisplaysPage.qml", fallback: "kcm_kscreen" },
@@ -144,7 +144,89 @@ Kirigami.AbstractApplicationWindow {
         if (forwardSubpage)
             openSubpage(forwardSubpage.target, forwardSubpage.title, forwardSubpage.properties);
     }
+    // KDE pages that need more room than the window's fixed width: shown on a
+    // wider sheet over the window, as macOS shows Keyboard Shortcuts.
+    readonly property var widePages: ["kcm_keys", "kcm_kwinxwayland", "kcm_plasmalogin"]
+    function openSheet(target, title) {
+        const module = moduleHost.load(target);
+        if (!module) {
+            pageStack.push(Qt.resolvedUrl("MissingPage.qml"), { title: title, message: moduleHost.lastError() });
+            return;
+        }
+        sheetComponent.createObject(window, { module: module, title: title || moduleHost.moduleName(target) });
+    }
+    Component {
+        id: sheetComponent
+        Window {
+            id: sheet
+            property var module
+            transientParent: window
+            modality: Qt.WindowModal
+            flags: Qt.Dialog
+            width: 900; height: Math.min(620, window.height + 60)
+            minimumWidth: 640; minimumHeight: 420
+            color: Kirigami.Theme.backgroundColor
+            visible: true
+            onClosing: destroy()
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+                QQC2.StackView {
+                    id: sheetStack
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Component.onCompleted: {
+                        push(sheet.module.mainUi);
+                        for (let i = 0; i < sheet.module.depth - 1; ++i) push(sheet.module.subPage(i));
+                    }
+                    Connections {
+                        target: sheet.module
+                        function onPagePushed(p) { sheetStack.push(p); }
+                        function onPageRemoved() { sheetStack.pop(); }
+                    }
+                }
+                // macOS's sheets end with Done at the bottom right.
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 14
+                    Item { Layout.fillWidth: true }
+                    QQC2.Button {
+                        text: i18n("Done")
+                        highlighted: true
+                        onClicked: { if (sheet.module && sheet.module.save) sheet.module.save(); sheet.close(); }
+                    }
+                }
+            }
+        }
+    }
+    // KDE's own sidebar in a page (Accessibility's categories) is hidden and
+    // the page opened on one category: there is no room for two sidebars.
+    function focusKcmCategory(root, index) {
+        const find = (it) => {
+            if (!it) return null;
+            for (const c of it.children) {
+                if (String(c).startsWith("QQuickListView") && c.count > 1) return c;
+                const f = find(c);
+                if (f) return f;
+            }
+            return null;
+        };
+        const list = find(root);
+        if (!list) return;
+        list.currentIndex = index;
+        const item = list.itemAtIndex(index);
+        if (item && item.clicked) item.clicked();
+        // The list's scroll view, and the line beside it.
+        const scroller = list.parent;
+        scroller.visible = false;
+        const row = scroller.parent;
+        if (row) for (const c of row.children) if (String(c).startsWith("Separator")) c.visible = false;
+    }
     function openSubpage(target, title, properties) {
+        if (widePages.indexOf(target) >= 0) {
+            openSheet(target, title);
+            return;
+        }
         lastSubpage = { target: target, title: title, properties: properties };
         forwardSubpage = null;
         while (pageStack.depth > 1)
@@ -164,6 +246,10 @@ Kirigami.AbstractApplicationWindow {
         }
         currentModule = module;
         pageStack.push(module.mainUi);
+        if (properties && properties.kcmCategory !== undefined) {
+            const ui = module.mainUi, i = properties.kcmCategory;
+            Qt.callLater(() => focusKcmCategory(ui, i));
+        }
     }
 
     Connections {

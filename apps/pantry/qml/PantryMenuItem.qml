@@ -8,11 +8,12 @@ import org.kde.kirigami as Kirigami
 QQC2.MenuItem {
     id: item
     property string detail
-    implicitHeight: visible ? 26 : 0
+    // macOS 26: 22-point rows, the menu as wide as its longest label.
+    implicitHeight: visible ? 22 : 0
     leftPadding: 8
     rightPadding: 8
     contentItem: Item {
-        implicitWidth: label.implicitWidth + 60 + (item.subMenu ? 20 : 0)
+        implicitWidth: label.implicitWidth + 40 + (item.subMenu ? 18 : 0)
         Text {
             visible: item.checked
             anchors.verticalCenter: parent.verticalCenter
@@ -23,7 +24,7 @@ QQC2.MenuItem {
         Kirigami.Icon {
             visible: !item.checked && item.icon.name !== ""
             anchors.verticalCenter: parent.verticalCenter
-            width: 15; height: 15
+            width: 14; height: 14
             source: item.icon.name
             isMask: true
             color: item.highlighted && item.enabled ? "white" : Ink.text
@@ -31,7 +32,7 @@ QQC2.MenuItem {
         }
         Text {
             id: label
-            x: 24
+            x: 22
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, 300)
             elide: Text.ElideRight
@@ -53,7 +54,6 @@ QQC2.MenuItem {
     indicator: Item { implicitWidth: 0 }
     arrow: Item { implicitWidth: 0 }
     background: Rectangle {
-        implicitWidth: 220
         radius: 5
         color: item.highlighted && item.enabled ? Kirigami.Theme.highlightColor : "transparent"
     }

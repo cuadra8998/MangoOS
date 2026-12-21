@@ -46,26 +46,36 @@ SettingsPage {
     }
 
     // ---- Display off (powerdevilrc [AC|Battery][Display]) ------------------------------------
-    readonly property var offChoices: [-2, -1, 60, 120, 300, 600, 900, 1800]   // -2 default, -1 never
+    readonly property var offChoices: [-1, 60, 120, 300, 600, 900, 1800]   // -1 never
     function offName(s) {
-        return s === -2 ? i18n("Default") : s === -1 ? i18n("Never")
+        return s === -1 ? i18n("Never")
             : s === 60 ? i18n("For 1 minute") : i18n("For %1 minutes", s / 60);
     }
+    // Nothing saved means PowerDevil's own defaults (ProfileDefaults in
+    // Plasma 6): 10 minutes on the power adapter, 5 on battery. Shown as
+    // those times, never as an unknown "Default".
+    readonly property var offDefaults: ({ AC: 600, Battery: 300, LowBattery: 120 })
+    property int powerRevision: 0       // re-read after a change
     function displayOff(source) {
-        const when = read("powerdevilrc", [source, "Display"], "TurnOffDisplayWhenIdle", "");
+        powerRevision;
+        const when = read("powerdevilrc", [source, "Display"], "TurnOffDisplayWhenIdle", "true");
         if (when === "false") return -1;
-        const secs = read("powerdevilrc", [source, "Display"], "TurnOffDisplayIdleTimeoutSec", "");
-        return secs === "" ? -2 : Number(secs);
+        const secs = Number(read("powerdevilrc", [source, "Display"], "TurnOffDisplayIdleTimeoutSec", ""));
+        return secs > 0 ? secs : offDefaults[source];
     }
+    // A value set elsewhere (KDE's own settings allow any) joins the menu
+    // as itself, rather than showing as the first choice.
+    function withValue(choices, value) {
+        return choices.indexOf(value) >= 0 ? choices : choices.concat([value]).sort((a, b) => a - b);
+    }
+    readonly property var offShownBattery: withValue(offChoices, displayOff("Battery"))
+    readonly property var offShownAC: withValue(offChoices, displayOff("AC"))
+    readonly property var lockShown: withValue(lockChoices, autolock ? timeout : 0)
+    readonly property var graceShown: withValue(graceChoices, grace)
     function setDisplayOff(source, secs) {
-        if (secs === -2) {
-            host.runAsync("kwriteconfig6", ["--file", "powerdevilrc", "--group", source, "--group", "Display", "--key", "TurnOffDisplayWhenIdle", "--delete"], () =>
-                host.runAsync("kwriteconfig6", ["--file", "powerdevilrc", "--group", source, "--group", "Display", "--key", "TurnOffDisplayIdleTimeoutSec", "--delete"], () => page.reloadPower()));
-            return;
-        }
         write("powerdevilrc", [source, "Display"], "TurnOffDisplayWhenIdle", secs !== -1, () => {
-            if (secs > 0) write("powerdevilrc", [source, "Display"], "TurnOffDisplayIdleTimeoutSec", secs, () => page.reloadPower());
-            else page.reloadPower();
+            if (secs > 0) write("powerdevilrc", [source, "Display"], "TurnOffDisplayIdleTimeoutSec", secs, () => { page.powerRevision++; page.reloadPower(); });
+            else { page.powerRevision++; page.reloadPower(); }
         });
     }
     readonly property bool hasBattery: host.runText("sh", ["-c", "ls /sys/class/power_supply 2>/dev/null | grep -q '^BAT' && echo yes"]) === "yes"
@@ -253,28 +263,28 @@ SettingsPage {
             label: i18n("Turn display off on battery when inactive")
             MacComboBox {
                 implicitWidth: 180
-                model: page.offChoices.map(s => page.offName(s))
-                currentIndex: Math.max(0, page.offChoices.indexOf(page.displayOff("Battery")))
-                onActivated: page.setDisplayOff("Battery", page.offChoices[currentIndex])
+                model: page.offShownBattery.map(s => page.offName(s))
+                currentIndex: page.offShownBattery.indexOf(page.displayOff("Battery"))
+                onActivated: page.setDisplayOff("Battery", page.offShownBattery[currentIndex])
             }
         }
         SettingsRow {
             label: page.hasBattery ? i18n("Turn display off on power adapter when inactive") : i18n("Turn display off when inactive")
             MacComboBox {
                 implicitWidth: 180
-                model: page.offChoices.map(s => page.offName(s))
-                currentIndex: Math.max(0, page.offChoices.indexOf(page.displayOff("AC")))
-                onActivated: page.setDisplayOff("AC", page.offChoices[currentIndex])
+                model: page.offShownAC.map(s => page.offName(s))
+                currentIndex: page.offShownAC.indexOf(page.displayOff("AC"))
+                onActivated: page.setDisplayOff("AC", page.offShownAC[currentIndex])
             }
         }
         SettingsRow {
             label: i18n("Lock screen automatically")
             MacComboBox {
                 implicitWidth: 180
-                model: page.lockChoices.map(m => page.minutesName(m))
-                currentIndex: Math.max(0, page.lockChoices.indexOf(page.autolock ? page.timeout : 0))
+                model: page.lockShown.map(m => page.minutesName(m))
+                currentIndex: page.lockShown.indexOf(page.autolock ? page.timeout : 0)
                 onActivated: {
-                    const m = page.lockChoices[currentIndex];
+                    const m = page.lockShown[currentIndex];
                     page.autolock = m > 0;
                     page.write("kscreenlockerrc", ["Daemon"], "Autolock", m > 0, () => {
                         if (m > 0) page.write("kscreenlockerrc", ["Daemon"], "Timeout", m, () => page.reloadLocker());
@@ -288,9 +298,9 @@ SettingsPage {
             label: i18n("Require password after screen saver begins or display is turned off")
             MacComboBox {
                 implicitWidth: 180
-                model: page.graceChoices.map(s => page.graceName(s))
-                currentIndex: Math.max(0, page.graceChoices.indexOf(page.grace))
-                onActivated: { page.grace = page.graceChoices[currentIndex]; page.write("kscreenlockerrc", ["Daemon"], "LockGrace", page.grace, () => page.reloadLocker()); }
+                model: page.graceShown.map(s => page.graceName(s))
+                currentIndex: page.graceShown.indexOf(page.grace)
+                onActivated: { page.grace = page.graceShown[currentIndex]; page.write("kscreenlockerrc", ["Daemon"], "LockGrace", page.grace, () => page.reloadLocker()); }
             }
         }
         SettingsRow {

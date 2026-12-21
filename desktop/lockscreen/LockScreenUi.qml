@@ -6,8 +6,7 @@
       - the wallpaper, clear (no blur, no dimming);
       - the date (~3.6% of the height) and the Liquid Glass clock (digits
         ~10% tall) centred near the top, the clock's middle at ~19%;
-      - top right: the keyboard layout, the battery, Wi-Fi, and power
-        (Restart, Shut Down);
+      - top right: the keyboard layout, the battery and Wi-Fi (MangoStatus.qml);
       - low in the middle: the picture (~5% across, centred at ~85%), the
         name in bold under it, and "FingerID or Enter Password" (or "Enter
         Password") in small see-through text;
@@ -258,74 +257,14 @@ Item {
             width: Math.round(Math.min(lockScreenUi.width * 0.3, 520 * lockScreenUi.unit * 1.4))
         }
 
-        // ---- Top right: keyboard layout, battery, Wi-Fi, power --------------------------------------
-        RowLayout {
+        // ---- Top right: keyboard layout, battery, Wi-Fi (no power button, as on macOS) --------------
+        MangoStatus {
             anchors.top: parent.top
             anchors.right: parent.right
             anchors.topMargin: Math.round(8 * lockScreenUi.unit)
-            anchors.rightMargin: Math.round(22 * lockScreenUi.unit)
+            anchors.rightMargin: Math.round(30 * lockScreenUi.unit)
             height: Math.max(26, Math.round(44 * lockScreenUi.unit))
-            spacing: Math.round(22 * lockScreenUi.unit)
-
-            PlasmaComponents3.ToolButton {
-                id: keyboardButton
-                Layout.fillHeight: true
-                focusPolicy: Qt.NoFocus
-                flat: true
-                display: AbstractButton.TextBesideIcon
-                icon.name: "input-keyboard-symbolic"
-                LayoutMirroring.enabled: true   // the name, then the keyboard
-                // macOS: "U.S.", "FR", "DE"...: a two-letter code with dots
-                // for the US layout only, as macOS writes it.
-                text: {
-                    const code = String(keyboardLayoutSwitcher.layoutNames.shortName || "").toUpperCase();
-                    return code === "US" ? "U.S." : code;
-                }
-                font.weight: Font.DemiBold
-                Accessible.description: i18ndc("plasma_shell_org.kde.plasma.desktop", "Button to change keyboard layout", "Switch layout")
-                onClicked: keyboardLayoutSwitcher.keyboardLayout.switchToNextLayout()
-                PW.KeyboardLayoutSwitcher {
-                    id: keyboardLayoutSwitcher
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
-                }
-            }
-            Battery {}
-            // In its own file, so the lock screen works even if the network
-            // module ever doesn't load.
-            Loader {
-                Layout.preferredWidth: Math.max(18, Math.round(30 * lockScreenUi.unit))
-                Layout.preferredHeight: Layout.preferredWidth
-                source: "MangoWifi.qml"
-            }
-            // Power: Restart and Shut Down, at once (Plasma's confirmation
-            // would open behind the lock screen).
-            PlasmaComponents3.ToolButton {
-                id: powerButton
-                Layout.fillHeight: true
-                focusPolicy: Qt.NoFocus
-                flat: true
-                display: AbstractButton.IconOnly
-                icon.name: "system-shutdown-symbolic"
-                text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Power")
-                visible: sessionManagement.canReboot || sessionManagement.canShutdown
-                onClicked: powerMenu.popup(powerButton, 0, powerButton.height)
-                PlasmaComponents3.Menu {
-                    id: powerMenu
-                    PlasmaComponents3.MenuItem {
-                        text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Restart")
-                        icon.name: "system-reboot-symbolic"
-                        enabled: sessionManagement.canReboot
-                        onTriggered: sessionManagement.requestReboot(SessionManagement.ConfirmationMode.Skip)
-                    }
-                    PlasmaComponents3.MenuItem {
-                        text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Shut Down")
-                        icon.name: "system-shutdown-symbolic"
-                        enabled: sessionManagement.canShutdown
-                        onTriggered: sessionManagement.requestShutdown(SessionManagement.ConfirmationMode.Skip)
-                    }
-                }
-            }
+            unit: lockScreenUi.unit
         }
 
         // ---- The message ("Show message when locked") ---------------------------------------

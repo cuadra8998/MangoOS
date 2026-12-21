@@ -24,7 +24,7 @@ SettingsPage {
     property var appUpdates: []
     property bool staged: false
     property string message: ""
-    property bool automatic: false
+    property bool automatic: host.runText("systemctl", ["is-enabled", "uupd.timer"]).trim() === "enabled"
     property string lastChecked: ""
 
     // ---- Progress while updating ----
@@ -148,7 +148,7 @@ SettingsPage {
         host.runAsync("systemctl", ["is-enabled", "uupd.timer"], (code, out) => page.automatic = out.trim() === "enabled");
     }
 
-    Component.onCompleted: { check(); readAutomatic(); }
+    Component.onCompleted: check()
     Component.onDestruction: if (follower) host.stopRun(follower)
 
     // ---- The update card ------------------------------------------------------------------
@@ -271,9 +271,15 @@ SettingsPage {
             label: i18n("Automatic Updates")
             separator: false
             MacSwitch {
+                id: autoSwitch
                 checked: page.automatic
                 // Asks for the administrator password.
-                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "uupd.timer"], () => page.readAutomatic())
+                // Back to the real state once done: a cancelled password or a
+                // failed change must not leave the switch showing it.
+                onToggled: host.runAsync("systemctl", [checked ? "enable" : "disable", "--now", "uupd.timer"], () => {
+                    autoSwitch.checked = Qt.binding(() => page.automatic);
+                    page.readAutomatic();
+                })
             }
         }
     }

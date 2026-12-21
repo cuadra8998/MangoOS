@@ -296,13 +296,14 @@ SettingsPage {
                 spacing: 8
                 Kirigami.Icon { implicitWidth: 14; implicitHeight: 14; source: "audio-volume-low-symbolic"; opacity: 0.7 }
                 TickSlider {
+                    implicitWidth: 170
                     from: 0; to: Audio.PulseAudio.NormalVolume
                     value: page.sink ? page.sink.volume : 0
                     onMoved: { page.sink.volume = Math.round(value); if (value > 0) page.sink.muted = false; }
                 }
                 Kirigami.Icon { implicitWidth: 16; implicitHeight: 16; source: "audio-volume-high-symbolic"; opacity: 0.7 }
-                QQC2.CheckBox {
-                    text: i18n("Mute")
+                QQC2.Label { text: i18n("Mute"); Layout.leftMargin: 6 }
+                MacSwitch {
                     checked: !!page.sink && page.sink.muted
                     onToggled: page.sink.muted = checked
                 }

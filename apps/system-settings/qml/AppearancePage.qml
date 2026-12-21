@@ -63,7 +63,9 @@ SettingsPage {
         pageJumps = on;
         host.writeConfig("kdeglobals", "KDE", "ScrollbarLeftClickNavigatesByPage", on ? "true" : "false");
     }
-    Component.onCompleted: { reload(); readLook(); }
+    // Read before the page shows (a tenth of a second), so it opens on the
+    // real choices, never on placeholders that then change.
+    Component.onCompleted: { reload(); readLookNow(); }
 
     // Tahoe's look options (icons, glass, window buttons, shadows...), read
     // and applied by mangoos-appearance with Tahoe's own code.
@@ -71,6 +73,12 @@ SettingsPage {
                           shadows: "medium", transparency: true, corners: true })
     property bool lookBusy: false
     readonly property var lookCommand: ["-c", "PATH=\"$HOME/.local/bin:$PATH\"; exec \"$(command -v mangoos-appearance || echo /usr/libexec/mangoos-appearance)\" \"$@\"", "mangoos-appearance"]
+    function readLookNow() {
+        try {
+            const out = host.runText("sh", lookCommand.concat(["get"]));
+            if (out) look = JSON.parse(out);
+        } catch (e) { readLook(); }
+    }
     function readLook() {
         host.runAsync("sh", lookCommand.concat(["get"]), (code, out) => {
             if (code === 0) {

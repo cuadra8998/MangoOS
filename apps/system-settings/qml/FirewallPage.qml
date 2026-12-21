@@ -11,7 +11,8 @@ SettingsPage {
     id: page
     title: i18n("Firewall")
 
-    property bool on: false
+    property bool on: host.runText("systemctl", ["is-active", "firewalld"]).trim() === "active"
+    property bool loaded: false       // the zone's settings read (firewall-cmd is slow)
     property string zone: ""
     property bool stealth: false
     property var allowed: []      // services and ports
@@ -23,7 +24,7 @@ SettingsPage {
             if (!on) return;
             host.runAsync("firewall-cmd", ["--get-default-zone"], (c, z) => {
                 zone = z.trim();
-                host.runAsync("firewall-cmd", ["--permanent", "--zone=" + zone, "--get-target"], (c2, t) => stealth = t.trim() === "DROP");
+                host.runAsync("firewall-cmd", ["--permanent", "--zone=" + zone, "--get-target"], (c2, t) => { stealth = t.trim() === "DROP"; loaded = true; });
                 host.runAsync("firewall-cmd", ["--zone=" + zone, "--list-services"], (c3, sv) =>
                     host.runAsync("firewall-cmd", ["--zone=" + zone, "--list-ports"], (c4, ports) =>
                         allowed = sv.split(/\s+/).filter(x => x).map(x => ({ id: x, port: false }))
@@ -41,6 +42,11 @@ SettingsPage {
         host.runAsync("pkexec", ["sh", "-c", script, "sh"].concat(args), (code, out, err) => {
             busy = false;
             if (code !== 0 && code !== 126 && code !== 127) { errorDialog.subtitle = err || out; errorDialog.open(); }
+            // Back to the real state: a cancelled password or a failed change
+            // must not leave a switch showing it.
+            onSwitch.checked = Qt.binding(() => page.on);
+            blockSwitch.checked = Qt.binding(() => page.blockAll);
+            stealthSwitch.checked = Qt.binding(() => page.stealth || page.zone === "drop");
             reload();
         }, 120000);
     }
@@ -63,6 +69,7 @@ SettingsPage {
             avatarTint: "#ff9500"
             separator: false
             MacSwitch {
+                id: onSwitch
                 checked: page.on
                 enabled: !page.busy
                 onToggled: page.admin(checked ? "systemctl enable --now firewalld" : "systemctl disable --now firewalld", [])
@@ -77,8 +84,10 @@ SettingsPage {
             label: i18n("Block all incoming connections")
             description: i18n("Only connections your computer starts, and replies to them, get through. Sharing services stop working.")
             MacSwitch {
+                id: blockSwitch
                 enabled: !page.busy
                 checked: page.blockAll
+                opacity: page.loaded || !page.on ? 1 : 0   // no placeholder state
                 onToggled: page.setBlockAll(checked)
             }
         }
@@ -87,8 +96,10 @@ SettingsPage {
             description: i18n("Your computer doesn't answer probes from the network, such as ping, instead of refusing them.")
             separator: false
             MacSwitch {
+                id: stealthSwitch
                 enabled: !page.busy
                 checked: page.stealth || page.zone === "drop"
+                opacity: page.loaded || !page.on ? 1 : 0
                 onToggled: page.admin('firewall-cmd --permanent --zone="$1" --set-target="$2" && firewall-cmd --reload', [page.zone, checked ? "DROP" : "default"])
             }
         }
@@ -105,8 +116,12 @@ SettingsPage {
                 label: modelData.port ? i18n("Port %1", modelData.id) : modelData.id
                 description: modelData.port ? "" : i18n("Service")
                 separator: true
+                // macOS's minus button (the icon theme's remove symbol is a faint line).
                 QQC2.ToolButton {
-                    icon.name: "list-remove-symbolic"
+                    text: "−"
+                    font.pixelSize: 18
+                    QQC2.ToolTip.text: i18n("Remove")
+                    QQC2.ToolTip.visible: hovered
                     enabled: !page.busy
                     onClicked: page.admin('firewall-cmd --permanent --zone="$1" "$2" && firewall-cmd --reload',
                                           [page.zone, (modelData.port ? "--remove-port=" : "--remove-service=") + modelData.id])

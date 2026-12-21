@@ -111,8 +111,11 @@ test -L /etc/systemd/system/sysinit.target.wants/mangoos-startup-chime.service
 
 echo "==> MangoOS login screen (the lock screen's look at boot)"
 python3 "$HERE/login-greeter.py"
-mkdir -p /usr/lib/systemd/user/plasma-login.service.d
-cp /usr/share/mangoos/login/plasma-login-mangoos.conf /usr/lib/systemd/user/plasma-login.service.d/50-mangoos.conf
+# Set in the greeter's own unit, not a drop-in: at boot the greeter's
+# service manager ran it without the drop-in's setting, so it showed KDE's
+# stock login screen. The unit keeps its own SELinux label (xdm_unit_file_t).
+sed -i '/^\[Service\]/a Environment=QML_IMPORT_PATH=/usr/share/mangoos/login-qml' /usr/lib/systemd/user/plasma-login.service
+grep -qx 'Environment=QML_IMPORT_PATH=/usr/share/mangoos/login-qml' /usr/lib/systemd/user/plasma-login.service
 test -f /usr/share/mangoos/login-qml/org/kde/breeze/components/MangoClock.qml
 # Its wallpaper: MangoOS's Mango by default, then the lock screen's (synced
 # from each user's session; no password for the person at the computer).

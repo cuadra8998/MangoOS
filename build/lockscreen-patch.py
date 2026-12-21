@@ -25,7 +25,7 @@ def patch(path, edits):
 # The lock screen itself is MangoOS's (desktop/lockscreen/LockScreenUi.qml),
 # in place of Plasma's: macOS 26's layout, built on the same authenticator
 # (kscreenlocker does the unlocking). Plasma's MainBlock.qml goes unused.
-for name in ("LockScreenUi.qml", "MangoClock.qml", "MangoWifi.qml"):
+for name in ("LockScreenUi.qml", "MangoClock.qml", "MangoWifi.qml", "MangoStatus.qml"):
     shutil.copy(OURS / name, LOCK / name)
 patch(LOCK / "config.xml", [
     ("clock settings", '''    <entry name="showMediaControls" type="Bool">''', '''    <!-- MangoOS: the lock screen clock (System Settings > Wallpaper > Clock Appearance). -->

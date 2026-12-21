@@ -36,7 +36,9 @@ Kirigami.ScrollablePage {
         property string value
         property bool last: false
         Layout.fillWidth: true
-        implicitHeight: 40
+        // A long value (the processor's name) wraps onto a second line
+        // rather than being cut off.
+        implicitHeight: Math.max(40, valueLabel.implicitHeight + 18)
         QQC2.Label {
             anchors.left: parent.left
             anchors.leftMargin: 12
@@ -44,11 +46,14 @@ Kirigami.ScrollablePage {
             text: parent.label
         }
         QQC2.Label {
+            id: valueLabel
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width * 0.6)
+            width: Math.min(implicitWidth, parent.width * 0.62)
             horizontalAlignment: Text.AlignRight
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
             elide: Text.ElideRight
             text: parent.value
             opacity: 0.7

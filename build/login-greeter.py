@@ -38,7 +38,8 @@ for lib in BREEZE.glob("*.so"):
     (DEST / lib.name).symlink_to(lib)
 
 shutil.copy(OURS / "login/Clock.qml", DEST / "Clock.qml")
-shutil.copy(OURS / "lockscreen/MangoClock.qml", DEST / "MangoClock.qml")
+for name in ("MangoClock.qml", "MangoStatus.qml", "MangoWifi.qml"):
+    shutil.copy(OURS / "lockscreen" / name, DEST / name)
 
 
 def patch(path, edits):
@@ -73,8 +74,11 @@ text = smc.read_text()
 end = text.rstrip().rfind("}")
 text = text[:end] + '''
     // ---- MangoOS: the macOS login look (see build/login-greeter.py) ----
-    // How far the user and password sit below the middle.
-    readonly property real mangoDrop: height * 0.24
+    // How far the user and password sit below the middle: the picture
+    // centred at ~85% of the screen, as on macOS 26's (and our lock screen).
+    readonly property real mangoDrop: height * 0.43
+    // No Sleep / Restart / Shut Down / Other row: macOS's login screen has none.
+    Binding { target: root; property: "actionItemsVisible"; value: false }
     // A small picture and the name in semi-bold.
     Binding {
         target: userListView.currentItem
@@ -130,7 +134,36 @@ text = text[:end] + '''
         target: userListView
         function onCurrentItemChanged() { Qt.callLater(root.mangoStyle); }
     }
-    Component.onCompleted: Qt.callLater(mangoStyle)
+    Component.onCompleted: { Qt.callLater(mangoStyle); Qt.callLater(mangoScreen); }
+    // The rest of the screen, as macOS's: the keyboard layout, battery and
+    // Wi-Fi at the top right (the lock screen's MangoStatus.qml), and none of
+    // Plasma's bottom bar (on-screen keyboard, battery).
+    function mangoScreen() {
+        const win = root.Window.window;
+        if (!win) return;
+        const top = win.contentItem;
+        // Once per screen (this screen can be made more than once).
+        for (const child of top.children)
+            if (child.objectName === "mangoStatus") return;
+        const unit = top.height / 1500;
+        const comp = Qt.createComponent(Qt.resolvedUrl("MangoStatus.qml"));
+        if (comp.status === Component.Ready) {
+            const s = comp.createObject(top, {
+                objectName: "mangoStatus",
+                unit: unit,
+                height: Math.max(26, Math.round(44 * unit)),
+                z: 100,
+            });
+            s.anchors.top = top.top;
+            s.anchors.right = top.right;
+            s.anchors.topMargin = Math.round(8 * unit);
+            s.anchors.rightMargin = Math.round(30 * unit);
+        } else {
+            console.warn("MangoOS login: status:", comp.errorString());
+        }
+        const footer = mangoFind(top, i => String(i).startsWith("Footer"));
+        if (footer) footer.visible = false;
+    }
 }
 '''
 smc.write_text(text)

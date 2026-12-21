@@ -14,7 +14,8 @@ Column {
     property int timeSize: 150
     // The styles: font family, drawn as glass, or as an outline.
     readonly property var styles: [
-        { family: "Nunito", glass: true, outline: false, spacing: -2 },
+        // Nunito's ss01: a plain "1" (no foot), as SF Pro Rounded draws it.
+        { family: "Nunito", glass: true, outline: false, spacing: -2, features: { "ss01": 1 } },
         { family: "Cantarell", glass: false, outline: false, spacing: -2 },
         { family: "Noto Serif", glass: false, outline: false, spacing: -2 },
         { family: "Inter", glass: false, outline: false, spacing: -6 },
@@ -26,9 +27,14 @@ Column {
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.now = new Date() }
     spacing: -Math.round(timeSize * 0.12)
 
-    readonly property string timeText: Qt.formatTime(clock.now,
-        Qt.locale().timeFormat(Locale.ShortFormat).indexOf("AP") >= 0
-            || Qt.locale().timeFormat(Locale.ShortFormat).indexOf("ap") >= 0 ? "h:mm" : "H:mm")
+    // 12-hour where the locale is (Qt writes US time as "h:mm Ap"), without
+    // the AM/PM, as macOS's lock screen shows it.
+    // (Qt's "h" is 0-23 unless the format also has AM/PM, so the 12-hour
+    // hour is worked out here.)
+    readonly property bool twelveHour: /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
+    readonly property string timeText: twelveHour
+        ? (clock.now.getHours() % 12 || 12) + Qt.formatTime(clock.now, ":mm")
+        : Qt.formatTime(clock.now, "H:mm")
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -59,6 +65,7 @@ Column {
             font.pixelSize: clock.timeSize
             font.weight: clock.clockWeight
             font.letterSpacing: clock.style.spacing
+            font.features: clock.style.features || ({})
         }
 
         // Liquid Glass: a soft shadow under the digits, a body that's

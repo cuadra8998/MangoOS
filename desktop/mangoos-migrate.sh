@@ -86,10 +86,9 @@ _mangoos_from_vista() {
     # Vista's fonts (Segoe UI, not installed) instead of MangoOS's Inter.
     if grep -qs '^font=Segoe UI' "$cfg/kdeglobals"; then
         cp "$cfg/kdeglobals" "$backup/"
-        for key in font menuFont smallestReadableFont toolBarFont; do
-            kwriteconfig6 --file kdeglobals --group General --key "$key" --delete
-        done
-        kwriteconfig6 --file kdeglobals --group WM --key activeFont --delete
+        # Remove the lines (not kwriteconfig6 --delete: with a system default
+        # present that writes "key[$d]", which hides Inter as well).
+        sed -i -E '/^(font|menuFont|smallestReadableFont|toolBarFont|activeFont)=Segoe UI/d' "$cfg/kdeglobals"
     fi
     # ...and GTK apps' copy of it (Firefox's interface font).
     for gtk in "$cfg/gtk-3.0/settings.ini" "$cfg/gtk-4.0/settings.ini"; do
@@ -233,3 +232,40 @@ for _d in "${XDG_DATA_HOME:-$HOME/.local/share}"/plasma/look-and-feel/org.kde.ma
     [ -f "$_d" ] && grep -q '^cursorTheme=MacTahoeLiquidKde-Dark$' "$_d" && sed -i 's/^cursorTheme=MacTahoeLiquidKde-Dark$/cursorTheme=MacTahoeLiquidKde/' "$_d"
 done
 unset _bin _d
+
+# The Frosted glass preset gave About This Mac (and Pantry's desktop menus,
+# which share its glass) a light-mode transparency of 0, which the glass
+# effect reads as "opaque": no blur at all, the window see-through. Accounts
+# that saved that value get 91, as in the other presets.
+_kwinrc="${XDG_CONFIG_HOME:-$HOME/.config}/kwinrc"
+if [ -f "$_kwinrc" ] && command -v kreadconfig6 >/dev/null; then
+    _m="$(kreadconfig6 --file "$_kwinrc" --group Effect-liquidglass --key ComponentMaterials)"
+    _n="$(printf '%s' "$_m" | python3 -I -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    a = d.get("about")
+    if isinstance(a, dict) and a.get("SurfaceTransparencyLight") == 0:
+        a["SurfaceTransparencyLight"] = 91
+        print(json.dumps(d, separators=(",", ":")))
+except Exception:
+    pass' 2>/dev/null)"
+    [ -n "$_n" ] && kwriteconfig6 --file "$_kwinrc" --group Effect-liquidglass --key ComponentMaterials "$_n"
+fi
+unset _kwinrc _m _n
+
+# The Vista clean-up above used to write "font[$d]" (and menuFont, toolBar,
+# smallest, window title): KDE reads that as "no font here or below", so
+# instead of the image's Inter everything fell back to KDE's built-in Noto
+# Sans, the lock screen's password field included. Drop those markers, and
+# move GTK apps (Firefox's interface font) off Bazzite's Noto Sans.
+_kg="${XDG_CONFIG_HOME:-$HOME/.config}/kdeglobals"
+if [ -f "$_kg" ] && grep -qE '^(font|menuFont|smallestReadableFont|toolBarFont|taskbarFont|activeFont)\[\$d\]$' "$_kg"; then
+    sed -i -E '/^(font|menuFont|smallestReadableFont|toolBarFont|taskbarFont|activeFont)\[\$d\]$/d' "$_kg"
+fi
+for _gtk in "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini" "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/settings.ini"; do
+    grep -qs '^gtk-font-name=Noto Sans,  10$' "$_gtk" && sed -i 's/^gtk-font-name=Noto Sans,  10$/gtk-font-name=Inter,  10/' "$_gtk"
+done
+[ "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)" = "'Noto Sans  10'" ] \
+    && gsettings set org.gnome.desktop.interface font-name 'Inter 10'
+unset _kg _gtk

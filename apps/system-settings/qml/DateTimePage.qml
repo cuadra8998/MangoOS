@@ -18,17 +18,19 @@ SettingsPage {
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; onTriggered: page.now = new Date() }
 
+    function parse(out) {
+        for (const line of out.split("\n")) {
+            const [key, value] = line.split("=");
+            if (key === "Timezone") page.zone = value;
+            if (key === "NTP") page.automatic = value === "yes";
+        }
+    }
     function read() {
-        host.runAsync("timedatectl", ["show", "-p", "Timezone", "-p", "NTP"], (code, out) => {
-            for (const line of out.split("\n")) {
-                const [key, value] = line.split("=");
-                if (key === "Timezone") page.zone = value;
-                if (key === "NTP") page.automatic = value === "yes";
-            }
-        });
+        host.runAsync("timedatectl", ["show", "-p", "Timezone", "-p", "NTP"], (code, out) => page.parse(out));
     }
     Component.onCompleted: {
-        read();
+        // The first read before the page shows: it opens on the real state.
+        parse(host.runText("timedatectl", ["show", "-p", "Timezone", "-p", "NTP"]));
         host.runAsync("timedatectl", ["list-timezones"], (code, out) => page.zones = out.split("\n").filter(z => z));
     }
 
@@ -37,8 +39,12 @@ SettingsPage {
             label: i18n("Set time and date automatically")
             description: i18n("Uses network time servers")
             MacSwitch {
+                id: ntpSwitch
                 checked: page.automatic
-                onToggled: host.runAsync("timedatectl", ["set-ntp", checked ? "true" : "false"], () => page.read())
+                onToggled: host.runAsync("timedatectl", ["set-ntp", checked ? "true" : "false"], () => {
+                    ntpSwitch.checked = Qt.binding(() => page.automatic);
+                    page.read();
+                })
             }
         }
         SettingsRow {

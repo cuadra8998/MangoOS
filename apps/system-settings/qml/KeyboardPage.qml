@@ -55,7 +55,7 @@ SettingsPage {
     }
 
     // ---- Caps Lock and Num Lock -------------------------------------------------------------------------
-    readonly property var capsChoices: [
+    readonly property var capsBase: [
         { name: i18n("Caps Lock"), option: "" },
         { name: i18n("Control"), option: "caps:ctrl_modifier" },
         { name: i18n("Escape"), option: "caps:escape" },
@@ -63,9 +63,16 @@ SettingsPage {
         { name: i18n("No Action"), option: "caps:none" },
     ]
     property var xkbOptions: read("kxkbrc", "Layout", "Options", "").split(",").filter(o => o)
-    readonly property int capsIndex: Math.max(0, capsChoices.findIndex(c => c.option && xkbOptions.includes(c.option)))
+    // What Caps Lock does: macOS's choices; KDE's own (set in its settings)
+    // shown as themselves, not as plain Caps Lock.
+    function isCapsOption(o) { return o.startsWith("caps:") || o === "ctrl:nocaps" || o === "ctrl:swapcaps"; }
+    readonly property string capsOption: xkbOptions.find(o => isCapsOption(o)) || ""
+    readonly property var capsChoices: capsBase.some(c => c.option === capsOption) ? capsBase
+        : capsBase.concat([{ name: ({ "ctrl:nocaps": i18n("Control (KDE)"), "ctrl:swapcaps": i18n("Swap with Control") })[capsOption]
+                                    || capsOption, option: capsOption }])
+    readonly property int capsIndex: capsChoices.findIndex(c => c.option === capsOption)
     function setCaps(i) {
-        const rest = xkbOptions.filter(o => !o.startsWith("caps:"));
+        const rest = xkbOptions.filter(o => !isCapsOption(o));
         if (capsChoices[i].option) rest.push(capsChoices[i].option);
         xkbOptions = rest;
         write("kxkbrc", "Layout", "ResetOldOptions", "true", () =>
@@ -246,7 +253,8 @@ SettingsPage {
                 spacing: 4
                 QQC2.Button { icon.name: "list-add-symbolic"; onClicked: { sourcesDialog.adding = true; search.forceActiveFocus(); } }
                 QQC2.Button {
-                    icon.name: "list-remove-symbolic"
+                    text: "−"      // the icon theme's remove symbol is a faint line
+                    font.pixelSize: 18
                     enabled: page.inputSources.length > 1
                     onClicked: {
                         const list = page.inputSources.slice();

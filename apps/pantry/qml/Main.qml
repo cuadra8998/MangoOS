@@ -30,11 +30,33 @@ QQC2.ApplicationWindow {
     property bool showPathBar: false  // off by default, as on macOS
     // Remembered between windows, like macOS.
     Settings {
+        id: saved
         category: "Pantry"
         property alias viewMode: window.viewMode
         property alias showPathBar: window.showPathBar
-        property alias width: window.width
-        property alias height: window.height
+        // The window's size, saved only while it isn't maximized: a saved
+        // maximized size opened the next window screen-sized but not
+        // maximized, so it couldn't be made smaller with Zoom.
+        property int width: 1000
+        property int height: 620
+    }
+    property bool sizeRestored: false
+    Component.onCompleted: {
+        // A saved size as big as the screen (from before this fix) opens at
+        // the default size instead.
+        const fits = saved.width < Screen.desktopAvailableWidth - 40 && saved.height < Screen.desktopAvailableHeight - 40;
+        width = Math.max(minimumWidth, fits ? saved.width : 1000);
+        height = Math.max(minimumHeight, fits ? saved.height : 620);
+        sizeRestored = true;
+    }
+    // Saved a moment after a resize (maximizing can change the size just
+    // before the window reports it is maximized).
+    onWidthChanged: if (sizeRestored) saveSize.restart()
+    onHeightChanged: if (sizeRestored) saveSize.restart()
+    Timer {
+        id: saveSize
+        interval: 400
+        onTriggered: if (window.visibility === Window.Windowed) { saved.width = window.width; saved.height = window.height; }
     }
 
     // ---- Navigation ------------------------------------------------------------

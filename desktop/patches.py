@@ -343,6 +343,26 @@ PATCHES = [
     ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/main.qml", "no Launchpad button in the menu bar (button)",
      "        CompactRepresentation { }\n",
      "        CompactRepresentation { visible: !kicker.hideButton }\n"),
+    # MangoOS: windows, menus and pop-ups all open the same way (mangoos_open);
+    # Control Center keeps its own zoom, now drawn by KWin.
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Launchpad opens like every window',
+     '    effect.grab(w, role, true);\n    if (w.caption === "mttkde-apps") return;\n',
+     '    // MangoOS: Launchpad opens like every window (mangoos_open), and closes at once.\n    if (w.caption === "mttkde-apps") {\n        if (!opening) effect.grab(w, role, true);\n        return;\n    }\n    effect.grab(w, role, true);\n'),
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (function)',
+     'function opened(w) {\n',
+     "// MangoOS: Control Center's zoom (108% to its size, out-cubic) is drawn here\n// rather than by its tiles: KWin scales the glass with the window, where the\n// tiles' zoom resent all fifteen glass shapes at every step and KWin stalled\n// on each, so the zoom froze and popped.\nconst PANEL_ZOOM = 1.08;\n// The window's shadow margin is on the panel's left and below it.\nconst PANEL_SHADOW = 170;\nfunction panelZoom(w, opening) {\n    if (effects.hasActiveFullScreenEffect || (opening ? !w.visible : w.skipsCloseAnimation)) return;\n    const duration = animationTime(opening ? 275 : 188);\n    if (!duration) return;\n    // Zoom about the panel, not the whole window.\n    const shift = {value1: (1 - PANEL_ZOOM) * PANEL_SHADOW / 2, value2: -(1 - PANEL_ZOOM) * PANEL_SHADOW / 2};\n    const still = {value1: 0, value2: 0};\n    w.setData(Effect.WindowForceBlurRole, true);\n    w.panelZoom = animate({window: w, duration: duration, keepAlive: !opening,\n        curve: opening ? QEasingCurve.OutCubic : QEasingCurve.InCubic,\n        animations: [{type: Effect.Scale, from: opening ? PANEL_ZOOM : 1.0, to: opening ? 1.0 : PANEL_ZOOM},\n                     {type: Effect.Translation, from: opening ? shift : still, to: opening ? still : shift}]});\n}\n\neffect.animationEnded.connect((w, id) => {\n    if (w && w.panelZoom !== undefined && [].concat(w.panelZoom).includes(id)) {\n        w.setData(Effect.WindowForceBlurRole, null);\n        delete w.panelZoom;\n    }\n});\n\nfunction opened(w) {\n"),
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (open)',
+     '    w.setData(GLASS_REVEAL_ROLE, animationTime(220));\n}\n',
+     '    w.setData(GLASS_REVEAL_ROLE, animationTime(220));\n    panelZoom(w, true);\n}\n'),
+    ('offline/kwin-effects/controlcenter-transition/contents/code/main.js', 'Control Center zoom in KWin (close)',
+     '    if (!isPanel(w)) return;\n    effect.grab(w, Effect.WindowClosedGrabRole, true);\n}\n',
+     '    if (!isPanel(w)) return;\n    effect.grab(w, Effect.WindowClosedGrabRole, true);\n    panelZoom(w, false);\n}\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center zoom in KWin (open)',
+     '                rimProgress = 0;\n                tileScale = 1.08;\n',
+     '                rimProgress = 0;\n                // MangoOS: KWin zooms the panel (mttkde_controlcenter_transition).\n                tileScale = 1;\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center zoom in KWin (close)',
+     '            target: popup; property: "tileScale"; to: 1.08\n            duration: Math.round(Kirigami.Units.longDuration * 0.75)\n',
+     '            // MangoOS: KWin zooms the panel away as it closes.\n            target: popup; property: "tileScale"; to: 1\n            duration: 0\n'),
     # About This Mac: macOS 26's glass, the wallpaper blurred to an even wash,
     # richer in colour (its red drained off the sky), behind the window's
     # near-black tint (AboutWindow.qml). The same in every glass preset.

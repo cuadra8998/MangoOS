@@ -24,6 +24,8 @@ glideEnabled=false
 # Notification Center is a notification window: this effect flew it in
 # across the screen from the left. (Banners then appear without sliding.)
 slidingnotificationsEnabled=false
+# Pop-ups open like windows (mangoos_open), not sliding out of the panel.
+slidingpopupsEnabled=false
 
 [Effect-mangoos_genie]
 AnimationDuration=400

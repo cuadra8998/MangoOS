@@ -552,7 +552,7 @@ Window {
         case "task": {
             const index = tasksModel.makeModelIndex(i);
             const item = taskRepeater.itemAt(i);
-            if (item && dock.animateLaunch && (middle || (!item.isWindow && !item.isFinder)))
+            if (item && dock.animateLaunch && !item.isLaunchpad && (middle || (!item.isWindow && !item.isFinder)))
                 dock.setLaunching(String(item.launcherUrl || item.appId), true);
             if (middle) { tasksModel.requestNewInstance(index); return; }
             if (item && item.isWindow && item.isActive && !item.isGroup) tasksModel.requestToggleMinimized(index);
@@ -713,10 +713,12 @@ Window {
             source: model.decoration
             // Finder is always running (it is the desktop), like macOS.
             readonly property bool isFinder: /^preferred:\/\/filemanager|org\.mangoos\.Finder/.test(String(launcherUrl))
+            // Launchpad opens over the desktop, it isn't an app starting: macOS never bounces it.
+            readonly property bool isLaunchpad: /org\.mangoos\.Launchpad|mac-tahoe-liquid-kde\.apps\.desktop/.test(String(launcherUrl))
             running: (isWindow || isFinder) && dock.indicators
             readonly property string launchKey: String(launcherUrl || appId)
-            bouncing: model.IsDemandingAttention === true || (model.IsStartup === true && dock.animateLaunch)
-                      || dock.launching[launchKey] !== undefined
+            bouncing: !isLaunchpad && (model.IsDemandingAttention === true || (model.IsStartup === true && dock.animateLaunch)
+                      || dock.launching[launchKey] !== undefined)
             // The window is up: this bounce ends (once it lands).
             onIsWindowChanged: if (isWindow) dock.setLaunching(launchKey, false)
         }

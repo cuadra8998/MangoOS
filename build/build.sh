@@ -112,7 +112,7 @@ if [ ! -L /usr/libexec/kwin_killer_helper ]; then
 fi
 ln -sf mangoos-not-responding /usr/libexec/kwin_killer_helper
 # The logout prompt is the desktop shell's logout screen.
-install -m644 "$HERE/desktop/logout/Logout.qml" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
+install -m644 /usr/share/mangoos/logout/Logout.qml /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
 grep -q MacAlert /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
 
 echo "==> Installing MangoOS's Plasma widgets system-wide"
@@ -123,7 +123,7 @@ test -f /usr/share/plasma/plasmoids/org.mangoos.spotlight/metadata.json
 test -f /usr/share/plasma/plasmoids/org.mangoos.privacy/metadata.json
 # Existing menu bars get the privacy indicators once (Plasma runs each update
 # script once per user); new accounts get them from the layout.
-install -m644 "$HERE/desktop/layout/updates/mangoos-privacy-indicators.js" \
+install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-privacy-indicators.js
 # Spotlight's menu-bar button is Tahoe's PanelButton: give it its own copy
 # (Control Center may be installed elsewhere, per user).

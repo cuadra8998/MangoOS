@@ -27,6 +27,8 @@
 
 #include "pantrybus.h"
 #include "pantryhost.h"
+#include "folderlooks.h"
+#include <KLocalizedContext>
 #include "foldermodel.h"
 #include "localdrop.h"
 #include "wallpaperink.h"
@@ -204,6 +206,12 @@ int main(int argc, char *argv[])
     WallpaperInk wallpaper;
     engine.rootContext()->setContextProperty(QStringLiteral("wallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("pantryBus"), &pantryBus);
+    FolderLooks folderLooks(&host);
+    engine.rootContext()->setContextProperty(QStringLiteral("folderLooks"), &folderLooks);
+    ColorsHost colorsHost;
+    engine.rootContext()->setContextProperty(QStringLiteral("colorsHost"), &colorsHost);
+    // i18n() in QML (the Colors panel is shared with System Settings).
+    engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
     engine.load(QUrl(QStringLiteral("qrc:/qml/App.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;

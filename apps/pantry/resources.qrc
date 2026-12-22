@@ -25,6 +25,8 @@
         <file>qml/GalleryView.qml</file>
         <file>qml/QuickLook.qml</file>
         <file>qml/TagDots.qml</file>
+        <file>qml/CustomizeFolder.qml</file>
+        <file alias="qml/ColorsPanel.qml">../system-settings/qml/ColorsPanel.qml</file>
         <file>qml/InfoWindow.qml</file>
         <file>qml/PantrySettings.qml</file>
         <file>qml/PantryMenu.qml</file>

@@ -592,6 +592,13 @@ QQC2.ApplicationWindow {
                 }
             }
         }
+        PantryMenuItem {
+            // macOS 26: a folder's colour and an emoji or symbol on it.
+            visible: contextMenu.items.length > 0 && contextMenu.items.every(i => i.isDir && String(i.url).startsWith("file:"))
+            text: qsTr("Customize Folder…")
+            icon.name: "tag-symbolic"
+            onTriggered: customizeFolder.openFor(contextMenu.items, Qt.point(itemMenu.x + itemMenu.width / 2, itemMenu.y))
+        }
         PantryMenuItem { text: qsTr("Tags…"); icon.name: "tag-symbolic"; onTriggered: window.getInfo(contextMenu.items) }
         PantrySeparator {}
         PantryMenu { id: itemQuickActions; title: qsTr("Quick Actions"); property var created: [] }
@@ -659,6 +666,7 @@ QQC2.ApplicationWindow {
     }
 
     TagDots { id: tagDots; visible: false }
+    CustomizeFolder { id: customizeFolder }
     Connections {
         target: host
         function onTagsChanged() {

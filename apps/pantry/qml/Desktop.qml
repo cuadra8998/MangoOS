@@ -751,6 +751,14 @@ Window {
                 }
             }
         }
+        PantryMenuItem {
+            // macOS 26: a folder's colour and an emoji or symbol on it.
+            readonly property var folders: itemMenu.visible ? desk.selectedItems().filter(i => i && i.isDir && String(i.url).startsWith("file:")) : []
+            visible: folders.length > 0 && folders.length === picks.count
+            text: qsTr("Customize Folder…")
+            icon.name: "tag-symbolic"
+            onTriggered: customizeFolder.openFor(folders, Qt.point(itemMenu.x + itemMenu.width / 2, itemMenu.y))
+        }
         PantrySeparator {}
         PantryMenu { id: itemQuickActions; title: qsTr("Quick Actions"); property var created: [] }
         PantrySeparator {}
@@ -865,4 +873,5 @@ Window {
         }
     }
     DesktopViewOptions { id: viewOptions }
+    CustomizeFolder { id: customizeFolder }
 }

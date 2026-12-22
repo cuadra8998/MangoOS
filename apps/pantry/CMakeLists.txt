@@ -13,13 +13,14 @@ find_package(KF6CoreAddons REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6Service REQUIRED)
 find_package(KF6Solid REQUIRED)
+find_package(KF6I18n REQUIRED)
 
 add_executable(mangoos-pantry
-    src/main.cpp src/pantrybus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/pantryhost.cpp src/localdrop.cpp src/ldhttp.cpp src/wallpaperink.cpp
+    src/main.cpp src/pantrybus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/pantryhost.cpp src/localdrop.cpp src/ldhttp.cpp src/wallpaperink.cpp src/folderlooks.cpp
     resources.qrc)
 target_link_libraries(mangoos-pantry PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network
-    KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::CoreAddons KF6::ConfigCore KF6::Service KF6::Solid)
+    KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::CoreAddons KF6::ConfigCore KF6::Service KF6::Solid KF6::I18n)
 
 include(GNUInstallDirs)
 install(TARGETS mangoos-pantry RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

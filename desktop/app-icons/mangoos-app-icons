@@ -21,7 +21,9 @@ this again. A launcher's Icon= name or its file name (without .desktop)
 both work as the picture's name.
 
 Runs at login and whenever apps are installed or removed; it does nothing
-when nothing changed. Set MANGOOS_APP_ICONS=0 to turn it off.
+when nothing changed, and draws only the icons of apps that are new or whose
+picture changed (the rest come from its cache). Set MANGOOS_APP_ICONS=0 to
+turn it off.
 
     mangoos-app-icons            update the icons
     mangoos-app-icons --force    rebuild them all
@@ -451,11 +453,70 @@ def point_launchers(jobs: list[dict]) -> None:
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def fingerprint(jobs: list[dict]) -> str:
+def toolset_stamp() -> list[str]:
     parts = [VERSION]
     for file in ("icon_materials.py", "icon_toolset.py", "icon_palette.py"):
         path = SRC / "src/scripts" / file
         parts.append(f"{file}:{path.stat().st_mtime_ns if path.exists() else 0}")
+    return parts
+
+
+def job_key(job: dict) -> str:
+    """One icon's drawings depend only on its picture, name and the generator."""
+    source = Path(job["source"])
+    stamp = source.stat().st_mtime_ns if source.exists() else 0
+    return hashlib.sha256("\n".join(toolset_stamp() + [job["name"], str(source), str(stamp)]).encode()).hexdigest()[:32]
+
+
+def cached_tree(jobs: list[dict], work: Path) -> tuple[Path | None, list[dict]]:
+    """Every style of every icon in one tree, drawing only those not cached.
+
+    Drawing one icon in all eight styles takes several seconds; one new app
+    used to redraw every app's icon. Returns the tree and the icons it has.
+    """
+    cache = STATE / "cache"
+    keys = {job["id"]: job_key(job) for job in jobs}
+    missing = [job for job in jobs if not (cache / keys[job["id"]] / "done").is_file()]
+    drawable = []
+    for job in missing:
+        try:
+            tahoe_tile(Path(job["source"]))
+            drawable.append(job)
+        except Exception as error:  # one broken picture must not stop the rest
+            print(f"{job['id']}: skipped ({error})", file=sys.stderr)
+    if drawable:
+        generated = generate(drawable, work / "new")
+        for job in drawable:
+            entry = cache / keys[job["id"]]
+            shutil.rmtree(entry, ignore_errors=True)
+            for theme in generated.iterdir():
+                for folder in ("256", "scalable"):
+                    for path in (theme / "apps" / folder).glob(job["name"] + ".*"):
+                        target = entry / theme.name / "apps" / folder / path.name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(path.resolve(), target)
+            entry.mkdir(parents=True, exist_ok=True)
+            (entry / "done").touch()
+    good = [job for job in jobs if (cache / keys[job["id"]] / "done").is_file()]
+    # Icons no app needs any more leave the cache.
+    wanted = {keys[job["id"]] for job in good}
+    if cache.is_dir():
+        for entry in cache.iterdir():
+            if entry.name not in wanted:
+                shutil.rmtree(entry, ignore_errors=True)
+    if not good:
+        return None, good
+    tree = work / "all"
+    for job in good:
+        entry = cache / keys[job["id"]]
+        for theme in entry.iterdir():
+            if theme.is_dir():
+                shutil.copytree(theme, tree / theme.name, dirs_exist_ok=True)
+    return tree, good
+
+
+def fingerprint(jobs: list[dict]) -> str:
+    parts = toolset_stamp()
     for job in jobs:
         source = Path(job.get("source", ""))
         stamp = source.stat().st_mtime_ns if job.get("source") and source.exists() else 0
@@ -483,15 +544,11 @@ def main(argv: list[str]) -> int:
     if argv[:1] != ["--force"] and stamp.is_file() and stamp.read_text() == current:
         return 0
     made = [job for job in jobs if not job.get("tahoe")]
-    good = []
-    for job in made:
-        try:
-            tahoe_tile(Path(job["source"]))
-            good.append(job)
-        except Exception as error:  # one broken picture must not stop the rest
-            print(f"{job['id']}: skipped ({error})", file=sys.stderr)
+    if argv[:1] == ["--force"]:
+        shutil.rmtree(STATE / "cache", ignore_errors=True)
     with tempfile.TemporaryDirectory(prefix="mangoos-app-icons-") as work:
-        install(generate(good, Path(work)) if good else None)
+        tree, good = cached_tree(made, Path(work))
+        install(tree)
     point_launchers([job for job in jobs if job.get("tahoe") or job in good])
     stamp.write_text(current)
     # Tinted colour copies and the running desktop pick the icons up.

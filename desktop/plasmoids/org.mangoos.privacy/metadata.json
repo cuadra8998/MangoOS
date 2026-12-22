@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "MangoOS" } ],
+        "Category": "System Information",
+        "Description": "Shows when the microphone, a camera or screen recording is in use, as macOS does",
+        "Icon": "camera-on-symbolic",
+        "Id": "org.mangoos.privacy",
+        "License": "GPL-3.0",
+        "Name": "Privacy Indicators",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

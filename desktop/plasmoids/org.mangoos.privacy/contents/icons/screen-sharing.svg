@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 26" width="38" height="26">
+  <!-- MangoOS: macOS 26's screen sharing symbol (a screen with a person),
+       traced from the menu bar; drawn white on the indigo capsule. -->
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="38" height="26">
+      <rect width="38" height="26" fill="#fff"/>
+      <circle cx="30.5" cy="12.5" r="6"/>
+      <path d="M22.5 27 C22.5 21 25.5 17 31 17 C36.5 17 39.5 21 39.5 27 Z"/>
+    </mask>
+  </defs>
+  <g mask="url(#cut)">
+    <rect x="1.5" y="1.5" width="31" height="23" rx="3.5" fill="none" stroke="#fff" stroke-width="3"/>
+    <rect x="5" y="5" width="24" height="17" fill="#fff" fill-opacity="0.2"/>
+  </g>
+  <circle cx="30.5" cy="12.5" r="4" fill="#fff"/>
+  <path d="M24.5 26 C24.5 22 27 19.2 31 19.2 C35 19.2 37.5 22 37.5 26 Z" fill="#fff"/>
+</svg>

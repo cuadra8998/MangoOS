@@ -5,8 +5,8 @@
 // (its own app) is the Dock.
 //
 // Menu bar, left to right (as on macOS):
-//   app menu (global menu) ... status icons, Notifications, Bluetooth, Wi-Fi,
-//   Battery, Spotlight, Control Center, clock
+//   app menu (global menu) ... status icons, Notifications, privacy
+//   capsules, Wi-Fi, Battery, Spotlight, Control Center, privacy dot, clock
 // plus the invisible launcher that opens Launchpad (from the Dock or F4).
 
 var wallpaper = "file:///usr/share/wallpapers/MangoOS-Mango/";
@@ -67,6 +67,9 @@ for (var screen = 0; screen < screenCount; screen++) {
         tray.writeConfig("shownItems", "");
         tray.writeConfig("hiddenItems", "");
         tray.writeConfig("showAllItems", true);
+        // KDE's screen sharing icon is left out: the indigo privacy capsule
+        // stands for it, as on macOS.
+        tray.writeConfig("disabledStatusNotifiers", "xdg-desktop-portal-kde");
         tray.writeConfig("knownItems", [
             "org.kde.plasma.notifications", "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
             "org.kde.plasma.volume", "org.kde.kdeconnect", "org.kde.plasma.vault", "org.kde.kscreen",
@@ -80,6 +83,12 @@ for (var screen = 0; screen < screenCount; screen++) {
 
     add(bar, "org.kde.mac-tahoe-liquid-kde.notifications");
     // No Bluetooth icon, as on macOS (it is in Control Center).
+    // Microphone, camera and screen recording capsules, when in use.
+    var pills = add(bar, "org.mangoos.privacy");
+    if (pills) {
+        pills.currentConfigGroup = ["General"];
+        pills.writeConfig("part", "pills");
+    }
     add(bar, "org.kde.mac-tahoe-liquid-kde.wifi");
     var battery = add(bar, "org.kde.mac-tahoe-liquid-kde.battery");
     if (battery) {
@@ -94,14 +103,14 @@ for (var screen = 0; screen < screenCount; screen++) {
         controls.writeConfig("showNotifications", false);
         controls.writeConfig("showWifi", true);
     }
-    add(bar, "org.kde.plasma.marginsseparator");
-
-    var statusGap = add(bar, "org.kde.plasma.panelspacer");
-    if (statusGap) {
-        statusGap.currentConfigGroup = ["General"];
-        statusGap.writeConfig("expanding", "false");
-        statusGap.writeConfig("length", 1);
+    // The privacy dot after Control Center; 1 pt wide, it is also the
+    // 1 pt gap before the clock.
+    var dot = add(bar, "org.mangoos.privacy");
+    if (dot) {
+        dot.currentConfigGroup = ["General"];
+        dot.writeConfig("part", "dot");
     }
+    add(bar, "org.kde.plasma.marginsseparator");
 
     var clock = add(bar, "org.kde.plasma.digitalclock");
     if (clock) {

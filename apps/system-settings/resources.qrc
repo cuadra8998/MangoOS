@@ -37,6 +37,7 @@
     <file>qml/MacComboBox.qml</file>
     <file>qml/MousePage.qml</file>
     <file>qml/TrackpadPage.qml</file>
+    <file>qml/TrackpadPreview.qml</file>
     <file>qml/WifiPage.qml</file>
     <file>qml/BluetoothPage.qml</file>
     <file>qml/NetworkPage.qml</file>

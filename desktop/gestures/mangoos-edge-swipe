@@ -1,0 +1,183 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""MangoOS: swipe left from the right edge of the trackpad with two fingers to
+open Notification Center, and to the right to put it away, as on macOS.
+
+libinput reports two fingers as scrolling, not as a gesture KWin could bind,
+so this reads the trackpad itself (70-mangoos-trackpad.rules gives the user
+at the seat its trackpads, and only those). It only watches: the swipe still
+scrolls whatever is under the pointer.
+
+Notification Center opens through its widget's settings (openRequest), which
+the Plasma widget watches. System Settings > Trackpad > More Gestures turns
+it off: kwinrc [Effect-mangoos_gestures] NotificationCenter=false.
+"""
+import configparser
+import os
+import pathlib
+import select
+import subprocess
+import sys
+import time
+
+import evdev
+from evdev import ecodes as e
+
+EDGE_MM = 10          # the two fingers land this close to the right edge...
+TRAVEL_MM = 18        # ...and move this far left, mostly sideways,
+WITHIN = 0.8          # within this many seconds.
+EDGE_PART = 0.08      # without a resolution: parts of the trackpad's width
+TRAVEL_PART = 0.15
+
+KWINRC = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / "kwinrc"
+# "open" or "close"; a close while it's already closed changes nothing.
+SCRIPT = ('for (const p of panels()) for (const w of p.widgets()) '
+          'if (w.type == "org.kde.mac-tahoe-liquid-kde.notifications") {{ w.currentConfigGroup = ["General"]; '
+          'w.writeConfig("openRequest", "{request}:" + Date.now()); w.reloadConfig(); }}')
+
+
+class Settings:
+    def __init__(self):
+        self.mtime = None
+        self.on = True
+
+    def enabled(self):
+        try:
+            mtime = KWINRC.stat().st_mtime
+        except OSError:
+            return True
+        if mtime != self.mtime:
+            self.mtime = mtime
+            config = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                config.read(KWINRC)
+                self.on = config.get("Effect-mangoos_gestures", "NotificationCenter", fallback="true").lower() != "false"
+            except configparser.Error:
+                self.on = True
+        return self.on
+
+
+def notification_center(request):
+    script = SCRIPT.format(request=request)
+    subprocess.Popen(["gdbus", "call", "--session", "--dest", "org.kde.plasmashell",
+                      "--object-path", "/PlasmaShell", "--method", "org.kde.PlasmaShell.evaluateScript", script],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Trackpad:
+    def __init__(self, device):
+        self.device = device
+        x = device.absinfo(e.ABS_MT_POSITION_X)
+        self.x_min, self.x_max = x.min, x.max
+        width = self.x_max - self.x_min
+        self.edge = EDGE_MM * x.resolution if x.resolution else EDGE_PART * width
+        self.travel = TRAVEL_MM * x.resolution if x.resolution else TRAVEL_PART * width
+        self.slot = 0
+        self.touches = {}      # slot -> [x, y]
+        self.fingers = 0       # BTN_TOOL_* count
+        self.start = None      # (time, x, y, at the edge) when two fingers landed
+        self.done = False
+
+    def handle(self, event, settings):
+        if event.type == e.EV_ABS:
+            if event.code == e.ABS_MT_SLOT:
+                self.slot = event.value
+            elif event.code == e.ABS_MT_TRACKING_ID:
+                if event.value < 0:
+                    self.touches.pop(self.slot, None)
+                else:
+                    self.touches[self.slot] = [None, None]
+            elif event.code == e.ABS_MT_POSITION_X and self.slot in self.touches:
+                self.touches[self.slot][0] = event.value
+            elif event.code == e.ABS_MT_POSITION_Y and self.slot in self.touches:
+                self.touches[self.slot][1] = event.value
+        elif event.type == e.EV_KEY:
+            tools = {e.BTN_TOOL_FINGER: 1, e.BTN_TOOL_DOUBLETAP: 2, e.BTN_TOOL_TRIPLETAP: 3,
+                     e.BTN_TOOL_QUADTAP: 4, e.BTN_TOOL_QUINTTAP: 5}
+            if event.code in tools:
+                if event.value:
+                    self.fingers = tools[event.code]
+                elif self.fingers == tools[event.code]:
+                    self.fingers = 0
+        elif event.type == e.EV_SYN and event.code == e.SYN_REPORT:
+            self.frame(settings)
+
+    def frame(self, settings):
+        points = [p for p in self.touches.values() if None not in p]
+        if self.fingers != 2 or len(points) != 2:
+            # Lifted, or a third finger: a new gesture next time.
+            self.start = None
+            if self.fingers == 0:
+                self.done = False
+            return
+        now = time.monotonic()
+        if self.start is None:
+            if self.done:
+                return
+            self.done = True   # one try per touch, from where the fingers land
+            edge = all(x >= self.x_max - self.edge for x, _ in points)
+            self.start = (now, sum(x for x, _ in points) / 2, sum(y for _, y in points) / 2, edge)
+            return
+        began, x0, y0, edge = self.start
+        if now - began > WITHIN:
+            self.start = None
+            return
+        dx = x0 - sum(x for x, _ in points) / 2
+        dy = abs(sum(y for _, y in points) / 2 - y0)
+        if abs(dx) >= self.travel and abs(dx) > 2 * dy:
+            self.start = None
+            if dx > 0 and edge and settings.enabled():
+                notification_center("open")
+            elif dx < 0:
+                notification_center("close")
+
+
+def trackpads(known):
+    found = {}
+    for path in evdev.list_devices():
+        if path in known:
+            continue
+        try:
+            device = evdev.InputDevice(path)
+        except OSError:
+            continue   # not ours to read (keyboards, mice)
+        caps = device.capabilities()
+        keys = caps.get(e.EV_KEY, [])
+        abs_codes = [code for code, _ in caps.get(e.EV_ABS, [])]
+        if e.BTN_TOOL_DOUBLETAP in keys and e.ABS_MT_POSITION_X in abs_codes and e.BTN_TOUCH in keys \
+                and e.INPUT_PROP_DIRECT not in device.input_props():
+            found[device.fd] = Trackpad(device)
+        else:
+            device.close()
+    return found
+
+
+def main():
+    settings = Settings()
+    pads = {}
+    last_scan = 0.0
+    while True:
+        if time.monotonic() - last_scan > 10:
+            # New trackpads (Bluetooth, after resume): look again now and then.
+            pads.update(trackpads({pad.device.path for pad in pads.values()}))
+            last_scan = time.monotonic()
+        if not pads:
+            time.sleep(10)
+            continue
+        ready, _, _ = select.select(list(pads), [], [], 10)
+        for fd in ready:
+            pad = pads[fd]
+            try:
+                for event in pad.device.read():
+                    pad.handle(event, settings)
+            except OSError:
+                pads.pop(fd).device.close()   # unplugged
+                last_scan = 0.0
+                break
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

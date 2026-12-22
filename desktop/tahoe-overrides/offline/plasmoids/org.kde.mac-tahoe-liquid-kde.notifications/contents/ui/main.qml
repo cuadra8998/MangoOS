@@ -4,10 +4,12 @@
 // version is the notification list only.)
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC
 import org.kde.kirigami as Kirigami
 import "."
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.workspace.dbus as DBus
 import org.kde.mac.tahoe.launcher as Native
 import "../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui" as Controls
 PlasmoidItem {
@@ -33,6 +35,21 @@ PlasmoidItem {
         implicitWidth: 0; implicitHeight: 0
     }
     Connections { target: Plasmoid; function onActivated() { root.toggle(); } }
+    // The trackpad's two-finger swipes (mangoos-edge-swipe) write a new value
+    // here: "open" (in from the right edge), "close" (to the right while it's
+    // open) or "toggle", then a time.
+    Connections {
+        target: Plasmoid.configuration
+        function onOpenRequestChanged() {
+            // Once Plasma has read the rest of its settings again.
+            Qt.callLater(root.request, String(Plasmoid.configuration.openRequest).split(":")[0]);
+        }
+    }
+    function request(what) {
+        if (what === "open" && !center.item) center.active = true;
+        else if (what === "close" && center.item) center.item.dismiss();
+        else if (what === "toggle") root.toggle();
+    }
     // A new window each time it opens, already in place: a window shown again
     // reaches KWin before its position does, and KWin's Sliding Notifications
     // then flies it over from the left edge.
@@ -48,8 +65,9 @@ PlasmoidItem {
         active: false
         sourceComponent: Native.NotificationBanner {
         id: popup
-        // Notification history and banners share the popup material.
-        title: "mttkde-notifications"
+        // Notification history and banners share the popup material. Its own
+        // title lets KWin slide it in (mangoos-open) and not the banners.
+        title: "mttkde-notification-center"
         takeFocus: true
         width: 364; height: column.height + 20
         property bool hadFocus: false
@@ -57,21 +75,15 @@ PlasmoidItem {
             if (active) hadFocus = true;
             else if (hadFocus) dismiss();
         }
-        // Slides in from the right edge and back out, as on macOS (the cards
-        // and their glass; the window itself stays put).
-        property real slide: width
-        NumberAnimation { id: slideIn; target: popup; property: "slide"; to: 0; duration: 320; easing.type: Easing.OutCubic }
-        NumberAnimation {
-            id: slideOut; target: popup; property: "slide"; to: popup.width; duration: 220; easing.type: Easing.InCubic
-            onFinished: center.active = false
-        }
-        function dismiss() { if (!slideOut.running) { slideIn.stop(); slideOut.start(); } }
+        // It slides in from the right edge and back out, as on macOS: KWin
+        // moves the finished window, glass and all (mangoos-open), so nothing
+        // here is laid out again while it moves.
+        function dismiss() { center.active = false; }
         onWidthChanged: root.place(popup)
         Component.onCompleted: {
             root.place(popup);
             visible = true;
             NotificationPopups.markSeen(); requestActivate(); history.forceActiveFocus();
-            slideIn.start();
         }
         property Native.PopupBackdrop inkBackdrop: Native.PopupBackdrop { window: popup }
         property Native.GlassSettings inkSettings: Native.GlassSettings { component: "notifications" }
@@ -90,6 +102,8 @@ PlasmoidItem {
                 .concat([calendarWidget, batteriesWidget].map(card => ({
                     x: column.x + widgets.x + card.x, y: column.y + widgets.y + card.y,
                     width: card.width, height: card.height, radius: card.cornerRadius, fill: card.fillColor, glass: true})))
+                .concat([{x: column.x + editWidgets.x, y: column.y + editWidgets.parent.y + editWidgets.y,
+                    width: editWidgets.width, height: editWidgets.height, radius: editWidgets.height / 2, glass: true}])
         }
         mainItem: Item {
             id: tile
@@ -100,8 +114,10 @@ PlasmoidItem {
             Kirigami.Theme.disabledTextColor: root.notificationDisabledColor
             Column {
                 id: column
-                x: 10 + popup.slide; y: 10; width: 344
-                spacing: 12
+                x: 10; y: 10; width: 344
+                // macOS: 16 between the last notification and the widgets (the
+                // list keeps 6 below its last card).
+                spacing: 10
                 Controls.NotificationsView {
                     id: history
                     width: parent.width; height: implicitHeight
@@ -110,13 +126,44 @@ PlasmoidItem {
                     focus: true
                     Keys.onEscapePressed: popup.dismiss()
                 }
-                // Widgets, two small ones side by side (macOS's small size).
+                // Widgets, two small ones side by side (macOS's small size:
+                // 164 with 16 between, measured on macOS 26).
                 Row {
                     id: widgets
-                    spacing: 12
+                    spacing: 16
                     readonly property int small: (column.width - spacing) / 2
                     WidgetCalendar { id: calendarWidget; width: widgets.small; height: widgets.small }
                     WidgetBatteries { id: batteriesWidget; width: widgets.small; height: widgets.small }
+                }
+                // macOS's Edit Widgets pill, centred 16 below the widgets: it
+                // opens the widget gallery (Plasma's).
+                Item {
+                    width: column.width; height: editWidgets.height + 6
+                QQC.AbstractButton {
+                    id: editWidgets
+                    x: (parent.width - width) / 2; y: 6
+                    width: editLabel.implicitWidth + 18; height: 23
+                    Accessible.name: editLabel.text
+                    onClicked: {
+                        DBus.SessionBus.asyncCall({service: "org.kde.plasmashell", path: "/PlasmaShell",
+                            iface: "org.kde.PlasmaShell", member: "toggleWidgetExplorer"});
+                        popup.dismiss();
+                    }
+                    contentItem: Item {}
+                    background: Rectangle {
+                        radius: height / 2
+                        color: Kirigami.Theme.textColor
+                        opacity: editWidgets.down ? 0.14 : editWidgets.hovered ? 0.08 : 0
+                    }
+                    Text {
+                        id: editLabel
+                        anchors.centerIn: parent
+                        text: i18n("Edit Widgets")
+                        color: popup.foregroundFor(editLabel, Kirigami.Theme.textColor)
+                        opacity: 0.7
+                        font.family: "SF Pro Text"; font.pixelSize: 11; font.weight: Font.Medium
+                    }
+                }
                 }
             }
         }

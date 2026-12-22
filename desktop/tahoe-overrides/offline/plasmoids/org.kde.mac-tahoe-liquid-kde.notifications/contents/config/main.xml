@@ -8,5 +8,10 @@
     <entry name="mangoosHidden" type="Bool">
       <default>false</default>
     </entry>
+    <!-- MangoOS: the trackpad's swipe in from the right edge opens Notification
+         Center by writing a new value here (mangoos-edge-swipe). -->
+    <entry name="openRequest" type="String">
+      <default></default>
+    </entry>
   </group>
 </kcfg>

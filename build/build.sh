@@ -102,6 +102,18 @@ cmake --build /tmp/mangoos-appids-build -j"$(nproc)"
 cmake --install /tmp/mangoos-appids-build
 test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_appids.so
 
+# The trackpad's gestures as on macOS: three and four fingers in KWin, and
+# the two-finger swipe in from the right edge for Notification Center.
+cmake -S "$HERE/effects/mangoos-gestures" -B /tmp/mangoos-gestures-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/mangoos-gestures-build -j"$(nproc)"
+cmake --install /tmp/mangoos-gestures-build
+test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_gestures.so
+install -Dm755 /usr/share/mangoos/gestures/mangoos-edge-swipe /usr/libexec/mangoos-edge-swipe
+install -Dm644 /usr/share/mangoos/gestures/70-mangoos-trackpad.rules /usr/lib/udev/rules.d/70-mangoos-trackpad.rules
+install -Dm644 /usr/share/mangoos/gestures/mangoos-edge-swipe.service /usr/lib/systemd/user/mangoos-edge-swipe.service
+systemctl --global enable mangoos-edge-swipe.service
+
 echo "==> Apps from Flathub (OpenBubbles), installed once the network is up"
 install -Dm644 /usr/share/mangoos/flatpak/mangoos.preinstall /usr/share/flatpak/preinstall.d/mangoos.preinstall
 install -Dm644 /usr/share/mangoos/flatpak/mangoos-flatpak-preinstall.service /usr/lib/systemd/system/mangoos-flatpak-preinstall.service

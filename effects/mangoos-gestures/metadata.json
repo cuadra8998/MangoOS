@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Tools",
+        "Description": "The trackpad's gestures as on macOS: swipe up with three fingers for Mission Control, pinch with thumb and three fingers for Launchpad, spread them to show the desktop.",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "MangoOS Gestures"
+    }
+}

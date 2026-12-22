@@ -1,0 +1,4 @@
+# MangoOS: the user at the seat may read the trackpads (only those), so the
+# two-finger swipe in from the right edge can open Notification Center
+# (mangoos-edge-swipe). Keyboards and other input stay root:input.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"

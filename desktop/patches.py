@@ -220,6 +220,21 @@ PATCHES = [
      '                        ? popup.foregroundFor(clearMark, base) : base;\n                }\n            }\n'
      '            }  // MangoOS: end of the Clear All label\n'
      '            onClicked: view.history.clear(Notifications.Notifications.ClearExpired)\n'),
+    # Notification Center's heading is 17 pt on macOS 26 (measured), not 18.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationsView.qml", "Notification Center heading size",
+     '            font.family: "SF Pro Display"; font.pixelSize: 18; font.weight: Font.DemiBold\n',
+     '            font.family: "SF Pro Display"; font.pixelSize: view.standalone ? 17 : 18; font.weight: Font.DemiBold  // MangoOS\n'),
+    # macOS notifications show their title and text, not the app's name above
+    # them; the name stands in only for a notification without a title.
+    ("offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/NotificationCard.qml", "no app name above the title",
+     '                    objectName: "notificationApplicationName"\n'
+     '                    Layout.fillWidth: true\n'
+     '                    text: /^discord$/i.test(row.model.applicationName || "") ? "Discord" : row.model.applicationName || ""\n'
+     '                    visible: text.length > 0\n',
+     '                    objectName: "notificationApplicationName"\n'
+     '                    Layout.fillWidth: true\n'
+     '                    text: /^discord$/i.test(row.model.applicationName || "") ? "Discord" : row.model.applicationName || ""\n'
+     '                    visible: text.length > 0 && !(row.model.summary || "").length  // MangoOS\n'),
     # The menu bar's date and time opens Notification Center, as on macOS
     # (the calendar is one of its widgets), instead of Tahoe's calendar popup.
     # Without the notifications widget on the panel, the calendar popup stays.

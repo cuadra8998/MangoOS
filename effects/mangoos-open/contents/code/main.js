@@ -1,5 +1,6 @@
 /*
-    MangoOS Open - windows open as they do on macOS 26.
+    MangoOS Open - windows open as they do on macOS 26, and Notification
+    Center slides in from the right edge.
 
     Based on KWin's Scale effect (which windows to animate):
     SPDX-FileCopyrightText: 2018, 2021 Vlad Zahorodnii <vlad.zahorodnii@kde.org>
@@ -30,8 +31,23 @@ const blacklist = {
 // Plasma windows (by title) that open with an animation of their own.
 const ownAnimation = [
     "mttkde-search", "mttkde-spotlight", "mttkde-spotlight-content",
-    "mttkde-control-center", "mttkde-notifications",
+    "mttkde-control-center", "mttkde-notifications", "mttkde-notification-center",
 ];
+
+// Notification Center slides in from the right edge of the screen and back
+// out, as on macOS 26: a plain slide when it opens from a click on the
+// menu bar's date and time, and a slide that runs a little past its place
+// and settles back when the trackpad opens it (two fingers swiped in from
+// the right edge).
+const notificationCenter = "mttkde-notification-center";
+const slide = {
+    open: 300,        // ms, a click: OutQuart, no overshoot
+    gesture: 260,     // ms to run past its place...
+    overshoot: 8,     // ...by this much (logical pixels)
+    settle: 190,      // ms back into place
+    close: 240,       // ms back out, InOutCubic
+    menuBar: 48,      // a click in this top strip opened it
+};
 
 // What opens from the menu bar appears at once, as on macOS: its menus
 // (Plasma's own pop-up menus) and these panels.
@@ -48,6 +64,11 @@ class MangoOpenEffect {
     constructor() {
         effect.configChanged.connect(this.loadConfig.bind(this));
         effects.windowAdded.connect(this.slotWindowAdded.bind(this));
+        effects.windowClosed.connect(window => {
+            if (isPlasma(window) && window.caption === notificationCenter) {
+                this.slideOut(window);
+            }
+        });
         effect.animationEnded.connect(this.slotAnimationEnded.bind(this));
         this.loadConfig();
     }
@@ -79,7 +100,85 @@ class MangoOpenEffect {
         return true;
     }
 
+    static slideDistance(window) {
+        // From where it stands to just past the right edge of its screen.
+        const screen = window.screen ? window.screen.geometry : null;
+        const right = screen ? screen.x + screen.width : window.x + window.width + 16;
+        return Math.max(window.width, right - window.x);
+    }
+
+    slideIn(window) {
+        effect.grab(window, Effect.WindowAddedGrabRole, true);
+        effect.grab(window, Effect.WindowClosedGrabRole, true);
+        if (effects.hasActiveFullScreenEffect || !window.visible) {
+            return;
+        }
+        const distance = MangoOpenEffect.slideDistance(window);
+        const cursor = effects.cursorPos;
+        const screen = window.screen ? window.screen.geometry : {x: 0, y: 0};
+        const clicked = cursor.y - screen.y < slide.menuBar;
+        // The glass travels with the window.
+        window.setData(Effect.WindowForceBlurRole, true);
+        if (clicked || !animationTime(slide.gesture)) {
+            window.mangoOpenAnimation = animate({
+                window: window,
+                curve: QEasingCurve.OutQuart,
+                duration: animationTime(slide.open),
+                type: Effect.Translation,
+                from: {value1: distance, value2: 0},
+                to: {value1: 0, value2: 0}
+            });
+            return;
+        }
+        // Translations add up, and a delayed one starts the frame the first
+        // ends: past its place, then back.
+        const out = animationTime(slide.gesture);
+        window.mangoOpenAnimation = [].concat(
+            animate({
+                window: window,
+                curve: QEasingCurve.OutCubic,
+                duration: out,
+                type: Effect.Translation,
+                from: {value1: distance, value2: 0},
+                to: {value1: -slide.overshoot, value2: 0}
+            }),
+            animate({
+                window: window,
+                curve: QEasingCurve.InOutSine,
+                duration: animationTime(slide.settle),
+                delay: out,
+                type: Effect.Translation,
+                from: {value1: -slide.overshoot, value2: 0},
+                to: {value1: 0, value2: 0}
+            }));
+    }
+
+    slideOut(window) {
+        effect.grab(window, Effect.WindowClosedGrabRole, true);
+        if (effects.hasActiveFullScreenEffect || window.skipsCloseAnimation) {
+            return;
+        }
+        if (window.mangoOpenAnimation !== undefined) {
+            cancel(window.mangoOpenAnimation);
+            delete window.mangoOpenAnimation;
+        }
+        window.setData(Effect.WindowForceBlurRole, true);
+        animate({
+            window: window,
+            curve: QEasingCurve.InOutCubic,
+            duration: animationTime(slide.close),
+            keepAlive: true,
+            type: Effect.Translation,
+            from: {value1: 0, value2: 0},
+            to: {value1: MangoOpenEffect.slideDistance(window), value2: 0}
+        });
+    }
+
     slotWindowAdded(window) {
+        if (isPlasma(window) && window.caption === notificationCenter) {
+            this.slideIn(window);
+            return;
+        }
         if (effects.hasActiveFullScreenEffect || !MangoOpenEffect.isOpenWindow(window) || !window.visible) {
             return;
         }
@@ -119,11 +218,20 @@ class MangoOpenEffect {
     }
 
     slotAnimationEnded(window, animationId) {
-        if (window.mangoOpenAnimation !== undefined
-                && [].concat(window.mangoOpenAnimation).includes(animationId)) {
-            window.setData(Effect.WindowForceBlurRole, null);
-            delete window.mangoOpenAnimation;
+        if (window.mangoOpenAnimation === undefined) {
+            return;
         }
+        // Clear once every part has ended (a gesture's slide has two).
+        const left = [].concat(window.mangoOpenAnimation).filter(id => id !== animationId);
+        if (left.length === [].concat(window.mangoOpenAnimation).length) {
+            return;
+        }
+        if (left.length) {
+            window.mangoOpenAnimation = left;
+            return;
+        }
+        window.setData(Effect.WindowForceBlurRole, null);
+        delete window.mangoOpenAnimation;
     }
 }
 

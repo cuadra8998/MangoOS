@@ -54,7 +54,8 @@ SettingsPage {
         if (!d.connected) return i18n("Not Connected");
         return d.battery ? i18n("Connected · %1%", d.battery.percentage) : i18n("Connected");
     }
-    function iconFor(d) { return d.icon ? d.icon : "preferences-system-bluetooth"; }
+    // A device that doesn't say what it is gets macOS's blue Bluetooth tile.
+    function iconFor(d) { return d.icon && d.icon !== "preferences-system-bluetooth" ? d.icon : "network-bluetooth-symbolic"; }
 
     // ---- Bluetooth card --------------------------------------------------------------------------------
     SettingsGroup {
@@ -63,6 +64,7 @@ SettingsPage {
             description: i18n("Connect to accessories you can use for activities such as streaming music, typing, and gaming.")
             avatarIcon: "network-bluetooth-symbolic"
             separator: page.powered && !!page.adapter
+            controlAtTop: true
             MacSwitch {
                 enabled: page.hasAdapter
                 checked: page.powered
@@ -141,6 +143,8 @@ SettingsPage {
                 label: modelData.name
                 avatarIcon: page.iconFor(modelData)
                 property bool pairing: false
+                // macOS 26 shows Connect only on the row under the pointer.
+                controlOnHover: !pairing
                 QQC2.Button {
                     text: nearRow.pairing ? i18n("Connecting…") : i18n("Connect")
                     enabled: !nearRow.pairing

@@ -19,7 +19,36 @@ Item {
     property color dot: "transparent"
     readonly property bool hasAvatar: avatarName !== "" || avatarIcon !== ""
     default property alias control: slot.data
+    // macOS 26 shades the row under the pointer where it shows what the row
+    // does (Trackpad's gestures). Off unless a page asks.
+    property bool highlightOnHover: false
+    readonly property alias hovered: hoverWatch.hovered
     Layout.fillWidth: true
+    // Some controls only show under the pointer (Bluetooth's Connect).
+    property bool controlOnHover: false
+    // macOS puts a card's switch level with its title (Bluetooth, Wi-Fi).
+    property bool controlAtTop: false
+    HoverHandler { id: hoverWatch }
+    // (the group's corners stay round on its first and last rows)
+    readonly property bool firstRow: {
+        if (!parent) return false;
+        for (const c of parent.children) if (c.visible && c.implicitHeight !== undefined) return c === row;
+        return false;
+    }
+    Item {
+        visible: row.highlightOnHover && hoverWatch.hovered
+        anchors.fill: parent
+        clip: true
+        Rectangle {
+            readonly property bool roundTop: row.firstRow
+            readonly property bool roundBottom: !row.separator
+            width: parent.width
+            y: roundTop ? 0 : -radius
+            height: parent.height + (roundTop ? 0 : radius) + (roundBottom ? 0 : radius)
+            radius: 14
+            color: Qt.rgba(0.5, 0.5, 0.5, 0.12)
+        }
+    }
     implicitHeight: Math.max(hasAvatar ? 52 : 38, texts.implicitHeight + 18, slot.childrenRect.height + 14)
 
     // A symbolic icon sits on a coloured tile, as in macOS's lists; device
@@ -31,7 +60,8 @@ Item {
         visible: row.hasAvatar
         anchors.left: parent.left
         anchors.leftMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: row.controlAtTop ? undefined : parent.verticalCenter
+        y: row.controlAtTop ? texts.y : 0
         width: row.tiled ? 30 : 34; height: width
         radius: row.tiled ? 8 : width / 2
         color: row.tiled ? row.avatarTint : "transparent"
@@ -91,7 +121,9 @@ Item {
         id: slot
         anchors.right: parent.right
         anchors.rightMargin: 14
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: row.controlAtTop ? undefined : parent.verticalCenter
+        y: row.controlAtTop ? texts.y : 0
+        opacity: !row.controlOnHover || hoverWatch.hovered || slot.activeFocus ? 1 : 0
         width: childrenRect.width
         height: childrenRect.height
     }
@@ -100,7 +132,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: row.hasAvatar ? 58 : 12
+        anchors.leftMargin: row.hasAvatar && !row.controlAtTop ? 58 : 12
         anchors.rightMargin: 12
         height: 1
         color: Qt.rgba(0.5, 0.5, 0.5, 0.18)

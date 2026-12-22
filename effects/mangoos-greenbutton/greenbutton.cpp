@@ -76,6 +76,10 @@ public:
             return false;
         if (event->state == PointerButtonState::Pressed) {
             Window *window = greenButtonAt(event->position);
+            if (Window *under = input()->findToplevel(event->position))
+                qInfo("MangoOS Green Button: press at %.1f,%.1f in the frame of %s (%s)",
+                      event->position.x() - under->frameGeometry().x(), event->position.y() - under->frameGeometry().y(),
+                      qPrintable(under->resourceClass()), window ? "green button" : "elsewhere");
             if (!window) {
                 // A click anywhere but on the menu closes it.
                 if (m_menuOpen && !isMenu(input()->findToplevel(event->position))) {

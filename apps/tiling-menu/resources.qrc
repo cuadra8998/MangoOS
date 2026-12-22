@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/TilingMenu.qml</file>
+        <file>qml/LayoutIcon.qml</file>
+    </qresource>
+</RCC>

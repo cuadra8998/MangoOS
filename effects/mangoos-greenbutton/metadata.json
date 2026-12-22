@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Window Management",
+        "Description": "macOS 26's green-button menu: click and hold a window's green button to move, resize and arrange windows.",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "MangoOS Green Button"
+    }
+}

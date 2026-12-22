@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "MangoOS" } ],
+        "Category": "Window Management",
+        "Description": "macOS 26's green-button menu: rest the pointer on a window's green button to move, resize and arrange windows",
+        "EnabledByDefault": true,
+        "Id": "mangoos_tiling",
+        "License": "GPL-3.0",
+        "Name": "MangoOS Window Tiling",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

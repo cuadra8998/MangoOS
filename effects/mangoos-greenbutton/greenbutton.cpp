@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// MangoOS Green Button: macOS 26's click-and-hold on a window's green button.
+//
+// A click maximizes the window, as the button always did. Held a moment, the
+// tiling menu (apps/tiling-menu, over DBus) opens under it instead; still
+// holding, slide onto a layout and let go to choose it, or let go on the
+// button and the menu stays open for a click. The layouts themselves are the
+// mangoos_tiling KWin script's shortcuts.
+//
+// The window theme draws the buttons (Aurorae, close-minimize-maximize on the
+// left: 16 pt buttons 7 pt apart, the first 16 pt in and 8.6 pt down), so the
+// green one is 62-78 pt across and 8.6-24.6 pt down the frame. A window that
+// draws its own title bar has its own buttons and is left alone.
+//
+// This is an effect only to be loaded the way KWin loads its plugins; it
+// draws nothing. It watches the pointer with an input filter, which runs
+// before the window decoration sees the button.
+#include <effect/effect.h>
+#include <effect/effecthandler.h>
+#include <core/output.h>
+#include <input.h>
+#include <input_event.h>
+#include <window.h>
+#include <workspace.h>
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QTimer>
+
+namespace KWin
+{
+
+namespace
+{
+constexpr QRectF greenButton(62, 8.6, 16, 16);
+constexpr QPointF greenCentre(70.4, 16.6);
+constexpr int holdMs = 400;
+
+void callMenu(const QString &method, const QVariantList &args = {})
+{
+    auto call = QDBusMessage::createMethodCall(QStringLiteral("org.mangoos.TilingMenu"), QStringLiteral("/TilingMenu"),
+                                               QStringLiteral("org.mangoos.TilingMenu"), method);
+    call.setArguments(args);
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
+bool isMenu(const Window *window)
+{
+    return window && QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(window->pid())).endsWith(QLatin1String("/mangoos-tiling-menu"));
+}
+} // namespace
+
+class GreenButtonFilter : public InputEventFilter
+{
+public:
+    GreenButtonFilter()
+        : InputEventFilter(InputFilterOrder::InteractiveMoveResize)
+    {
+        m_hold.setSingleShot(true);
+        m_hold.setInterval(holdMs);
+        QObject::connect(&m_hold, &QTimer::timeout, [this] {
+            if (m_pressed)
+                openMenu(m_pressed);
+        });
+    }
+
+    bool pointerButton(PointerButtonEvent *event) override
+    {
+        if (event->button != Qt::LeftButton)
+            return false;
+        if (event->state == PointerButtonState::Pressed) {
+            Window *window = greenButtonAt(event->position);
+            if (!window) {
+                // A click anywhere but on the menu closes it.
+                if (m_menuOpen && !isMenu(input()->findToplevel(event->position))) {
+                    m_menuOpen = false;
+                    callMenu(QStringLiteral("hide"));
+                }
+                return false;
+            }
+            m_pressed = window;
+            if (m_menuOpen) {
+                // Pressed again on the button: the menu closes.
+                m_menuOpen = false;
+                callMenu(QStringLiteral("hide"));
+                m_pressed = nullptr;
+                return true;
+            }
+            m_hold.start();
+            return true;
+        }
+        // Released.
+        if (!m_pressed)
+            return false;
+        Window *window = m_pressed;
+        m_pressed = nullptr;
+        if (m_hold.isActive()) {
+            // A click: maximize, or back to the size before.
+            m_hold.stop();
+            workspace()->activateWindow(window);
+            const bool full = window->maximizeMode() == MaximizeFull;
+            window->setMaximize(!full, !full);
+            return true;
+        }
+        if (greenButtonAt(event->position) != window)
+            callMenu(QStringLiteral("release"));
+        return true;
+    }
+
+    bool pointerMotion(PointerMotionEvent *event) override
+    {
+        if (m_menuOpen) {
+            const bool over = greenButtonAt(event->position) == m_menuWindow;
+            if (over != m_overButton) {
+                m_overButton = over;
+                callMenu(over ? QStringLiteral("enterButton") : QStringLiteral("leaveButton"));
+            }
+        }
+        return false;
+    }
+
+private:
+    static Window *greenButtonAt(const QPointF &pos)
+    {
+        Window *window = input()->findToplevel(pos);
+        if (!window || !window->isNormalWindow() || !window->isDecorated() || window->isFullScreen())
+            return nullptr;
+        const QPointF local = pos - window->frameGeometry().topLeft();
+        return greenButton.contains(local) ? window : nullptr;
+    }
+
+    void openMenu(Window *window)
+    {
+        workspace()->activateWindow(window);
+        m_menuOpen = true;
+        m_overButton = true;
+        m_menuWindow = window;
+        const QPointF centre = window->frameGeometry().topLeft() + greenCentre;
+        QJsonArray screens;
+        const auto outputs = workspace()->outputs();
+        for (int i = 0; i < outputs.size(); ++i) {
+            if (outputs[i] == window->output())
+                continue;
+            QString name = QStringList{outputs[i]->manufacturer(), outputs[i]->model()}.join(QLatin1Char(' ')).trimmed();
+            screens.append(QJsonObject{{QStringLiteral("index"), i},
+                                       {QStringLiteral("name"), name.isEmpty() ? outputs[i]->name() : name}});
+        }
+        const QJsonObject info{{QStringLiteral("x"), centre.x()},
+                               {QStringLiteral("y"), centre.y()},
+                               {QStringLiteral("output"), window->output()->name()},
+                               {QStringLiteral("fullScreen"), window->isFullScreen()},
+                               {QStringLiteral("screens"), screens}};
+        callMenu(QStringLiteral("show"), {QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact))});
+    }
+
+    QTimer m_hold;
+    QPointer<Window> m_pressed;
+    QPointer<Window> m_menuWindow;
+    bool m_menuOpen = false;
+    bool m_overButton = false;
+};
+
+class GreenButtonEffect : public Effect
+{
+    Q_OBJECT
+public:
+    GreenButtonEffect()
+    {
+        input()->installInputEventFilter(&m_filter);
+    }
+    ~GreenButtonEffect() override
+    {
+        input()->uninstallInputEventFilter(&m_filter);
+    }
+    static bool supported()
+    {
+        return effects->waylandDisplay() != nullptr;
+    }
+    bool isActive() const override
+    {
+        return false;
+    }
+
+private:
+    GreenButtonFilter m_filter;
+};
+
+KWIN_EFFECT_FACTORY_SUPPORTED(GreenButtonEffect, "metadata.json", return GreenButtonEffect::supported();)
+
+} // namespace KWin
+
+#include "greenbutton.moc"

@@ -327,9 +327,40 @@ PATCHES = [
      '        animations: [{type: Effect.Scale, from: 1.0, to: PANEL_CLOSE_SCALE},\n'
      '                     {type: Effect.Translation, from: {value1: 0, value2: 0}, to: shift},\n'
      '                     {type: Effect.Opacity, from: 1.0, to: 0.0}]});\n}\n'),
+    # Control Center's sliders (Display, Sound and the like in their detailed
+    # views): macOS 26's 33 x 21 knob on a 7.5-point track, and while held the same Liquid Glass
+    # bubble as System Settings' sliders (apps/system-settings/qml/MacSliderBar.qml).
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/GlassSlider.qml', 'Control Center slider glass (import)',
+     'import QtQuick\nimport QtQuick.Controls as Controls\n',
+     'import QtQuick\nimport QtQuick.Controls as Controls\nimport QtQuick.Shapes\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/GlassSlider.qml', 'Control Center slider glass',
+     '    handle: Item {\n        objectName: "glassSliderHandle"\n        implicitWidth: 30\n        implicitHeight: 20\n        x: control.leftPadding + control.visualPosition * (control.availableWidth - width)\n        y: control.topPadding + (control.availableHeight - height) / 2\n        Item {\n            objectName: "glassSliderThumb"\n            anchors.centerIn: parent\n            width: 20\n            height: 16\n            visible: !control.compact || control.hovered || control.pressed || control.visualFocus\n            scale: control.activeFocus || control.pressed ? 1.10 : 1\n',
+     '    handle: Item {\n        objectName: "glassSliderHandle"\n        // MangoOS: macOS 26\'s Control Center knob is 33 x 21 points.\n        implicitWidth: 33\n        implicitHeight: 21\n        x: control.leftPadding + control.visualPosition * (control.availableWidth - width)\n        y: control.topPadding + (control.availableHeight - height) / 2\n        // MangoOS: held, the knob turns into Liquid Glass, as in macOS 26\n        // (measured off macOS 26\'s Control Center > Display): a clear\n        // 41 x 26 capsule with a one-point lit rim (sky blue along the top,\n        // dimmer grey to the lower right), a dark hairline outside it and a\n        // faint frost inside, the track showing through. It grows with a\n        // little spring and settles back when let go.\n        property real held: control.pressed ? 1 : 0\n        Behavior on held {\n            NumberAnimation {\n                duration: control.pressed ? 220 : 260\n                easing.type: control.pressed ? Easing.OutBack : Easing.OutCubic\n                easing.overshoot: 1.6\n            }\n        }\n        Item {\n            id: mangoGlass\n            readonly property real w: 33 + (41 - 33) * parent.held\n            readonly property real h: 21 + (26 - 21) * parent.held\n            readonly property real r: h / 2\n            function capsule(x, y, w, h) {\n                const r = Math.min(w, h) / 2;\n                return `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w - r} ${y + h}`\n                     + ` H ${x + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`;\n            }\n            x: (parent.width - w) / 2; y: (parent.height - h) / 2\n            width: w; height: h\n            z: 1\n            visible: parent.held > 0.01\n            opacity: Math.min(1, parent.held * 1.6)\n            Rectangle {\n                anchors.fill: parent; radius: mangoGlass.r\n                color: control.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.28)\n            }\n            Rectangle {\n                anchors.fill: parent; anchors.margins: -0.5\n                radius: mangoGlass.r + 0.5\n                color: "transparent"\n                border.width: 0.6\n                border.color: control.dark ? Qt.rgba(0, 0, 0, 0.6) : Qt.rgba(0, 0, 0, 0.18)\n            }\n            Shape {\n                anchors.fill: parent\n                preferredRendererType: Shape.CurveRenderer\n                ShapePath {\n                    strokeColor: "transparent"\n                    fillRule: ShapePath.OddEvenFill\n                    fillGradient: LinearGradient {\n                        x1: 0; y1: 0\n                        x2: mangoGlass.w * 0.55; y2: mangoGlass.h\n                        GradientStop { position: 0.0; color: control.dark ? Qt.rgba(0.62, 0.83, 0.96, 1) : Qt.rgba(1, 1, 1, 1) }\n                        GradientStop { position: 0.35; color: control.dark ? Qt.rgba(0.76, 0.84, 0.90, 0.9) : Qt.rgba(0.97, 0.98, 1, 0.95) }\n                        GradientStop { position: 1.0; color: control.dark ? Qt.rgba(0.62, 0.62, 0.64, 0.68) : Qt.rgba(0.82, 0.83, 0.86, 0.9) }\n                    }\n                    PathSvg { path: mangoGlass.capsule(0, 0, mangoGlass.w, mangoGlass.h) + " " + mangoGlass.capsule(1, 1, mangoGlass.w - 2, mangoGlass.h - 2) }\n                }\n            }\n            Shape {\n                anchors.fill: parent\n                preferredRendererType: Shape.CurveRenderer\n                opacity: control.dark ? 1 : 0.35\n                ShapePath {\n                    strokeColor: "transparent"\n                    fillRule: ShapePath.OddEvenFill\n                    fillGradient: LinearGradient {\n                        x1: 0; y1: 0; x2: 0; y2: mangoGlass.h * 0.5\n                        GradientStop { position: 0.0; color: Qt.rgba(0.62, 0.81, 0.94, 0.9) }\n                        GradientStop { position: 0.25; color: Qt.rgba(0.62, 0.81, 0.94, 0) }\n                    }\n                    PathSvg { path: mangoGlass.capsule(0, 0, mangoGlass.w, mangoGlass.h) + " " + mangoGlass.capsule(2.2, 2.2, mangoGlass.w - 4.4, mangoGlass.h - 4.4) }\n                }\n            }\n        }\n        Item {\n            objectName: "glassSliderThumb"\n            anchors.centerIn: parent\n            width: 33\n            height: 21\n            // MangoOS: the knob always shows, as in macOS 26.\n            opacity: 1 - Math.min(1, Math.max(0, parent.held))\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/GlassSlider.qml', 'Control Center slider glass (track)',
+     '    readonly property int trackHeight: compact ? 4 : 6\n',
+     '    // MangoOS: macOS 26\'s Control Center sliders run on a 7.5-point track.\n    readonly property real trackHeight: 7.5\n'),
+    ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/GlassSlider.qml', 'Control Center slider fill (dark: white)',
+     '    readonly property color fillColor: compact ? ink : dark ? "#0a84ff" : "#007af5"\n',
+     '    // MangoOS: macOS 26 fills Control Center\'s sliders white in dark mode.\n    readonly property color fillColor: compact ? ink : dark ? "#ffffff" : "#007af5"\n'),
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/main.qml', 'Control Center closes at once',
      '            target: popup; property: "tileScale"; to: 1.08\n            duration: Math.round(Kirigami.Units.longDuration * 0.75)\n',
      '            // MangoOS: the tiles stay put; KWin fades the whole panel out.\n            target: popup; property: "tileScale"; to: 1\n            duration: 0\n'),
+    # macOS draws its alerts (Shut Down / Restart / Log Out, "The window is
+    # not responding") in the same glass as About This Mac: give MangoOS's
+    # alerts the "about" material. The green-button menu (apps/tiling-menu)
+    # takes it too, as the menu bar's menus do.
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "alerts use About This Mac's glass",
+     "    const auto component = GlassMaterials::classify(w->window()->resourceClass(), caption, w->isDock(),\n",
+     "    if (w->window()->resourceClass() == QStringLiteral(\"ksmserver-logout-greeter\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"org.mangoos.NotResponding\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"mangoos-not-responding\")\n"
+     "        || w->window()->resourceClass() == QStringLiteral(\"mangoos-tiling-menu\")) {\n"
+     "        // MangoOS: the alerts, and the green-button menu (as the menu bar's menus).\n"
+     "        const auto about = m_componentMaterials.constFind(QStringLiteral(\"about\"));\n"
+     "        if (about != m_componentMaterials.cend()) return about.value();\n"
+     "    }\n"
+     "    const auto component = GlassMaterials::classify(w->window()->resourceClass(), caption, w->isDock(),\n"),
+
     # The menu bar's own menus (the mango menu, the app menus beside it and
     # their submenus) use About This Mac's glass: the wallpaper blurred to an
     # even wash, its colour kept rich. Tahoe's dark shell menu drained the
@@ -370,6 +401,43 @@ PATCHES = [
     ("offline/kwin-effects/acrylic-glass/src/presets.json", "About This Mac glass",
      "      \"about\": {\n        \"BlurStrength\": 15.65,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 81.56,\n        \"SurfaceTransparencyLight\": 0\n      }",
      "      \"about\": {\n        \"BlurStrength\": 15,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"Saturation\": 1.7,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 97,\n        \"SurfaceTransparencyLight\": 91\n      }"),
+    # The volume and brightness HUD (desktop/osd/Osd.qml: plasmashell's
+    # on-screen display, a layer-shell surface, so it has no caption) gets
+    # its own glass: macOS 26's HUD is clear, deeply tinted glass with a
+    # coloured rim, not the frosted "general" material every unknown window
+    # falls into. It starts from the Control Center's glass; kwinrc
+    # [Effect-liquidglass] ComponentMaterials {"hud": {...}} can adjust it.
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "HUD glass (classify)",
+     '    const auto component = GlassMaterials::classify(w->window()->resourceClass(), caption, w->isDock(),\n',
+     '    if (w->isOnScreenDisplay() && (w->window()->resourceClass() == QStringLiteral("plasmashell")\n'
+     '        || w->window()->resourceClass() == QStringLiteral("org.kde.plasmashell"))) {\n'
+     '        // MangoOS: the volume/brightness HUD.\n'
+     '        const auto hud = m_componentMaterials.constFind(QStringLiteral("hud"));\n'
+     '        if (hud != m_componentMaterials.cend()) return hud.value();\n'
+     '    }\n'
+     '    const auto component = GlassMaterials::classify(w->window()->resourceClass(), caption, w->isDock(),\n'),
+    # ...with a smooth rounded edge: KWin only fits the rounded shape to
+    # docks, menus, popups and notifications, and cut the HUD's glass to its
+    # region in whole-point steps.
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "HUD glass (smooth edge)",
+     '                || w->isPopupMenu() || (w->isAppletPopup() || w->isNotification() || w->isCriticalNotification()) || w->isPopupWindow())) {\n',
+     '                || w->isPopupMenu() || w->isOnScreenDisplay() /* MangoOS: HUD */\n'
+     '                || (w->isAppletPopup() || w->isNotification() || w->isCriticalNotification()) || w->isPopupWindow())) {\n'),
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "HUD glass (material)",
+     '    components.insert(QStringLiteral("other_status_panels"), otherPanels);\n',
+     '    components.insert(QStringLiteral("other_status_panels"), otherPanels);\n'
+     '    // MangoOS: the volume/brightness HUD\'s glass, measured against macOS 26.\n'
+     '    components.insert(QStringLiteral("hud"), GlassMaterials::merge(GlassMaterials::merge(\n'
+     '        components.value(QStringLiteral("control-center")).toObject(),\n'
+     '        // Fitted to both reference videos (dark purple and light teal\n'
+     '        // wallpapers): the backdrop pulled toward a dark mid tone, its\n'
+     '        // colour much richer; clear, with a brighter rim of its own colour.\n'
+     '        QJsonDocument::fromJson(R"({"Brightness": 0.87, "Contrast": 0.65, "Saturation": 2.5,\n'
+     '            "HighlightStrength": 1.0, "HighlightWidth": 3.2, "EdgeLensDepth": 0, "RefractionWidth": 0,\n'
+     '            "MagnifyGlassStrength": 0, "RgbDriftStrength": 0, "BackdropFeather": 0, "BackdropGap": 0,\n'
+     '            "BackdropShadow": 0, "BackdropTopFade": 0})").object()),\n'
+     '        QJsonDocument::fromJson(group.readEntry("ComponentMaterials", QString()).toUtf8()).object()\n'
+     '            .value(QStringLiteral("hud")).toObject()));\n'),
     # No glass behind a window while MangoOS Genie bends it to or from the
     # Dock: windows that force their glass (Pantry, Settings) skipped the
     # "transformed window" check, leaving a window-sized block of glass
@@ -387,6 +455,21 @@ PATCHES = [
     ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'light Launchpad and Spotlight glass (KWin)',
      '        pass.shader->setUniform(pass.launcherTintLocation, int(material.launcherTint));\n',
      '        pass.shader->setUniform(pass.launcherTintLocation, int(launcherTint));\n'),
+    # The HUD's rim (see "HUD glass" above): the glass's own colour made
+    # brighter along the edge, where the other materials add a white sheen.
+    ('offline/kwin-effects/acrylic-glass/src/shaders/highlight.glsl', 'HUD glass (tinted rim, shader)', '    return mix(color, vec3(0.87, 0.93, 1.0), clamp(intensity, 0.0, 0.95));\n}\n', "    return mix(color, vec3(0.87, 0.93, 1.0), clamp(intensity, 0.0, 0.95));\n}\n\n// MangoOS: macOS 26's HUD rim is the glass itself, brighter (no white\n// sheen), in the same band as the highlight.\nvec3 lgApplyTintedRim(vec3 color, float inside, vec2 outNorm, float highlightWidth, float highlightStrength)\n{\n    float band = max(highlightWidth, 1.0);\n    float rim = exp(-inside * (3.0 / band)) * smoothstep(0.0, 2.0, inside);\n    float k = rim * highlightStrength * lgRimAngularWeight(outNorm);\n    // Overlaid on macOS 26: the rim brightens the glass's own colour\n    // (about 1.3x) with a little neutral light, and adds no saturation.\n    return max(color * (1.0 + k) + vec3(0.03) * k, 0.0);\n}\n"),
+    ('offline/kwin-effects/acrylic-glass/src/shaders/glass.glsl', 'HUD glass (tinted rim, uniform)', 'uniform bool launcherTint;\n', 'uniform bool launcherTint;\nuniform bool tintedRim;\n'),
+    ('offline/kwin-effects/acrylic-glass/src/shaders/glass.glsl', 'HUD glass (tinted rim, rim)', '    if (highlightStrength > 0.0) {\n        col = lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength, dockSurface);\n    }\n', "    if (highlightStrength > 0.0) {\n        col = tintedRim // MangoOS: the HUD's rim\n            ? lgApplyTintedRim(col, inside, outNorm, highlightWidth, highlightStrength)\n            : lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength, dockSurface);\n    }\n"),
+    ('offline/kwin-effects/acrylic-glass/src/shaders/glass_core.glsl', 'HUD glass (tinted rim, core uniform)', 'uniform bool launcherTint;\n', 'uniform bool launcherTint;\nuniform bool tintedRim;\n'),
+    ('offline/kwin-effects/acrylic-glass/src/shaders/glass_core.glsl', 'HUD glass (tinted rim, core rim)', '    if (highlightStrength > 0.0) {\n        col = lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength, dockSurface);\n    }\n', "    if (highlightStrength > 0.0) {\n        col = tintedRim // MangoOS: the HUD's rim\n            ? lgApplyTintedRim(col, inside, outNorm, highlightWidth, highlightStrength)\n            : lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength, dockSurface);\n    }\n"),
+    ('offline/kwin-effects/acrylic-glass/src/effect.h', 'HUD glass (tinted rim, location)', '        int launcherTintLocation;\n', '        int launcherTintLocation;\n        int tintedRimLocation; // MangoOS\n'),
+    ('offline/kwin-effects/acrylic-glass/src/effect.h', 'HUD glass (tinted rim, material)', '        bool launcherTint = false;\n', '        bool launcherTint = false;\n        bool tintedRim = false; // MangoOS: the HUD\n'),
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'HUD glass (tinted rim, look up)', '        m_roundedOnscreenPass.launcherTintLocation = m_roundedOnscreenPass.shader->uniformLocation("launcherTint");\n', '        m_roundedOnscreenPass.launcherTintLocation = m_roundedOnscreenPass.shader->uniformLocation("launcherTint");\n        m_roundedOnscreenPass.tintedRimLocation = m_roundedOnscreenPass.shader->uniformLocation("tintedRim");\n'),
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'HUD glass (tinted rim, set)', '        material.launcherTint = it.key() == QStringLiteral("apps") || it.key() == QStringLiteral("search");\n', '        material.launcherTint = it.key() == QStringLiteral("apps") || it.key() == QStringLiteral("search");\n        material.tintedRim = it.key() == QStringLiteral("hud");\n'),
+    # The HUD's glass fades in and out with the HUD (mangoos_hud), as on
+    # macOS; other glass fades as the square of the window's opacity.
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'HUD glass (fades with the HUD)', '    const float surfaceOpacity = launcherTint ? opacity : opacity * opacity;\n', '    const float surfaceOpacity = launcherTint || material.tintedRim /* MangoOS: the HUD */ ? opacity : opacity * opacity;\n'),
+    ('offline/kwin-effects/acrylic-glass/src/effect.cpp', 'HUD glass (tinted rim, draw)', '        pass.shader->setUniform(pass.launcherTintLocation, int(launcherTint));\n', '        pass.shader->setUniform(pass.launcherTintLocation, int(launcherTint));\n            pass.shader->setUniform(pass.tintedRimLocation, int(material.tintedRim));\n'),
     ('offline/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/ui/CategoryPill.qml', 'light Launchpad and Spotlight',
      'import QtQuick\nimport QtQuick.Controls as Controls\n',
      'import QtQuick\nimport org.kde.kirigami as Kirigami\nimport QtQuick.Controls as Controls\n'),

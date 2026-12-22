@@ -17,6 +17,14 @@ squashEnabled=false
 mangoos_genieEnabled=true
 # macOS 26's window opening: a quick pop and a small spring (no closing animation).
 mangoos_openEnabled=true
+# macOS 26's volume and brightness HUD comes and goes as on the Mac.
+mangoos_hudEnabled=true
+# ...and its symbols and dots add light to the glass, as macOS's vibrancy does.
+mangoos_vibrancyEnabled=true
+# Click and hold a window's green button for macOS 26's tiling menu; the
+# script carries out the layouts it offers.
+mangoos_greenbuttonEnabled=true
+mangoos_tilingEnabled=true
 # ...so none of KDE's own open/close effects (macOS closes windows at once).
 scaleEnabled=false
 fadeEnabled=false

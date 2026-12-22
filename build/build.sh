@@ -69,7 +69,26 @@ install -d /usr/share/kwin/effects/mangoos_open/contents/code
 install -m 644 "$HERE/effects/mangoos-open/metadata.json" /usr/share/kwin/effects/mangoos_open/
 install -m 644 "$HERE/effects/mangoos-open/contents/code/main.js" /usr/share/kwin/effects/mangoos_open/contents/code/
 
-for app in dock system-settings pantry system-information auth-dialog; do
+echo "==> Installing the MangoOS HUD effect (the volume/brightness HUD comes and goes)"
+install -d /usr/share/kwin/effects/mangoos_hud/contents/code
+install -m 644 "$HERE/effects/mangoos-hud/metadata.json" /usr/share/kwin/effects/mangoos_hud/
+install -m 644 "$HERE/effects/mangoos-hud/contents/code/main.js" /usr/share/kwin/effects/mangoos_hud/contents/code/
+
+echo "==> Building the MangoOS Vibrancy effect (the HUD's symbols add light to the glass)"
+cmake -S "$HERE/effects/mangoos-vibrancy" -B /tmp/mangoos-vibrancy-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/mangoos-vibrancy-build -j"$(nproc)"
+cmake --install /tmp/mangoos-vibrancy-build
+test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_vibrancy.so
+
+echo "==> Building the MangoOS Green Button (click and hold for the tiling menu)"
+cmake -S "$HERE/effects/mangoos-greenbutton" -B /tmp/mangoos-greenbutton-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/mangoos-greenbutton-build -j"$(nproc)"
+cmake --install /tmp/mangoos-greenbutton-build
+test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_greenbutton.so
+
+for app in dock system-settings pantry system-information auth-dialog alert tiling-menu; do
     echo "==> Building MangoOS ${app}"
     cmake -S "$HERE/apps/${app}" -B "/tmp/mangoos-${app}-build" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -80,12 +99,32 @@ test -x /usr/bin/mangoos-dock && test -x /usr/bin/mangoos-system-settings && tes
 test -x /usr/bin/mangoos-system-information && test -x /usr/libexec/mangoos/system-information-data
 test -f /etc/xdg/autostart/org.mangoos.Dock.desktop && test -f /etc/xdg/autostart/mangoos-pantry.desktop
 test -f /usr/lib64/mangoos/libmangoos-auth-dialog.so && test -f /usr/lib/systemd/user/plasma-polkit-agent.service.d/mangoos-auth-dialog.conf
+# The green-button menu: the menu app (started over DBus) and the layouts.
+test -x /usr/libexec/mangoos-tiling-menu && test -f /usr/share/dbus-1/services/org.mangoos.TilingMenu.service
+test -f /usr/share/kwin/scripts/mangoos_tiling/contents/code/main.js
+
+echo "==> MangoOS alerts: macOS 26's Shut Down / Restart / Log Out and Not Responding"
+# KWin starts kwin_killer_helper when a window stops answering: MangoOS's
+# macOS alert answers instead (KDE's is kept beside it).
+test -x /usr/libexec/mangoos-not-responding && test -f /usr/share/mangoos/alert/MacAlert.qml
+if [ ! -L /usr/libexec/kwin_killer_helper ]; then
+    mv /usr/libexec/kwin_killer_helper /usr/libexec/kwin_killer_helper.kde
+fi
+ln -sf mangoos-not-responding /usr/libexec/kwin_killer_helper
+# The logout prompt is the desktop shell's logout screen.
+install -m644 "$HERE/desktop/logout/Logout.qml" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
+grep -q MacAlert /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
 
 echo "==> Installing MangoOS's Plasma widgets system-wide"
 for widget in /usr/share/mangoos/plasmoids/*/; do
     cp -r "$widget" /usr/share/plasma/plasmoids/
 done
 test -f /usr/share/plasma/plasmoids/org.mangoos.spotlight/metadata.json
+test -f /usr/share/plasma/plasmoids/org.mangoos.privacy/metadata.json
+# Existing menu bars get the privacy indicators once (Plasma runs each update
+# script once per user); new accounts get them from the layout.
+install -m644 "$HERE/desktop/layout/updates/mangoos-privacy-indicators.js" \
+    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-privacy-indicators.js
 # Spotlight's menu-bar button is Tahoe's PanelButton: give it its own copy
 # (Control Center may be installed elsewhere, per user).
 CC_UI="$SRC/src/offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui"
@@ -94,6 +133,9 @@ test -f /usr/share/plasma/plasmoids/org.mangoos.spotlight/contents/ui/PanelButto
 
 echo "==> MangoOS lock screen (macOS layout: clock at the top, user below)"
 python3 "$HERE/lockscreen-patch.py"
+
+echo "==> MangoOS volume and brightness HUD (macOS 26's, as Plasma's OSD)"
+python3 "$HERE/osd-hud.py"
 
 echo "==> MangoOS terminal greeting and fastfetch (the cat, MangoOS links)"
 # Bazzite's greeting script (run from /etc/profile.d/user-motd.sh) becomes

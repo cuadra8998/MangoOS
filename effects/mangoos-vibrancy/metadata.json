@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "macOS 26's vibrancy for the volume and brightness HUD: its symbols and level dots add light to the glass under them (plus-lighter), as on the Mac.",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "MangoOS Vibrancy"
+    },
+    "X-KDE-Ordering": 95
+}

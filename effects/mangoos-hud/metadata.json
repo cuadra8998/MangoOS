@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "The volume and brightness HUD appears and goes as on macOS 26: it fades in while growing from 93% and dropping into place, and fades out rising and shrinking.",
+        "EnabledByDefault": true,
+        "Id": "mangoos_hud",
+        "License": "GPL",
+        "Name": "MangoOS HUD"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "javascript"
+}

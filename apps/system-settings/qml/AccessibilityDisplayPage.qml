@@ -104,8 +104,11 @@ SettingsPage {
                 onMoved: v => {
                     if (Math.round(v) === page.pointerSize) return;
                     page.pointerSize = Math.round(v);
-                    page.host.launch("kwriteconfig6", ["--file", "kcminputrc", "--group", "Mouse",
-                                                       "--key", "cursorSize", "--notify", String(page.pointerSize)]);
+                    // KWin reloads the pointer on KDE's "cursor changed" notice
+                    // (KGlobalSettings ChangeCursor = 5), as the Cursors page sends.
+                    page.host.launch("sh", ["-c", "kwriteconfig6 --file kcminputrc --group Mouse --key cursorSize \"$1\" && "
+                                            + "dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:5 int32:0",
+                                            "sh", String(page.pointerSize)]);
                 }
             }
         }

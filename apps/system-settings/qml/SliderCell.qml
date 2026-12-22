@@ -22,20 +22,23 @@ ColumnLayout {
     Item {
         id: holder
         Layout.fillWidth: true
-        implicitHeight: 18
+        // The slider inside (a MacSliderBar), for its height and knob width.
+        readonly property Item bar: children.length ? children[0] : null
+        implicitHeight: bar ? bar.implicitHeight : 22
         onChildrenChanged: { for (const c of children) { c.width = Qt.binding(() => holder.width); c.y = Qt.binding(() => (holder.height - c.height) / 2); } }
     }
     Item {
         Layout.fillWidth: true
-        implicitHeight: 4
+        implicitHeight: 5
         visible: cell.ticks > 1
         Repeater {
             model: cell.ticks
             Rectangle {
                 required property int index
-                x: 9.5 - 1 + index * (parent.width - 19) / (cell.ticks - 1)
+                readonly property real knob: holder.bar && holder.bar.knobWidth ? holder.bar.knobWidth : 33
+                x: knob / 2 - 1.25 + index * (parent.width - knob) / (cell.ticks - 1)
                 y: 1
-                width: 2; height: 2; radius: 1
+                width: 2.5; height: 2.5; radius: 1.25
                 color: Kirigami.Theme.textColor; opacity: 0.3
             }
         }

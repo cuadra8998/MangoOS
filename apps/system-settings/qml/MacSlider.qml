@@ -37,9 +37,9 @@ ColumnLayout {
             Rectangle {
                 required property int index
                 // macOS 26: small dots under the track, one under each end of the knob's travel
-                x: 9.5 - 1 + index * (parent.width - 19) / (ms.ticks - 1)
+                x: slider.knobWidth / 2 - 1.25 + index * (parent.width - slider.knobWidth) / (ms.ticks - 1)
                 y: 2
-                width: 2; height: 2; radius: 1
+                width: 2.5; height: 2.5; radius: 1.25
                 color: Kirigami.Theme.textColor; opacity: 0.3
             }
         }

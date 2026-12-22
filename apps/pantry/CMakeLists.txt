@@ -16,7 +16,7 @@ find_package(KF6Solid REQUIRED)
 find_package(KF6I18n REQUIRED)
 
 add_executable(mangoos-pantry
-    src/main.cpp src/pantrybus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/pantryhost.cpp src/localdrop.cpp src/ldhttp.cpp src/wallpaperink.cpp src/folderlooks.cpp
+    src/main.cpp src/pantrybus.h src/foldermodel.cpp src/placesmodel.cpp src/thumbnails.cpp src/pantryhost.cpp src/localdrop.cpp src/ldhttp.cpp src/wallpaperink.cpp src/folderlooks.cpp src/windowbuttons.h
     resources.qrc)
 target_link_libraries(mangoos-pantry PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network

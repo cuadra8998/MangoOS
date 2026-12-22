@@ -27,6 +27,7 @@
 
 #include "pantrybus.h"
 #include "pantryhost.h"
+#include "windowbuttons.h"
 #include "folderlooks.h"
 #include <KLocalizedContext>
 #include "foldermodel.h"
@@ -201,6 +202,8 @@ int main(int argc, char *argv[])
     QObject::connect(&pantryBus, &PantryBus::localDropModeRequested, &localDrop, &LocalDrop::setMode);
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);
+    WindowButtons windowButtons;
+    engine.rootContext()->setContextProperty(QStringLiteral("windowButtons"), &windowButtons);
     engine.rootContext()->setContextProperty(QStringLiteral("places"), &places);
     engine.rootContext()->setContextProperty(QStringLiteral("localDrop"), &localDrop);
     WallpaperInk wallpaper;

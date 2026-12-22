@@ -7,11 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 DBus)
 
-add_executable(mangoos-system-information src/main.cpp src/reports.cpp src/reports.h resources.qrc)
+add_executable(mangoos-system-information src/main.cpp src/reports.cpp src/reports.h src/windowbuttons.h resources.qrc)
 target_link_libraries(mangoos-system-information PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_definitions(mangoos-system-information PRIVATE
     DATA_SCRIPT="${CMAKE_INSTALL_PREFIX}/libexec/mangoos/system-information-data")
 

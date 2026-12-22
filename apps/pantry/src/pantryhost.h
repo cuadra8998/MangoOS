@@ -24,9 +24,6 @@ public:
     explicit PantryHost(const QUrl &start, QObject *parent = nullptr);
     QUrl home() const;
     QUrl startUrl() const;
-    // The green light held: KWin opens the tiling menu under it (its centre,
-    // in the window).
-    Q_INVOKABLE void holdGreenButton(qreal x, qreal y) const;
     Q_INVOKABLE void open(const QUrl &url) const;
     // Drag files out of Pantry (to Pantry, the desktop or any app, Flatpaks too).
     // Returns the Qt::DropAction the target chose (0 when cancelled).

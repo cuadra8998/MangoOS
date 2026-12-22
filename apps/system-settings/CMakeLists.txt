@@ -25,6 +25,7 @@ add_executable(mangoos-system-settings
     src/fingerid.h
     src/modulehost.h
     src/settingsbus.h
+    src/windowbuttons.h
     resources.qrc
 )
 target_link_libraries(mangoos-system-settings PRIVATE

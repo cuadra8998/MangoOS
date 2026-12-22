@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // MangoOS System Information: macOS 26's System Report for this computer.
+#include "windowbuttons.h"
 #include "reports.h"
 
 #include <QApplication>
@@ -25,8 +26,10 @@ int main(int argc, char *argv[])
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
 
     Reports reports;
+    WindowButtons windowButtons;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("reports"), &reports);
+    engine.rootContext()->setContextProperty(QStringLiteral("windowButtons"), &windowButtons);
     engine.rootContext()->setContextProperty(QStringLiteral("startSection"), app.arguments().value(1));
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (engine.rootObjects().isEmpty())

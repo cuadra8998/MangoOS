@@ -5,6 +5,7 @@
 // Software tree on 15-point rows; the computer's name as the title at 226;
 // the report on 13-point rows; a path bar 30 points tall at the bottom.
 import QtQuick
+import org.kde.ksvg as KSvg
 import QtQuick.Controls as QQC2
 import QtQuick.Effects
 import QtQuick.Shapes as Shapes
@@ -240,28 +241,45 @@ QQC2.ApplicationWindow {
 
     // ---- Traffic lights -----------------------------------------------------------------------
     Row {
+        id: lights
         x: 9; y: 9
         spacing: 9
         HoverHandler { id: lightsHover }
         Repeater {
             model: [
-                { color: "#ff5f57", glyph: "×", action: () => window.close() },
-                { color: "#febc2e", glyph: "−", action: () => window.showMinimized() },
-                { color: "#28c840", glyph: "+", action: () => window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized() },
+                { color: "#ff5f57", glyph: "×", svg: windowButtons.closeSvg, action: () => window.close() },
+                { color: "#febc2e", glyph: "−", svg: windowButtons.minimizeSvg, action: () => window.showMinimized() },
+                { color: "#28c840", glyph: "+", svg: windowButtons.maximizeSvg, action: () => window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized() },
             ]
             delegate: Rectangle {
                 required property var modelData
                 width: 14; height: 14; radius: 7
-                color: window.active || lightsHover.hovered ? modelData.color : (window.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.15))
+                color: modelData.svg ? "transparent" : window.active || lightsHover.hovered ? modelData.color : (window.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.15))
+                // The window theme's own button, as KWin draws it on other windows.
+                KSvg.SvgItem {
+                    anchors.centerIn: parent
+                    width: 16; height: 16
+                    visible: !!parent.modelData.svg
+                    imagePath: parent.modelData.svg
+                    elementId: (lightTap.pressed ? "pressed" : lightsHover.hovered ? "hover" : window.active ? "active" : "inactive")
+                               + (!window.active && (lightTap.pressed || lightsHover.hovered) ? "-inactive" : "") + "-center"
+                }
                 Text {
                     anchors.centerIn: parent
-                    visible: lightsHover.hovered
+                    visible: lightsHover.hovered && !parent.modelData.svg
                     text: parent.modelData.glyph
                     color: Qt.rgba(0, 0, 0, 0.6)
                     font.pixelSize: 11
                     font.bold: true
                 }
-                TapHandler { onTapped: parent.modelData.action() }
+                required property int index
+                TapHandler {
+                    id: lightTap
+                    onTapped: parent.modelData.action()
+                    // Held, the green light opens macOS 26's tiling menu.
+                    longPressThreshold: 0.4
+                    onLongPressed: if (parent.index === 2) windowButtons.hold(lights.x + parent.x + 7, lights.y + parent.y + 7)
+                }
             }
         }
     }

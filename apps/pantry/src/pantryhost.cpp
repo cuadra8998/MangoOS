@@ -11,8 +11,6 @@
 #include <QMimeData>
 #include <QPixmap>
 #include "pantryhost.h"
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <KConfig>
 #include <KConfigGroup>
 #include <QColor>
@@ -848,12 +846,4 @@ int PantryHost::startDrag(const QStringList &urls, const QVariant &image)
         drag->setHotSpot(QPoint(pixmap.width() / 2, pixmap.height() / 2));
     }
     return drag->exec(Qt::MoveAction | Qt::CopyAction | Qt::LinkAction, Qt::MoveAction);
-}
-
-void PantryHost::holdGreenButton(qreal x, qreal y) const
-{
-    auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/MangoOS/GreenButton"),
-                                               QStringLiteral("org.mangoos.GreenButton"), QStringLiteral("hold"));
-    call << double(x) << double(y);
-    QDBusConnection::sessionBus().send(call);
 }

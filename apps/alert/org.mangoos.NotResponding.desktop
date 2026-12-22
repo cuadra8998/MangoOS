@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Not Responding
+Exec=/usr/libexec/mangoos-not-responding
+Icon=dialog-warning
+NoDisplay=true

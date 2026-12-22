@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/MacAlert.qml</file>
+        <file>qml/caution.svg</file>
+        <file>qml/NotResponding.qml</file>
+    </qresource>
+</RCC>

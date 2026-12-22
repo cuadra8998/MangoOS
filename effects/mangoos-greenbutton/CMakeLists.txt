@@ -16,4 +16,4 @@ find_package(KF6 REQUIRED COMPONENTS CoreAddons)
 find_package(KWin REQUIRED COMPONENTS kwin)
 add_library(mangoos_greenbutton MODULE greenbutton.cpp)
 target_link_libraries(mangoos_greenbutton PRIVATE KWin::kwin Qt6::Core Qt6::Gui Qt6::DBus KF6::CoreAddons)
-install(TARGETS mangoos_greenbutton DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)
+install(TARGETS mangoos_greenbutton DESTINATION ${KDE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins) # where KWin looks

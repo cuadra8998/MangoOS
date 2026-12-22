@@ -16,4 +16,4 @@ find_package(KF6 REQUIRED COMPONENTS CoreAddons)
 find_package(KWin REQUIRED COMPONENTS kwin)
 add_library(mangoos_vibrancy MODULE vibrancy.cpp vibrancy.qrc)
 target_link_libraries(mangoos_vibrancy PRIVATE KWin::kwin Qt6::Core Qt6::Gui KF6::CoreAddons)
-install(TARGETS mangoos_vibrancy DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)
+install(TARGETS mangoos_vibrancy DESTINATION ${KDE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins) # where KWin looks

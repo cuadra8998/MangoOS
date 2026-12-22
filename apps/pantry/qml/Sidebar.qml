@@ -66,8 +66,6 @@ Item {
     // ---- Traffic lights -------------------------------------------------------
     Row {
         id: lights
-        // Off: the window now has KWin's own traffic lights.
-        visible: false
         // Centred 26 points from the window's corner, 23 apart, as on macOS.
         x: 11; y: 11
         spacing: 9
@@ -90,7 +88,14 @@ Item {
                     font.pixelSize: 11
                     font.bold: true
                 }
-                TapHandler { onTapped: parent.modelData.action() }
+                required property int index
+                TapHandler {
+                    onTapped: parent.modelData.action()
+                    // Held, the green light opens macOS 26's tiling menu, as
+                    // KWin's green button does on other windows.
+                    longPressThreshold: 0.4
+                    onLongPressed: if (parent.index === 2) host.holdGreenButton(lights.x + parent.x + 7, lights.y + parent.y + 7)
+                }
             }
         }
     }

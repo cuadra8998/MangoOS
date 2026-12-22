@@ -36,12 +36,18 @@ test -x /usr/bin/mac-tahoe-theme-switch
 echo "==> Tinted icons: one glass plate for every app"
 python3 -I "$HERE/tinted-icons.py" "$SRC" /usr/share/icons
 
+echo "==> Pantry's icon: Finder eating a mango, in every Tahoe style"
+python3 -I /usr/share/mangoos/pantry-icon/make-pantry-icon.py /usr/share/icons
+test -f /usr/share/icons/MacTahoeLiquidKde-Icons-Regular-Light/apps/256/org.mangoos.Pantry.png
+
 echo "==> Apps that ask for a different name than Tahoe's icon"
 # tahoe-name:app-icon-name (Sober plays Roblox; the Claude app's icon name;
-# Bazzite's setup portal)
+# Bazzite's setup portal; OpenBubbles gets Messages, which Tahoe files under
+# a web app's name)
 for theme in /usr/share/icons/MacTahoeLiquidKde-Icons*; do
     for pair in roblox:org.vinegarhq.Sober claude:claude-desktop \
-            system-software-install:io.github.ublue_os.yafti_gtk; do
+            system-software-install:io.github.ublue_os.yafti_gtk \
+            brave-lainlkmlgipednloilifbppmhdocjbda-Default:app.openbubbles.OpenBubbles; do
         find "$theme" -name "${pair%%:*}.*" | while read -r icon; do
             ln -sfn "$(basename "$icon")" "$(dirname "$icon")/${pair#*:}.${icon##*.}"
         done
@@ -87,6 +93,21 @@ cmake -S "$HERE/effects/mangoos-greenbutton" -B /tmp/mangoos-greenbutton-build \
 cmake --build /tmp/mangoos-greenbutton-build -j"$(nproc)"
 cmake --install /tmp/mangoos-greenbutton-build
 test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_greenbutton.so
+
+# Windows of Flatpak apps that don't name their app show on its Dock icon.
+cmake -S "$HERE/effects/mangoos-appids" -B /tmp/mangoos-appids-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/mangoos-appids-build -j"$(nproc)"
+cmake --install /tmp/mangoos-appids-build
+test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_appids.so
+
+echo "==> Apps from Flathub (OpenBubbles), installed once the network is up"
+install -Dm644 /usr/share/mangoos/flatpak/mangoos.preinstall /usr/share/flatpak/preinstall.d/mangoos.preinstall
+install -Dm644 /usr/share/mangoos/flatpak/mangoos-flatpak-preinstall.service /usr/lib/systemd/system/mangoos-flatpak-preinstall.service
+systemctl enable mangoos-flatpak-preinstall.service
+
+echo "==> MultiDrop: AirDrop, Quick Share and LocalSend for Finder's AirDrop"
+bash "$HERE/multidrop.sh"
 
 for app in dock system-settings pantry system-information auth-dialog alert tiling-menu; do
     echo "==> Building MangoOS ${app}"

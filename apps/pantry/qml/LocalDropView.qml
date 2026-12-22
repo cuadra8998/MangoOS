@@ -17,7 +17,8 @@ Item {
     signal unstage()
 
     readonly property real centerX: width / 2
-    readonly property real centerY: height - 140
+    // The AirDrop status line takes a line of its own: everything above it moves up.
+    readonly property real centerY: height - 140 - (airdropLine.visible ? 24 : 0)
     readonly property real ringStep: 77
     readonly property int deviceCount: localDrop.devices.length
     // Up to five on the second ring, the rest on the third, spread over the top.
@@ -125,7 +126,7 @@ Item {
     }
     Text {
         id: discover
-        visible: localDrop.engine === "ready"
+        visible: localDrop.engine === "ready" || localDrop.engine === "multidrop"
         anchors.horizontalCenter: mark.horizontalCenter
         y: blurb.y + 26
         text: qsTr("Allow me to be discovered by: %1").arg(view.modeNames[localDrop.mode] || "")
@@ -135,6 +136,28 @@ Item {
         font.pixelSize: 13
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: discoverMenu.popup(discover, 0, discover.height + 4) }
+    }
+    // AirDrop for iPhones (MultiDrop and Owly): on, or what's in the way. Owly's
+    // own explanation (airdrop.say) is technical, so it isn't shown here.
+    Text {
+        id: airdropLine
+        readonly property var a: localDrop.airdrop
+        visible: localDrop.engine === "multidrop" && text !== ""
+        anchors.horizontalCenter: mark.horizontalCenter
+        y: discover.y + 24
+        width: Math.min(view.width - 40, 380)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: !a || a.state === undefined ? ""
+            : a.state === "on" ? qsTr("iPhones, iPads and Macs nearby can see this computer.")
+            : a.state === "starting" ? qsTr("Turning on AirDrop…")
+            : a.error ? qsTr("AirDrop couldn't turn on: %1").arg(a.error)
+            : localDrop.mode === "off" ? ""
+            : !a.installed ? qsTr("AirDrop for iPhones isn't installed.")
+            : !a.ready ? qsTr("iPhones can't see this computer: its Wi-Fi card can't do AirDrop.")
+            : ""
+        color: Ink.wash(0.55)
+        font.pixelSize: 11
     }
     QQC2.Button {
         visible: localDrop.engine === "busy"
@@ -190,7 +213,9 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         text: localDrop.scanning ? qsTr("Looking for people nearby…")
-            : qsTr("No one nearby. They need LocalDrop, or LocalSend on a phone or computer, on the same network.")
+            : localDrop.engine === "multidrop"
+              ? qsTr("No one nearby. iPhones need AirDrop on, Android phones Quick Share, on the same network.")
+              : qsTr("No one nearby. They need LocalDrop, or LocalSend on a phone or computer, on the same network.")
         color: Ink.wash(0.5)
         font.pixelSize: 12
     }

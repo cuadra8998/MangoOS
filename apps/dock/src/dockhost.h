@@ -64,6 +64,9 @@ Q_SIGNALS:
     void settingsChanged();
     void downloadsChanged();
     void iconThemeChanged();
+    // Apps were installed or removed: pinned apps that arrived (Flatpaks
+    // install after the first login) show up.
+    void launchersChanged();
 private Q_SLOTS:
     void reloadIconTheme();
 private:

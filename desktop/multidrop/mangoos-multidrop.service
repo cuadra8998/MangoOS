@@ -1,0 +1,16 @@
+# MultiDrop (github.com/digitaldanis/multidrop, GPL-3.0): AirDrop, Quick Share
+# and LocalSend for Finder's AirDrop (Pantry's LocalDrop pane). Pantry talks to
+# it over its socket and asks about incoming files itself, so MultiDrop's own
+# notifications stay off. Its settings are LocalDrop's (Pantry writes them).
+[Unit]
+Description=MultiDrop nearby sharing for LocalDrop
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/multidropd --no-notify
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

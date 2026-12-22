@@ -9,6 +9,7 @@
 #include <KApplicationTrader>
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
+#include <KSycoca>
 #include <QProcess>
 #include <QDir>
 #include <QClipboard>
@@ -96,6 +97,7 @@ DockHost::DockHost(QObject *parent)
         m_settings.setValue(QStringLiteral("Dock/IconSize"), 48);
         m_settings.sync();
     }
+    connect(KSycoca::self(), &KSycoca::databaseChanged, this, &DockHost::launchersChanged);
     m_settingsWatcher.addPath(m_settingsPath);
     connect(&m_settingsWatcher, &QFileSystemWatcher::fileChanged, this, [this] {
         // Saving replaces the file, which drops the watch; watch it again.
@@ -183,11 +185,25 @@ QStringList DockHost::launchers() const
 void DockHost::setLaunchers(const QStringList &launchers)
 {
     QDir().mkpath(QFileInfo(launchersPath()).absolutePath());
+    // The Dock only shows installed apps: pins for apps not installed yet
+    // (a Flatpak still downloading) keep their place, after the pin before them.
+    QStringList list = withRequired(launchers);
+    const QStringList stored = readLauncherFile(launchersPath());
+    for (int i = 0; i < stored.size(); ++i) {
+        const QString &pin = stored.at(i);
+        if (launcherAvailable(pin) || list.contains(pin)) continue;
+        int at = list.size();
+        for (int j = i - 1; j >= 0; --j) {
+            const int k = list.indexOf(stored.at(j));
+            if (k >= 0) { at = k + 1; break; }
+        }
+        list.insert(at, pin);
+    }
     QFile file(launchersPath());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate))
         return;
     QTextStream out(&file);
-    for (const QString &launcher : withRequired(launchers))
+    for (const QString &launcher : std::as_const(list))
         out << launcher << '\n';
 }
 

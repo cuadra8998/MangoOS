@@ -1,0 +1,15 @@
+# Installs the Flathub apps MangoOS comes with (/usr/share/flatpak/preinstall.d),
+# at every boot, after Bazzite has set Flathub up. Does nothing once they're in.
+[Unit]
+Description=Install MangoOS's apps from Flathub
+Wants=network-online.target
+After=network-online.target bazzite-flatpak-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak preinstall --system --assumeyes --noninteractive
+Restart=on-failure
+RestartSec=120
+
+[Install]
+WantedBy=multi-user.target

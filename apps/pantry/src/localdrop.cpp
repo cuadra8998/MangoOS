@@ -110,6 +110,13 @@ LocalDrop::LocalDrop(QSettings *settings, QObject *parent)
             if (f.file == device) { f.file->remove(); f.file->deleteLater(); f.file = nullptr; }
     };
     m_web.handler = [this](const LdRequest &r, LdReply reply) { handleShare(r, reply); };
+
+    // MultiDrop, when MangoOS's service runs: AirDrop, Quick Share and LocalSend.
+    m_md = new MultiDropLink(this);
+    connect(m_md, &MultiDropLink::connectedChanged, this, &LocalDrop::multiDropConnected);
+    connect(m_md, &MultiDropLink::event, this, &LocalDrop::multiDropEvent);
+    connect(this, &LocalDrop::settingsChanged, this, &LocalDrop::writeMultiDropConfig);
+    writeMultiDropConfig();
 }
 
 LocalDrop::~LocalDrop()
@@ -290,6 +297,7 @@ void LocalDrop::readMulticast()
 void LocalDrop::announce()
 {
     // Only while this computer can be discovered: announcing tells others it's here.
+    if (viaMultiDrop()) return;
     if (m_mode == QLatin1String("off") || !m_udp || !m_started) return;
     m_udp->writeDatagram(json(info(true)), kGroup, kPort);
 }
@@ -319,6 +327,7 @@ void LocalDrop::probe(const QString &ip, int port, bool favorite)
 
 void LocalDrop::scan()
 {
+    if (viaMultiDrop()) { multiDropRefresh(); return; }
     announce();
     // Ask every address on this computer's networks (a /24 around each of its
     // addresses) for its LocalSend info. GET /info is read-only: it doesn't
@@ -354,6 +363,7 @@ void LocalDrop::scan()
 
 void LocalDrop::found(const QString &ip, const QJsonObject &o)
 {
+    if (viaMultiDrop()) return;     // MultiDrop lists the devices
     // One device on several networks (Wi-Fi and Ethernet) shows once.
     const QString fp = o.value(QStringLiteral("fingerprint")).toString();
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it) {
@@ -502,6 +512,18 @@ bool LocalDrop::trusted(const Device &d, QNetworkReply *reply) const
 void LocalDrop::send(const QString &id, const QVariantList &urls)
 {
     if (!m_devices.contains(id) || m_devices[id].reply) return;
+    if (!m_devices[id].mdTarget.isEmpty()) {
+        QStringList paths;
+        for (const QVariant &v : urls) {
+            const QUrl u = v.toUrl().isValid() && !v.toUrl().scheme().isEmpty() ? v.toUrl() : QUrl::fromUserInput(v.toString());
+            if (u.isLocalFile() && QFileInfo::exists(u.toLocalFile())) paths << QFileInfo(u.toLocalFile()).absoluteFilePath();
+        }
+        if (paths.isEmpty()) return;
+        m_devices[id].mdSendPaths = paths;
+        m_devices[id].mdSendText.clear();
+        multiDropSend(id, {{QStringLiteral("paths"), QJsonArray::fromStringList(paths)}});
+        return;
+    }
     // Files and folders (a folder's files keep their place inside it).
     QJsonObject files;
     QHash<QString, Outgoing> data;
@@ -534,6 +556,12 @@ void LocalDrop::send(const QString &id, const QVariantList &urls)
 void LocalDrop::sendText(const QString &id, const QString &text)
 {
     if (!m_devices.contains(id) || m_devices[id].reply || text.isEmpty()) return;
+    if (!m_devices[id].mdTarget.isEmpty()) {
+        m_devices[id].mdSendPaths.clear();
+        m_devices[id].mdSendText = text;
+        multiDropSend(id, {{QStringLiteral("text"), text}});
+        return;
+    }
     // LocalSend's message: one text file whose preview is the text.
     const QString fid = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QByteArray bytes = text.toUtf8();
@@ -547,6 +575,13 @@ void LocalDrop::sendPin(const QString &id, const QString &p)
 {
     if (!m_devices.contains(id)) return;
     Device &d = m_devices[id];
+    if (!d.mdTarget.isEmpty()) {
+        QJsonObject what{{QStringLiteral("pin"), p}};
+        if (!d.mdSendPaths.isEmpty()) what.insert(QStringLiteral("paths"), QJsonArray::fromStringList(d.mdSendPaths));
+        if (!d.mdSendText.isEmpty()) what.insert(QStringLiteral("text"), d.mdSendText);
+        multiDropSend(id, what);
+        return;
+    }
     if (d.pendingFiles.isEmpty()) return;
     prepare(id, d.pendingFiles, d.pendingData, p);
 }
@@ -687,6 +722,10 @@ void LocalDrop::cancel(const QString &id)
 {
     if (!m_devices.contains(id)) return;
     Device &d = m_devices[id];
+    if (!d.mdJob.isEmpty()) m_md->call("POST", QStringLiteral("/api/jobs/%1/cancel").arg(d.mdJob));
+    d.mdJob.clear();
+    d.mdSendPaths.clear();
+    d.mdSendText.clear();
     const QString session = d.session;
     d.state.clear();
     d.message.clear();
@@ -709,7 +748,14 @@ void LocalDrop::cancel(const QString &id)
 // ---- Receiving: LocalDrop answers LocalSend's requests -----------------------------------------------
 void LocalDrop::listen()
 {
-    if (!m_started || m_server.isListening()) return;
+    if (!m_started || m_server.isListening() || viaMultiDrop()) return;
+    // MultiDrop is installed: give its service time to start, so the two
+    // don't both claim LocalSend's port; LocalDrop's engine is the fallback.
+    if (!m_mdWaited && !QStandardPaths::findExecutable(QStringLiteral("multidropd")).isEmpty()) {
+        m_mdWaited = true;
+        QTimer::singleShot(10000, this, &LocalDrop::listen);
+        return;
+    }
     if (m_server.listen(kPort, &m_ssl)) {
         if (m_engine != QLatin1String("ready")) { m_engine = QStringLiteral("ready"); Q_EMIT engineChanged(); }
         announce();
@@ -848,6 +894,19 @@ void LocalDrop::prepareUpload(const LdRequest &req, LdReply reply)
 void LocalDrop::accept()
 {
     if (m_in.state != QLatin1String("asking")) return;
+    if (!m_in.mdOffer.isEmpty()) {
+        m_md->call("POST", QStringLiteral("/api/offers/") + m_in.mdOffer, {{QStringLiteral("accept"), true}});
+        if (m_in.isText) {
+            if (saveHistory())
+                addHistory({{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("name"), m_in.text.left(200)},
+                            {QStringLiteral("from"), m_in.alias}, {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
+            m_in.state = QStringLiteral("done");
+            Q_EMIT incomingChanged();
+            return;
+        }
+        startReceiving();
+        return;
+    }
     if (m_in.isText) {
         // Read: nothing to download (LocalSend's answer to a message).
         m_in.answer.send(204);
@@ -883,7 +942,7 @@ void LocalDrop::startReceiving()
         d.progress = 0;
         emitDevices();
     }
-    m_progressTimer.start();
+    if (m_in.mdOffer.isEmpty()) m_progressTimer.start();     // MultiDrop reports progress itself
     Q_EMIT incomingChanged();
 }
 
@@ -923,7 +982,8 @@ void LocalDrop::checkReceived()
 void LocalDrop::decline()
 {
     if (m_in.state != QLatin1String("asking")) return;
-    m_in.answer.send(m_in.isText ? 204 : 403);
+    if (!m_in.mdOffer.isEmpty()) m_md->call("POST", QStringLiteral("/api/offers/") + m_in.mdOffer, {{QStringLiteral("accept"), false}});
+    else m_in.answer.send(m_in.isText ? 204 : 403);
     dismissIncoming();
 }
 
@@ -932,7 +992,7 @@ void LocalDrop::cancelIncoming()
     if (m_in.state == QLatin1String("asking")) { decline(); return; }
     if (m_in.state != QLatin1String("receiving")) return;
     // Tell the sender, then stop.
-    if (m_devices.contains(m_in.deviceId)) {
+    if (m_in.mdOffer.isEmpty() && m_devices.contains(m_in.deviceId)) {
         Device &d = m_devices[m_in.deviceId];
         QUrl url = api(d, QStringLiteral("cancel"));
         url.setQuery(QStringLiteral("sessionId=") + m_in.session);
@@ -966,6 +1026,8 @@ void LocalDrop::dismissIncoming()
 {
     if (m_in.state == QLatin1String("receiving")) return;
     if (m_in.state == QLatin1String("asking") && m_in.answer.isOpen()) m_in.answer.send(m_in.isText ? 204 : 403);
+    if (m_in.state == QLatin1String("asking") && !m_in.mdOffer.isEmpty())
+        m_md->call("POST", QStringLiteral("/api/offers/") + m_in.mdOffer, {{QStringLiteral("accept"), false}});
     m_in = Incoming{};
     Q_EMIT incomingChanged();
 }
@@ -980,6 +1042,7 @@ QVariantMap LocalDrop::incoming() const
         names << (f.target.isEmpty() ? f.name : QFileInfo(f.target).fileName());
         if (firstPath.isEmpty()) firstPath = f.target;
     }
+    if (!m_in.mdPaths.isEmpty()) firstPath = m_in.mdPaths.first();
     return {{QStringLiteral("state"), m_in.state}, {QStringLiteral("deviceId"), m_in.deviceId}, {QStringLiteral("alias"), m_in.alias},
             {QStringLiteral("model"), m_in.model}, {QStringLiteral("count"), m_in.order.size()}, {QStringLiteral("size"), m_in.size},
             {QStringLiteral("names"), names}, {QStringLiteral("text"), m_in.text}, {QStringLiteral("isText"), m_in.isText},
@@ -1108,6 +1171,7 @@ void LocalDrop::setMode(const QString &mode)
         if (mode == QLatin1String("off")) stopListening();
         else listen();
     }
+    multiDropAirDrop();
     Q_EMIT modeChanged();
 }
 
@@ -1130,4 +1194,380 @@ void LocalDrop::start()
     auto *tick = new QTimer(this);
     tick->start(30000);
     connect(tick, &QTimer::timeout, this, [this] { if (m_mode == QLatin1String("minutes")) Q_EMIT modeChanged(); });
+}
+
+// ---- MultiDrop ------------------------------------------------------------------------------------------
+namespace
+{
+QString tomlString(const QString &s)
+{
+    QString out = s;
+    out.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    return QLatin1Char('"') + out + QLatin1Char('"');
+}
+
+// The pane's icons: LocalSend's types; Quick Share and AirDrop name theirs.
+QString deviceType(const QString &protocol, const QString &type)
+{
+    if (type == QLatin1String("phone") || type == QLatin1String("tablet") || type == QLatin1String("foldable") || type == QLatin1String("mobile"))
+        return QStringLiteral("mobile");
+    if (protocol == QLatin1String("airdrop") || type == QLatin1String("apple")) return QStringLiteral("mobile");
+    if (type == QLatin1String("laptop")) return QStringLiteral("desktop");
+    return type.isEmpty() || type == QLatin1String("unknown") ? QStringLiteral("desktop") : type;
+}
+
+QString protocolName(const QString &protocol)
+{
+    if (protocol == QLatin1String("airdrop")) return QStringLiteral("AirDrop");
+    if (protocol == QLatin1String("quickshare")) return QStringLiteral("Quick Share");
+    if (protocol == QLatin1String("localsend")) return QStringLiteral("LocalSend");
+    return protocol;
+}
+} // namespace
+
+// MultiDrop reads its settings at start: LocalDrop's own are written to its
+// file, and the service restarts when they change. A file someone wrote by
+// hand (without Pantry's first line) is left alone.
+void LocalDrop::writeMultiDropConfig()
+{
+    if (QStandardPaths::findExecutable(QStringLiteral("multidropd")).isEmpty()) return;
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/multidrop/config.toml");
+    static const QByteArray mark = "# Written by Pantry (LocalDrop's settings). Remove this line to keep your own.\n";
+    QFile old(path);
+    QByteArray before;
+    if (old.open(QIODevice::ReadOnly)) {
+        before = old.readAll();
+        old.close();
+        if (!before.startsWith(mark)) return;
+    }
+    QByteArray text = mark;
+    text += "alias = " + tomlString(name()).toUtf8() + '\n';
+    text += "download_dir = " + tomlString(destination().toLocalFile()).toUtf8() + '\n';
+    text += "\n[daemon]\n";
+    // Pantry asks (the request shows over the sender in the AirDrop pane).
+    text += quickSave() == QLatin1String("everyone") ? "accept = \"all\"\n" : "accept = \"ask\"\n";
+    text += "notifications = false\n";
+    if (requirePin() && !pin().isEmpty()) text += "\n[localsend]\npin = " + tomlString(pin()).toUtf8() + '\n';
+    if (text == before) return;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(text);
+    if (!f.commit()) return;
+    if (!before.isEmpty())
+        QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("try-restart"), QStringLiteral("mangoos-multidrop.service")});
+}
+
+void LocalDrop::multiDropConnected(bool on)
+{
+    // The other engine's devices go; MultiDrop's (or LocalDrop's own) come.
+    for (auto it = m_devices.begin(); it != m_devices.end();) {
+        if (it->state.isEmpty() && it.key() != m_in.deviceId) it = m_devices.erase(it);
+        else ++it;
+    }
+    emitDevices();
+    if (on) {
+        stopListening();
+        m_engine = QStringLiteral("multidrop");
+        Q_EMIT engineChanged();
+        m_md->call("GET", QStringLiteral("/api/status"), {}, [this](int status, const QJsonDocument &doc) {
+            if (status == 200) m_mdDownloads = doc.object().value(QStringLiteral("download_dir")).toString();
+        });
+        // Can this computer do AirDrop (Owly, and a Wi-Fi card it knows)? Then on, if discoverable.
+        m_md->call("GET", QStringLiteral("/api/airdrop"), {}, [this](int status, const QJsonDocument &doc) {
+            if (status != 200) return;
+            const QJsonObject a = doc.object(), setup = a.value(QStringLiteral("setup")).toObject();
+            m_airdrop = {{QStringLiteral("state"), a.value(QStringLiteral("state")).toString()},
+                         {QStringLiteral("error"), a.value(QStringLiteral("error")).toString()},
+                         {QStringLiteral("installed"), setup.value(QStringLiteral("installed")).toBool()},
+                         {QStringLiteral("ready"), setup.value(QStringLiteral("ready")).toBool() || a.value(QStringLiteral("ready")).toBool()},
+                         {QStringLiteral("say"), setup.value(QStringLiteral("say")).toString()}};
+            Q_EMIT airdropChanged();
+            multiDropAirDrop();
+        });
+        if (m_watching) multiDropRefresh();
+        return;
+    }
+    m_engine = QStringLiteral("ready");
+    Q_EMIT engineChanged();
+    m_airdrop.clear();
+    Q_EMIT airdropChanged();
+    // MultiDrop may only be restarting (its settings changed): LocalDrop's own
+    // engine takes over only if it stays away, or it would hold LocalSend's port.
+    m_mdWaited = false;
+    if (m_started && m_mode != QLatin1String("off")) listen();
+}
+
+void LocalDrop::multiDropRefresh()
+{
+    ++m_pendingScans;
+    if (m_pendingScans == 1) Q_EMIT scanningChanged();
+    m_md->call("GET", QStringLiteral("/api/devices?refresh=1&timeout=4"), {}, [this](int status, const QJsonDocument &doc) {
+        if (--m_pendingScans == 0) Q_EMIT scanningChanged();
+        if (status != 200) return;
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        // MultiDrop hears this computer's own LocalSend announcements: not a device nearby.
+        QSet<QString> mine;
+        for (const QHostAddress &a : QNetworkInterface::allAddresses()) mine.insert(a.toString());
+        for (const QJsonValue &v : doc.array()) {
+            const QJsonObject g = v.toObject();
+            const QJsonObject t = g.value(QStringLiteral("targets")).toArray().first().toObject();
+            const QString name = g.value(QStringLiteral("name")).toString();
+            if (name.isEmpty() || t.isEmpty() || mine.contains(t.value(QStringLiteral("address")).toString())) continue;
+            const QString id = QStringLiteral("md:") + name.toLower();
+            Device &d = m_devices[id];
+            d.alias = name;
+            d.protocol = t.value(QStringLiteral("protocol")).toString();
+            d.model = t.value(QStringLiteral("model")).toString();
+            if (d.model.isEmpty()) d.model = protocolName(d.protocol);
+            d.type = deviceType(d.protocol, g.value(QStringLiteral("type")).toString());
+            d.ip = t.value(QStringLiteral("address")).toString();
+            d.fingerprint = t.value(QStringLiteral("key")).toString();
+            d.mdTarget = {{QStringLiteral("key"), t.value(QStringLiteral("key"))}};
+            d.seen = now;
+        }
+        emitDevices();
+    });
+}
+
+void LocalDrop::multiDropSend(const QString &id, const QJsonObject &what)
+{
+    Device &d = m_devices[id];
+    QJsonObject body = what;
+    body.insert(QStringLiteral("target"), d.mdTarget);
+    d.state = QStringLiteral("waiting");
+    d.message = tr("Waiting…");
+    d.progress = 0;
+    d.mdDone.clear();
+    d.total = 0;
+    for (const QString &p : std::as_const(d.mdSendPaths)) {
+        const QFileInfo fi(p);
+        if (fi.isFile()) { d.total += fi.size(); continue; }
+        QDirIterator it(p, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        while (it.hasNext()) { it.next(); d.total += it.fileInfo().size(); }
+    }
+    emitDevices();
+    m_md->call("POST", QStringLiteral("/api/send"), body, [this, id](int status, const QJsonDocument &doc) {
+        if (!m_devices.contains(id)) return;
+        if (status == 200) { m_devices[id].mdJob = doc.object().value(QStringLiteral("job")).toString(); return; }
+        finish(id, QStringLiteral("failed"), doc.object().value(QStringLiteral("error")).toString(tr("Couldn't send")));
+    });
+}
+
+QString LocalDrop::multiDropDevice(const QString &job) const
+{
+    if (job.isEmpty()) return {};
+    for (auto it = m_devices.cbegin(); it != m_devices.cend(); ++it)
+        if (it->mdJob == job) return it.key();
+    return {};
+}
+
+QString LocalDrop::multiDropDeviceByName(const QString &name) const
+{
+    const QString id = QStringLiteral("md:") + name.toLower();
+    return m_devices.contains(id) ? id : QString();
+}
+
+void LocalDrop::multiDropEvent(const QJsonObject &item)
+{
+    const QString event = item.value(QStringLiteral("event")).toString();
+    const QString job = item.value(QStringLiteral("job")).toString();
+
+    // ---- AirDrop turning on and off ----
+    if (event == QLatin1String("airdrop")) {
+        const QJsonObject a = item.value(QStringLiteral("airdrop")).toObject();
+        const QString was = m_airdrop.value(QStringLiteral("state")).toString();
+        const QString state = a.value(QStringLiteral("state")).toString();
+        m_airdrop[QStringLiteral("state")] = state;
+        m_airdrop[QStringLiteral("error")] = a.value(QStringLiteral("error")).toString();
+        if (state == QLatin1String("on")) m_airdrop[QStringLiteral("ready")] = true;
+        Q_EMIT airdropChanged();
+        // MultiDrop keeps the radio an hour at most: "Everyone" asks again.
+        if (state == QLatin1String("off") && was == QLatin1String("on") && a.value(QStringLiteral("error")).toString().isEmpty()
+            && m_mode == QLatin1String("everyone"))
+            QTimer::singleShot(2000, this, &LocalDrop::multiDropAirDrop);
+        return;
+    }
+
+    // ---- Sending (events of a job) ----
+    if (!job.isEmpty()) {
+        const QString id = multiDropDevice(job);
+        if (id.isEmpty()) return;
+        Device &d = m_devices[id];
+        if (event == QLatin1String("progress")) {
+            d.mdDone[item.value(QStringLiteral("file")).toString()] = item.value(QStringLiteral("done")).toInteger();
+            qint64 sent = 0;
+            for (qint64 n : std::as_const(d.mdDone)) sent += n;
+            d.state = QStringLiteral("sending");
+            d.message = tr("Sending…");
+            d.progress = d.total > 0 ? std::min(1.0, double(sent) / double(d.total)) : 0.0;
+            emitDevices();
+        } else if (event == QLatin1String("job_done")) {
+            d.mdJob.clear();
+            finish(id, QStringLiteral("sent"), tr("Sent"));
+        } else if (event == QLatin1String("job_failed")) {
+            d.mdJob.clear();
+            const QString error = item.value(QStringLiteral("error")).toString();
+            if (item.value(QStringLiteral("pin_required")).toBool()) {
+                d.state = QStringLiteral("pin");
+                d.message = tr("PIN required");
+                emitDevices();
+            } else if (error.contains(QLatin1String("declin"), Qt::CaseInsensitive) || error.contains(QLatin1String("reject"), Qt::CaseInsensitive)) {
+                finish(id, QStringLiteral("declined"), tr("Declined"));
+            } else {
+                finish(id, QStringLiteral("failed"), error.isEmpty() ? tr("Couldn't send") : error);
+            }
+        } else if (event == QLatin1String("job_cancelled")) {
+            d.mdJob.clear();
+        }
+        return;
+    }
+
+    // ---- Receiving ----
+    if (event == QLatin1String("offer")) {
+        const QJsonObject o = item.value(QStringLiteral("offer")).toObject();
+        const QString offer = o.value(QStringLiteral("id")).toString();
+        // "No One" can't send here; one request at a time, as LocalDrop's own.
+        if (m_mode == QLatin1String("off") || m_in.state == QLatin1String("asking") || m_in.state == QLatin1String("receiving")) {
+            m_md->call("POST", QStringLiteral("/api/offers/") + offer, {{QStringLiteral("accept"), false}});
+            return;
+        }
+        Incoming in;
+        in.state = QStringLiteral("asking");
+        in.mdOffer = offer;
+        in.alias = o.value(QStringLiteral("from")).toString();
+        in.model = protocolName(o.value(QStringLiteral("protocol")).toString());
+        in.deviceId = multiDropDeviceByName(in.alias);
+        in.folder = m_mdDownloads.isEmpty() ? destination().toLocalFile() : m_mdDownloads;
+        in.size = o.value(QStringLiteral("total_size")).toInteger();
+        in.session = offer;
+        bool allText = true;
+        for (const QJsonValue &v : o.value(QStringLiteral("files")).toArray()) {
+            const QJsonObject f = v.toObject();
+            InFile file;
+            file.id = f.value(QStringLiteral("id")).toString();
+            file.name = f.value(QStringLiteral("name")).toString();
+            file.size = f.value(QStringLiteral("size")).toInteger();
+            const QString text = f.value(QStringLiteral("text")).toString();
+            if (text.isEmpty()) allText = false;
+            else if (in.text.isEmpty()) in.text = text;
+            in.files.insert(file.id, file);
+            in.order << file.id;
+        }
+        in.isText = allText && !in.order.isEmpty();
+        m_in = in;
+        Q_EMIT showRequested();
+        Q_EMIT incomingChanged();
+        return;
+    }
+    const QString offerId = item.value(QStringLiteral("id")).toString();
+    const bool ours = !m_in.mdOffer.isEmpty();
+    if (event == QLatin1String("offer_accepted") && item.value(QStringLiteral("auto")).toBool()) {
+        // Saved without asking (Accept: everyone): show it coming in.
+        const QJsonObject o = item.value(QStringLiteral("offer")).toObject();
+        Incoming in;
+        in.mdOffer = o.value(QStringLiteral("id")).toString();
+        in.session = in.mdOffer;
+        in.alias = o.value(QStringLiteral("from")).toString();
+        in.model = protocolName(o.value(QStringLiteral("protocol")).toString());
+        in.deviceId = multiDropDeviceByName(in.alias);
+        in.folder = m_mdDownloads.isEmpty() ? destination().toLocalFile() : m_mdDownloads;
+        in.size = o.value(QStringLiteral("total_size")).toInteger();
+        for (const QJsonValue &v : o.value(QStringLiteral("files")).toArray()) {
+            InFile file;
+            file.id = v.toObject().value(QStringLiteral("id")).toString();
+            file.name = v.toObject().value(QStringLiteral("name")).toString();
+            in.files.insert(file.id, file);
+            in.order << file.id;
+        }
+        m_in = in;
+        startReceiving();
+        return;
+    }
+    if ((event == QLatin1String("offer_expired") || event == QLatin1String("offer_withdrawn") || event == QLatin1String("offer_rejected"))
+        && ours && offerId == m_in.mdOffer && m_in.state == QLatin1String("asking")) {
+        endIncoming(QStringLiteral("cancelled"));
+        return;
+    }
+    if (event == QLatin1String("progress") && ours && m_in.state == QLatin1String("receiving")) {
+        m_in.mdDone[item.value(QStringLiteral("file")).toString()] = item.value(QStringLiteral("done")).toInteger();
+        qint64 got = 0;
+        for (qint64 n : std::as_const(m_in.mdDone)) got += n;
+        m_in.progress = m_in.size > 0 ? std::min(1.0, double(got) / double(m_in.size)) : 0.0;
+        if (m_devices.contains(m_in.deviceId)) { m_devices[m_in.deviceId].progress = m_in.progress; emitDevices(); }
+        Q_EMIT incomingChanged();
+        return;
+    }
+    if (event == QLatin1String("file_received")) {
+        const QString path = item.value(QStringLiteral("path")).toString();
+        if (ours) {
+            m_in.mdPaths << path;
+            if (m_in.mdPaths.size() == 1) m_in.folder = QFileInfo(path).absolutePath();
+            // The names shown are the saved ones.
+            for (const QString &id : std::as_const(m_in.order)) {
+                InFile &f = m_in.files[id];
+                if (f.target.isEmpty() && f.name == item.value(QStringLiteral("file")).toString()) { f.target = path; break; }
+            }
+        }
+        if (saveHistory())
+            addHistory({{QStringLiteral("kind"), QStringLiteral("file")}, {QStringLiteral("name"), QFileInfo(path).fileName()},
+                        {QStringLiteral("path"), path}, {QStringLiteral("size"), QFileInfo(path).size()},
+                        {QStringLiteral("from"), item.value(QStringLiteral("from")).toString()},
+                        {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
+        return;
+    }
+    if (event == QLatin1String("message")) {
+        // A text (Quick Share sends one this way): shown as LocalDrop's are.
+        const QString text = item.value(QStringLiteral("text")).toString();
+        if (ours && m_in.state == QLatin1String("asking")) return;     // already shown in the request
+        if (m_in.state == QLatin1String("receiving") || m_in.state == QLatin1String("asking")) return;
+        Incoming in;
+        in.state = QStringLiteral("done");
+        in.isText = true;
+        in.text = text;
+        in.alias = item.value(QStringLiteral("from")).toString();
+        in.deviceId = multiDropDeviceByName(in.alias);
+        in.session = QUuid::createUuid().toString();
+        m_in = in;
+        if (saveHistory())
+            addHistory({{QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("name"), text.left(200)},
+                        {QStringLiteral("from"), in.alias}, {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
+        Q_EMIT showRequested();
+        Q_EMIT incomingChanged();
+        return;
+    }
+    if (event == QLatin1String("session_done") && ours && m_in.state == QLatin1String("receiving")) {
+        m_in.state = QStringLiteral("done");
+        m_in.progress = 1.0;
+        if (m_devices.contains(m_in.deviceId)) finish(m_in.deviceId, QStringLiteral("received"), tr("Received"));
+        Q_EMIT incomingChanged();
+        QTimer::singleShot(12000, this, [this, s = m_in.session] { if (m_in.session == s && m_in.state == QLatin1String("done")) dismissIncoming(); });
+        return;
+    }
+    if ((event == QLatin1String("failed") || event == QLatin1String("cancelled") || event == QLatin1String("rejected"))
+        && ours && m_in.state == QLatin1String("receiving")) {
+        endIncoming(event == QLatin1String("cancelled") ? QStringLiteral("cancelled") : QStringLiteral("failed"),
+                    item.value(QStringLiteral("error")).toString());
+    }
+}
+
+void LocalDrop::multiDropAirDrop()
+{
+    if (!viaMultiDrop()) return;
+    const QString state = m_airdrop.value(QStringLiteral("state")).toString();
+    const bool on = state == QLatin1String("on") || state == QLatin1String("starting");
+    if (m_mode == QLatin1String("off")) {
+        if (on) m_md->call("POST", QStringLiteral("/api/airdrop"), {{QStringLiteral("on"), false}});
+        return;
+    }
+    // Only where it can work: a Wi-Fi card Owly knows. Elsewhere the pane says why.
+    if (on || !m_airdrop.value(QStringLiteral("ready")).toBool()) return;
+    const int minutes = m_mode == QLatin1String("minutes") ? std::max(1, minutesLeft()) : 60;
+    m_md->call("POST", QStringLiteral("/api/airdrop"), {{QStringLiteral("on"), true}, {QStringLiteral("minutes"), std::min(minutes, 60)}},
+               [this](int status, const QJsonDocument &doc) {
+        if (status == 200 || status == 0) return;
+        m_airdrop[QStringLiteral("state")] = QStringLiteral("off");
+        m_airdrop[QStringLiteral("error")] = doc.object().value(QStringLiteral("error")).toString();
+        Q_EMIT airdropChanged();
+    });
 }

@@ -1,0 +1,7 @@
+# Apps MangoOS installs from Flathub (flatpak-preinstall(5)): installed by
+# mangoos-flatpak-preinstall.service once the network is up. Uninstalling
+# one keeps it uninstalled.
+
+# OpenBubbles: iMessage on MangoOS (Messages in the Dock)
+[Flatpak Preinstall app.openbubbles.OpenBubbles]
+Branch=stable

@@ -9,6 +9,12 @@
 // and accepted files stream into Downloads. Also LocalSend's other features:
 // a PIN, saving without asking (favourites or everyone), favourites, adding
 // a device by its address, a received-items history and sharing by a web link.
+//
+// When MangoOS's MultiDrop service runs (multidroplink.h), LocalDrop uses it
+// instead of its own engine: the same pane then also finds iPhones (AirDrop)
+// and Android and Samsung phones (Quick Share), and sends and receives
+// through it ("engine" is then "multidrop"). Without it, LocalDrop speaks
+// LocalSend by itself, as before.
 #pragma once
 
 #include <QDateTime>
@@ -24,6 +30,7 @@
 #include <QVariantList>
 
 #include "ldhttp.h"
+#include "multidroplink.h"
 
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -40,9 +47,13 @@ class LocalDrop : public QObject
     // Who can discover this computer: "off" (No One), "minutes" (Everyone for 10 Minutes), "everyone"
     Q_PROPERTY(QString mode READ mode NOTIFY modeChanged)
     Q_PROPERTY(int minutesLeft READ minutesLeft NOTIFY modeChanged)
-    // "ready"; "busy" when another program (the LocalSend app) holds LocalDrop's port
+    // "ready"; "busy" when another program (the LocalSend app) holds LocalDrop's port;
+    // "multidrop" when the MultiDrop service does the work
     Q_PROPERTY(QString engine READ engine NOTIFY engineChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    // AirDrop, through MultiDrop and Owly: {state: "off"|"starting"|"on"|"stopping",
+    // ready (this computer can do it), installed (Owly is), say (what's in the way), error}
+    Q_PROPERTY(QVariantMap airdrop READ airdrop NOTIFY airdropChanged)
     // What's coming in: {state: "asking"|"receiving"|"done"|"failed"|"cancelled", deviceId, alias,
     // model, count, size, names, text, progress, folder, path}; empty when nothing is.
     Q_PROPERTY(QVariantMap incoming READ incoming NOTIFY incomingChanged)
@@ -69,6 +80,7 @@ public:
     int minutesLeft() const;
     QString engine() const { return m_engine; }
     bool scanning() const { return m_pendingScans > 0; }
+    QVariantMap airdrop() const { return m_airdrop; }
     QVariantMap incoming() const;
     QVariantList history() const { return m_history; }
     QVariantList favorites() const { return m_favorites; }
@@ -121,6 +133,7 @@ Q_SIGNALS:
     void modeChanged();
     void engineChanged();
     void scanningChanged();
+    void airdropChanged();
     void incomingChanged();
     void historyChanged();
     void favoritesChanged();
@@ -152,6 +165,12 @@ private:
         // kept to try again with a PIN
         QJsonObject pendingFiles;
         QHash<QString, Outgoing> pendingData;
+        // through MultiDrop: where to send, the running job, the protocol
+        QJsonObject mdTarget;
+        QString mdJob, protocol;
+        QStringList mdSendPaths;    // kept to try again with a PIN
+        QString mdSendText;
+        QHash<QString, qint64> mdDone;
     };
     struct InFile {
         QString id, name, type, token, target, part;
@@ -168,7 +187,26 @@ private:
         double progress = 0;
         LdReply answer;     // prepare-upload, held until Accept / Decline
         bool isText = false;
+        // through MultiDrop: the offer's id, and bytes received per file
+        QString mdOffer;
+        QHash<QString, qint64> mdDone;
+        QStringList mdPaths;
     };
+
+    // MultiDrop
+    bool viaMultiDrop() const { return m_md && m_md->connected(); }
+    void multiDropConnected(bool on);
+    void multiDropRefresh();
+    void multiDropSend(const QString &id, const QJsonObject &what);
+    void multiDropEvent(const QJsonObject &item);
+    QString multiDropDevice(const QString &job) const;
+    QString multiDropDeviceByName(const QString &name) const;
+    void writeMultiDropConfig();
+    void multiDropAirDrop();        // AirDrop on or off, as the discoverable setting says
+    QVariantMap m_airdrop;
+    MultiDropLink *m_md = nullptr;
+    QString m_mdDownloads;
+    bool m_mdWaited = false;
 
     void loadIdentity();
     QString dataDir() const;

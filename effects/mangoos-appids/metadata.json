@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Window Management",
+        "Description": "Windows of Flatpak apps that don't name their app (OpenBubbles, the Minecraft Bedrock Launcher's game) show on that app's Dock icon.",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "MangoOS App IDs"
+    }
+}

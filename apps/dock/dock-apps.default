@@ -3,6 +3,7 @@
 preferred://filemanager
 applications:org.mangoos.Launchpad.desktop
 applications:org.mozilla.firefox.desktop
+applications:app.openbubbles.OpenBubbles.desktop
 applications:org.kde.gwenview.desktop
 applications:org.kde.haruna.desktop
 applications:io.github.kolunmi.Bazaar.desktop

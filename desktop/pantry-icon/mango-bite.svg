@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Pantry's icon: Finder's face eating a mango. Laid over each Tahoe style's
+       Finder icon (desktop/pantry-icon/make-pantry-icon.py): an open mouth
+       over the smile, biting into a mango. MangoOS's own drawing. -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4f9a2c"/>
+      <stop offset="0.32" stop-color="#b8c824"/>
+      <stop offset="0.58" stop-color="#ffb81c"/>
+      <stop offset="1" stop-color="#ff5a2a"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.62" cy="0.3" r="0.55">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mouth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b0c12"/>
+      <stop offset="1" stop-color="#4a1520"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8fd14f"/>
+      <stop offset="1" stop-color="#3f8a2a"/>
+    </linearGradient>
+    <path id="body" d="M -47,6 C -51,-25 -14,-39 15,-33 C 41,-28 53,-6 47,14 C 41,35 10,41 -12,37 C -33,33 -45,22 -47,6 Z"/>
+    <!-- the bite: teeth marks on the end facing the mouth -->
+    <mask id="biteSkin" maskUnits="userSpaceOnUse" x="-80" y="-80" width="160" height="160">
+      <rect x="-80" y="-80" width="160" height="160" fill="#fff"/>
+      <circle cx="-52" cy="-14" r="15" fill="#000"/>
+      <circle cx="-56" cy="6" r="15" fill="#000"/>
+      <circle cx="-48" cy="26" r="14" fill="#000"/>
+    </mask>
+    <mask id="biteFlesh" maskUnits="userSpaceOnUse" x="-80" y="-80" width="160" height="160">
+      <rect x="-80" y="-80" width="160" height="160" fill="#fff"/>
+      <circle cx="-52" cy="-14" r="11" fill="#000"/>
+      <circle cx="-56" cy="6" r="11" fill="#000"/>
+      <circle cx="-48" cy="26" r="10" fill="#000"/>
+    </mask>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- open mouth over the smile -->
+  <path d="M 58,158 Q 62,154 68,155 Q 128,166 188,155 Q 194,154 198,158 Q 190,212 128,215 Q 66,212 58,158 Z" fill="url(#mouth)"/>
+  <path d="M 92,202 Q 124,186 160,200 Q 148,214 128,215 Q 106,214 92,202 Z" fill="#e2566a"/>
+  <!-- upper teeth -->
+  <path d="M 64,158 Q 128,169 192,158 L 190,167 Q 128,178 66,167 Z" fill="#fbfbf8"/>
+
+  <g transform="translate(176,188) rotate(-24) scale(0.7)" filter="url(#drop)">
+    <!-- flesh under the skin, showing at the bite -->
+    <use href="#body" fill="#ffb21f" mask="url(#biteFlesh)"/>
+    <g mask="url(#biteSkin)">
+      <use href="#body" fill="url(#skin)"/>
+      <use href="#body" fill="url(#shine)"/>
+    </g>
+    <!-- stem and leaf -->
+    <path d="M 44,-6 C 50,-10 54,-14 56,-20" stroke="#6b4a2b" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M 55,-19 C 62,-38 82,-40 90,-34 C 82,-20 66,-14 55,-19 Z" fill="url(#leaf)"/>
+    <path d="M 57,-20 C 67,-27 77,-31 86,-33" stroke="#2f6e20" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

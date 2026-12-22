@@ -30,6 +30,10 @@ Window {
     }
     Connections {
         target: host
+        function onLaunchersChanged() {
+            const list = host.launchers();
+            if (JSON.stringify(list) !== JSON.stringify(tasksModel.launcherList)) tasksModel.launcherList = list;
+        }
         function onAppearanceChanged() {
             ink.dark = host.darkAppearance();
             iconRefresh.step = 0;

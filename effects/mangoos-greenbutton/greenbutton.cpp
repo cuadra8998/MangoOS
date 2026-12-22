@@ -12,6 +12,10 @@
 // green one is 62-78 pt across and 8.6-24.6 pt down the frame. A window that
 // draws its own title bar has its own buttons and is left alone.
 //
+// Apps that draw their own traffic lights (Pantry, the Finder) ask for the
+// menu themselves when their green light is held: org.kde.KWin
+// /MangoOS/GreenButton hold(x, y), the light's centre in their window.
+//
 // This is an effect only to be loaded the way KWin loads its plugins; it
 // draws nothing. It watches the pointer with an input filter, which runs
 // before the window decoration sees the button.
@@ -66,7 +70,7 @@ public:
         m_hold.setInterval(holdMs);
         QObject::connect(&m_hold, &QTimer::timeout, [this] {
             if (m_pressed)
-                openMenu(m_pressed);
+                openMenu(m_pressed, m_pressed->frameGeometry().topLeft() + greenCentre);
         });
     }
 
@@ -120,13 +124,21 @@ public:
     bool pointerMotion(PointerMotionEvent *event) override
     {
         if (m_menuOpen) {
-            const bool over = greenButtonAt(event->position) == m_menuWindow;
+            const bool over = m_buttonRect.contains(event->position);
             if (over != m_overButton) {
                 m_overButton = over;
                 callMenu(over ? QStringLiteral("enterButton") : QStringLiteral("leaveButton"));
             }
         }
         return false;
+    }
+
+    // An app's own green light, held: its centre in the active window.
+    void holdFromApp(const QPointF &centre)
+    {
+        Window *window = workspace()->activeWindow();
+        if (window && window->isNormalWindow() && !window->isFullScreen())
+            openMenu(window, window->frameGeometry().topLeft() + centre);
     }
 
 private:
@@ -139,13 +151,13 @@ private:
         return greenButton.contains(local) ? window : nullptr;
     }
 
-    void openMenu(Window *window)
+    void openMenu(Window *window, const QPointF &centre)
     {
         workspace()->activateWindow(window);
         m_menuOpen = true;
         m_overButton = true;
         m_menuWindow = window;
-        const QPointF centre = window->frameGeometry().topLeft() + greenCentre;
+        m_buttonRect = QRectF(centre - QPointF(8, 8), QSizeF(16, 16));
         QJsonArray screens;
         const auto outputs = workspace()->outputs();
         for (int i = 0; i < outputs.size(); ++i) {
@@ -166,6 +178,7 @@ private:
     QTimer m_hold;
     QPointer<Window> m_pressed;
     QPointer<Window> m_menuWindow;
+    QRectF m_buttonRect;
     bool m_menuOpen = false;
     bool m_overButton = false;
 };
@@ -173,13 +186,16 @@ private:
 class GreenButtonEffect : public Effect
 {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mangoos.GreenButton")
 public:
     GreenButtonEffect()
     {
         input()->installInputEventFilter(&m_filter);
+        QDBusConnection::sessionBus().registerObject(QStringLiteral("/MangoOS/GreenButton"), this, QDBusConnection::ExportScriptableSlots);
     }
     ~GreenButtonEffect() override
     {
+        QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/MangoOS/GreenButton"));
         input()->uninstallInputEventFilter(&m_filter);
     }
     static bool supported()
@@ -189,6 +205,12 @@ public:
     bool isActive() const override
     {
         return false;
+    }
+
+public Q_SLOTS:
+    Q_SCRIPTABLE void hold(double x, double y)
+    {
+        m_filter.holdFromApp(QPointF(x, y));
     }
 
 private:

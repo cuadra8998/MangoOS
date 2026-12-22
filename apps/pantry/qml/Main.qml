@@ -20,7 +20,9 @@ QQC2.ApplicationWindow {
     minimumWidth: 620
     minimumHeight: 360
     visible: true
-    flags: Qt.Window | Qt.FramelessWindowHint
+    // KWin's title bar and traffic lights, as every other window has, so the
+    // green button's click-and-hold tiling menu works here too.
+    flags: Qt.Window
     color: "transparent"
     title: atLocalDrop ? qsTr("LocalDrop") : folder.title
 

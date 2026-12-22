@@ -66,6 +66,8 @@ Item {
     // ---- Traffic lights -------------------------------------------------------
     Row {
         id: lights
+        // Off: the window now has KWin's own traffic lights.
+        visible: false
         // Centred 26 points from the window's corner, 23 apart, as on macOS.
         x: 11; y: 11
         spacing: 9

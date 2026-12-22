@@ -1001,6 +1001,30 @@ PATCHES = [
      '                DragHandler {\n'
      '                    target: null\n'
      '                    enabled: row.url.toString().length > 0\n'),
+
+    # Pointer colours (System Settings > Accessibility > Display): the
+    # switcher sets the stock pointer at every light/dark change; keep the
+    # user's recoloured copy (mangoos-pointer) instead.
+    ("scripts/theme_switch.py", "keep the pointer colours (helper)",
+     'def apply_cursortheme_live(theme: str) -> bool:\n',
+     'def _mangoos_pointer(stock: str) -> str:\n'
+     '    """MangoOS: the user\'s pointer colours (System Settings > Accessibility >\n'
+     '    Display) live in a recoloured copy of the pointer theme; keep it."""\n'
+     '    if not (_kread("mangoosrc", "Pointer", "OutlineColor") or _kread("mangoosrc", "Pointer", "FillColor")):\n'
+     '        return stock\n'
+     '    icons = Path.home() / ".icons"\n'
+     '    made = sorted(icons.glob("MangoOS-Pointer-*/cursors"), key=lambda p: p.stat().st_mtime)\n'
+     '    return made[-1].parent.name if made else stock\n'
+     '\n'
+     '\n'
+     'def apply_cursortheme_live(theme: str) -> bool:\n'),
+    ("scripts/theme_switch.py", "keep the pointer colours (config)",
+     '        ("kcminputrc", "Mouse", "cursorTheme", cursor),\n',
+     '        ("kcminputrc", "Mouse", "cursorTheme", _mangoos_pointer(cursor)),  # MangoOS: pointer colours\n'),
+    ("scripts/theme_switch.py", "keep the pointer colours (live)",
+     '    cursor = "MacTahoeLiquidKde"   # MangoOS: macOS keeps the black pointer in Dark mode\n',
+     '    cursor = "MacTahoeLiquidKde"   # MangoOS: macOS keeps the black pointer in Dark mode\n'
+     '    cursor = _mangoos_pointer(cursor)   # MangoOS: and the pointer colours from Accessibility > Display\n'),
 ]
 
 

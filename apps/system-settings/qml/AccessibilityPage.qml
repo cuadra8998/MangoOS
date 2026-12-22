@@ -3,6 +3,7 @@
 // Hearing and Motor, each opening its own page. The pages are KDE's
 // Accessibility module, opened on one category with its own sidebar hidden:
 // at the window's fixed width there is no room for a second sidebar.
+// Display is MangoOS's own page (its Pointer section, shake to locate included).
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -29,9 +30,9 @@ SettingsPage {
         title: i18n("Vision")
         SettingsLinkRow { label: i18n("Screen Reader"); iconName: "audio-speakers-symbolic"; tint: "#1e88f6"; onClicked: page.open(6, label) }
         SettingsLinkRow { label: i18n("Zoom"); iconName: "zoom-in-symbolic"; tint: "#1e88f6"; onClicked: page.open(0, label) }
+        SettingsLinkRow { label: i18n("Display"); iconName: "video-display-symbolic"; tint: "#1e88f6"; onClicked: applicationWindow().openSubpage("AccessibilityDisplayPage.qml", label) }
         SettingsLinkRow { label: i18n("Color Filters"); iconName: "color-management-symbolic"; tint: "#1e88f6"; onClicked: page.open(7, label) }
-        SettingsLinkRow { label: i18n("Invert Colors"); iconName: "contrast-symbolic"; tint: "#1e88f6"; onClicked: page.open(8, label) }
-        SettingsLinkRow { label: i18n("Shake Pointer to Locate"); iconName: "tool-pointer-symbolic"; tint: "#1e88f6"; separator: false; onClicked: page.open(9, label) }
+        SettingsLinkRow { label: i18n("Invert Colors"); iconName: "contrast-symbolic"; tint: "#1e88f6"; separator: false; onClicked: page.open(8, label) }
     }
     SettingsGroup {
         title: i18n("Hearing")

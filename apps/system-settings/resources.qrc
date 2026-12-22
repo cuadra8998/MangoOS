@@ -6,6 +6,9 @@
     <file>qml/PageHeader.qml</file>
     <file>qml/AboutPage.qml</file>
     <file>qml/AccessibilityPage.qml</file>
+    <file>qml/AccessibilityDisplayPage.qml</file>
+    <file>qml/ColorWell.qml</file>
+    <file>qml/ColorsPanel.qml</file>
     <file>qml/SettingsLinkRow.qml</file>
     <file>qml/SoftwareUpdatePage.qml</file>
     <file>qml/StoragePage.qml</file>

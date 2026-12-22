@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""MangoOS System Settings > Accessibility > Display > Pointer: macOS 26's
+pointer outline and fill colours.
+
+The pointer is the image's Tahoe cursor theme, recoloured into a per-user
+copy in ~/.icons and applied with plasma-apply-cursortheme (KWin
+picks it up live). The copy's name carries its colours and a signature of
+the theme it was made from: KDE skips a theme whose name is already set, so a
+new look needs a new name.
+
+  mangoos-pointer get                    JSON: outline, fill, theme, base
+  mangoos-pointer set OUTLINE FILL       #rrggbb colours (white/black = stock)
+  mangoos-pointer reset                  the stock pointer back
+  mangoos-pointer refresh                at login: remake the copy if the
+                                         image's theme changed, and put it
+                                         back if a theme switch replaced it
+  mangoos-pointer pick-color             the Colors panel's eyedropper: prints
+                                         the #rrggbb the user clicks on screen
+"""
+import array
+import hashlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+# KDE's pointer list (plasma-apply-cursortheme) finds the user's themes in
+# ~/.icons only, not ~/.local/share/icons; KWin and GTK read both.
+ICONS = HOME / ".icons"
+OLD_ICONS = DATA / "icons"   # where the first test builds put them
+PREFIX = "MangoOS-Pointer-"
+DEFAULT_BASE = "MacTahoeLiquidKde"
+STOCK_OUTLINE, STOCK_FILL = "#ffffff", "#000000"   # macOS: white outline, black fill
+
+
+def kread(file, group, key, default=""):
+    try:
+        out = subprocess.run(["kreadconfig6", "--file", file, "--group", group, "--key", key,
+                              "--default", default], capture_output=True, text=True, timeout=10).stdout
+        return out.strip() or default
+    except (OSError, subprocess.SubprocessError):
+        return default
+
+
+def kwrite(file, group, key, value, notify=False):
+    args = ["kwriteconfig6", "--file", file, "--group", group, "--key", key] + (["--notify"] if notify else [])
+    subprocess.run(args + (["--delete"] if value is None else [value]), timeout=10)
+
+
+def theme_dir(name):
+    """The cursor theme's folder, as Xcursor searches: the user's first."""
+    for root in [ICONS] + [Path(d) / "icons" for d in
+                 (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]:
+        if (root / name / "cursors").is_dir():
+            return root / name
+    return None
+
+
+def current_theme():
+    return kread("kcminputrc", "Mouse", "cursorTheme", DEFAULT_BASE)
+
+
+def base_theme():
+    """The stock theme the colours are laid on: the one Settings found in
+    use the first time, else the current one if it is not ours."""
+    current = current_theme()
+    if not current.startswith(PREFIX):
+        return current
+    base = kread("mangoosrc", "Pointer", "BaseTheme", DEFAULT_BASE)
+    return base if theme_dir(base) else DEFAULT_BASE
+
+
+def signature(base):
+    """Changes when the image ships a different base theme."""
+    d = theme_dir(base)
+    h = hashlib.sha1(base.encode())
+    if d:
+        for f in sorted((d / "cursors").iterdir()):
+            try:
+                st = f.lstat()
+                h.update(f"{f.name}:{st.st_size}:{int(st.st_mtime)}".encode())
+            except OSError:
+                pass
+    return h.hexdigest()[:6]
+
+
+def norm(color):
+    c = color.strip().lower()
+    if not c.startswith("#"):
+        c = "#" + c
+    if len(c) == 9:          # #aarrggbb from Qt: drop the alpha
+        c = "#" + c[3:]
+    int(c[1:], 16)
+    if len(c) != 7:
+        raise ValueError(color)
+    return c
+
+
+def rgb(c):
+    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+
+# ---- recolouring ----------------------------------------------------------
+
+def recolour_pixels(px, outline, fill, dark_fill):
+    """Xcursor pixels are premultiplied ARGB. Grey pixels are the pointer's
+    black and white (and the grey between them at the edges): they become a
+    mix of the fill and outline colours by their brightness. Coloured pixels
+    (the spinning wheel, the red "not allowed" sign) stay as they are, as on
+    macOS."""
+    cache = {0: 0}
+    o, f = outline, fill
+    out = array.array("I", px)
+    for i, p in enumerate(px):
+        q = cache.get(p)
+        if q is None:
+            a = p >> 24
+            r, g, b = (p >> 16) & 255, (p >> 8) & 255, p & 255
+            if a:
+                r, g, b = min(255, r * 255 // a), min(255, g * 255 // a), min(255, b * 255 // a)
+            if max(r, g, b) - min(r, g, b) > 24:
+                q = p
+            else:
+                t = (r * 0.2126 + g * 0.7152 + b * 0.0722) / 255.0
+                if not dark_fill:
+                    t = 1.0 - t
+                nr, ng, nb = (round((f[k] + (o[k] - f[k]) * t) * a / 255.0) for k in range(3))
+                q = (a << 24) | (nr << 16) | (ng << 8) | nb
+            cache[p] = q
+        out[i] = q
+    return out
+
+
+def images(data):
+    """(pixel offset, width, height) of every image chunk in an Xcursor file."""
+    if data[:4] != b"Xcur":
+        raise ValueError("not an Xcursor file")
+    _, _, ntoc = struct.unpack_from("<III", data, 4)
+    for i in range(ntoc):
+        kind, _, pos = struct.unpack_from("<III", data, 16 + 12 * i)
+        if kind == 0xFFFD0002:
+            w, h = struct.unpack_from("<II", data, pos + 16)
+            yield pos + 36, w, h
+
+
+def fill_is_dark(base_cursors):
+    """Tahoe's light theme is a black arrow with a white edge, its dark one
+    the reverse: tell them apart by the arrow's main colour."""
+    for name in ("default", "left_ptr", "arrow"):
+        f = base_cursors / name
+        if f.exists():
+            data = f.read_bytes()
+            off, w, h = max(images(data), key=lambda i: i[1])
+            px = array.array("I", data[off:off + 4 * w * h])
+            if sys.byteorder != "little":
+                px.byteswap()
+            dark = light = 0
+            for p in px:
+                if p >> 24 == 255:
+                    lum = ((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)
+                    dark += lum < 192
+                    light += lum > 573
+            return dark >= light
+    return True
+
+
+def recolour_file(src, dst, outline, fill, dark_fill):
+    data = bytearray(src.read_bytes())
+    for off, w, h in images(bytes(data)):
+        n = w * h
+        px = array.array("I", data[off:off + 4 * n])
+        if sys.byteorder != "little":
+            px.byteswap()
+        new = recolour_pixels(px, outline, fill, dark_fill)
+        if sys.byteorder != "little":
+            new.byteswap()
+        data[off:off + 4 * n] = new.tobytes()
+    dst.write_bytes(data)
+
+
+def make_theme(outline, fill, base):
+    src = theme_dir(base)
+    if not src:
+        raise SystemExit(f"no cursor theme {base}")
+    name = f"{PREFIX}{outline[1:]}{fill[1:]}-{signature(base)}"
+    dest = ICONS / name
+    if (dest / "cursors" / "default").exists() or (dest / "cursors" / "left_ptr").exists():
+        return name
+    ICONS.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".mangoos-pointer-", dir=ICONS))
+    try:
+        tmp.chmod(0o755)                         # readable, like the image's themes
+        (tmp / "cursors").mkdir()
+        dark_fill = fill_is_dark(src / "cursors")
+        o, f = rgb(outline), rgb(fill)
+        done = {}
+        for entry in sorted((src / "cursors").iterdir()):
+            target = tmp / "cursors" / entry.name
+            if entry.is_symlink():
+                target.symlink_to(os.readlink(entry))
+                continue
+            key = (entry.stat().st_dev, entry.stat().st_ino)
+            if key in done:                      # the theme hard-links its copies
+                os.link(done[key], target)
+                continue
+            try:
+                recolour_file(entry, target, o, f, dark_fill)
+            except (ValueError, struct.error):
+                shutil.copyfile(entry, target)
+            done[key] = target
+        (tmp / "index.theme").write_text(
+            "[Icon Theme]\n"
+            "Name=Pointer Colors (MangoOS)\n"
+            f"Comment=MangoOS: {base} with a {outline} outline and {fill} fill\n"
+            f"Inherits={base}\n")
+        tmp.rename(dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return name
+
+
+def apply(name, base=DEFAULT_BASE):
+    size = kread("kcminputrc", "Mouse", "cursorSize", "")
+    extra = ["--size", size] if size else []
+    try:
+        # KDE skips a theme the setting already names, even if KWin never
+        # loaded it: go through the stock one first then.
+        if current_theme() == name and name != base:
+            subprocess.run(["plasma-apply-cursortheme", base] + extra, capture_output=True, timeout=30)
+        subprocess.run(["plasma-apply-cursortheme", name] + extra, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    # If KDE's tool would not set it, write it with a change notice: KWin
+    # watches the setting and loads the theme by itself.
+    if current_theme() != name:
+        print(f"mangoos-pointer: plasma-apply-cursortheme did not set {name}", file=sys.stderr)
+        kwrite("kcminputrc", "Mouse", "cursorTheme", name, notify=True)
+
+
+def clean(keep=""):
+    for root in (ICONS, OLD_ICONS):
+        for d in root.glob(PREFIX + "*"):
+            if d.name != keep or root != ICONS:
+                shutil.rmtree(d, ignore_errors=True)
+        for d in root.glob(".mangoos-pointer-*"):
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def colours():
+    outline = kread("mangoosrc", "Pointer", "OutlineColor", STOCK_OUTLINE)
+    fill = kread("mangoosrc", "Pointer", "FillColor", STOCK_FILL)
+    try:
+        return norm(outline), norm(fill)
+    except ValueError:
+        return STOCK_OUTLINE, STOCK_FILL
+
+
+def cmd_get():
+    outline, fill = colours()
+    print(json.dumps({"outline": outline, "fill": fill, "theme": current_theme(), "base": base_theme()}))
+
+
+def cmd_reset():
+    base = base_theme()
+    for key in ("OutlineColor", "FillColor", "BaseTheme"):
+        kwrite("mangoosrc", "Pointer", key, None)
+    if current_theme().startswith(PREFIX):
+        apply(base)
+    clean()
+
+
+def cmd_set(outline, fill):
+    outline, fill = norm(outline), norm(fill)
+    if (outline, fill) == (STOCK_OUTLINE, STOCK_FILL):
+        return cmd_reset()
+    base = base_theme()
+    kwrite("mangoosrc", "Pointer", "OutlineColor", outline)
+    kwrite("mangoosrc", "Pointer", "FillColor", fill)
+    kwrite("mangoosrc", "Pointer", "BaseTheme", base)
+    name = make_theme(outline, fill, base)
+    apply(name, base)
+    clean(keep=name)
+
+
+def cmd_refresh():
+    if not kread("mangoosrc", "Pointer", "OutlineColor") and not kread("mangoosrc", "Pointer", "FillColor"):
+        # No colours chosen: only tidy up after an account that reset elsewhere.
+        if current_theme().startswith(PREFIX) and not theme_dir(current_theme()):
+            apply(base_theme())
+        return
+    outline, fill = colours()
+    base = base_theme()
+    name = f"{PREFIX}{outline[1:]}{fill[1:]}-{signature(base)}"
+    if current_theme() == name and theme_dir(name):
+        return
+    name = make_theme(outline, fill, base)
+    apply(name, base)
+    clean(keep=name)
+
+
+def cmd_pick_color():
+    """The desktop portal's colour picker (KWin's, on Plasma)."""
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    token = f"mangoos{os.getpid()}"
+    sender = bus.get_unique_name()[1:].replace(".", "_")
+    handle = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+    loop, result = GLib.MainLoop(), {}
+
+    def response(_conn, _sender, _path, _iface, _signal, params):
+        code, results = params.unpack()
+        if code == 0 and "color" in results:
+            result["color"] = results["color"]
+        loop.quit()
+
+    bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response",
+                         handle, None, Gio.DBusSignalFlags.NONE, response)
+    bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                  "org.freedesktop.portal.Screenshot", "PickColor",
+                  GLib.Variant("(sa{sv})", ("", {"handle_token": GLib.Variant("s", token)})),
+                  None, Gio.DBusCallFlags.NONE, 10000, None)
+    GLib.timeout_add_seconds(120, loop.quit)
+    loop.run()
+    if "color" not in result:
+        return 1
+    r, g, b = (max(0, min(255, round(v * 255))) for v in result["color"])
+    print(f"#{r:02x}{g:02x}{b:02x}")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    cmd = argv[0]
+    if cmd == "get":
+        cmd_get()
+    elif cmd == "set" and len(argv) == 3:
+        cmd_set(argv[1], argv[2])
+    elif cmd == "reset":
+        cmd_reset()
+    elif cmd == "refresh":
+        cmd_refresh()
+    elif cmd == "pick-color":
+        return cmd_pick_color()
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

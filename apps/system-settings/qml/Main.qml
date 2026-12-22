@@ -274,6 +274,11 @@ Kirigami.AbstractApplicationWindow {
             openSubpage(generalPages[sub], "");
             return;
         }
+        if (top === "accessibility" && sub === "display") {
+            openPage("accessibility");
+            Qt.callLater(() => openSubpage("AccessibilityDisplayPage.qml", i18n("Display")));
+            return;
+        }
         const id = String(wanted || "").replace(/\.desktop$/, "");
         const plain = sections.filter(s => !s.header);
         let section = id === "" ? null

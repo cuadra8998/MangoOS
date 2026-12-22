@@ -294,3 +294,14 @@ if [ -f "$_bin" ] && grep -q 'return "glassy" if default_wallpaper() == "MacGold
     sed -i 's/return "glassy" if default_wallpaper() == "MacGoldenGate" else "flat"/return "glassy"   # MangoOS: Golden Gate buttons unless Flat is chosen/' "$_bin"
 fi
 unset _bin
+
+# Pointer colours (Accessibility > Display): the recoloured pointer is a
+# per-user copy of the image's theme. Remake it when the image ships a new
+# one, and put it back if Tahoe's light/dark switch set the stock pointer.
+# Only accounts that chose colours, in the background: logins stay quick.
+if grep -qs '^\(OutlineColor\|FillColor\)=' "${XDG_CONFIG_HOME:-$HOME/.config}/mangoosrc" \
+        || ls -d "$HOME"/.icons/MangoOS-Pointer-* >/dev/null 2>&1; then
+    _ptr="$(command -v mangoos-pointer 2>/dev/null || echo /usr/libexec/mangoos-pointer)"
+    [ -x "$_ptr" ] && (setsid "$_ptr" refresh >/dev/null 2>&1 &)
+    unset _ptr
+fi

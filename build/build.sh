@@ -136,6 +136,7 @@ grep -q MangoOS /usr/bin/systemsettings
 echo "==> Settings… in widget menus opens MangoOS System Settings"
 install -m755 /usr/share/mangoos/mangoos-settings-open /usr/bin/mangoos-settings-open
 install -m755 /usr/share/mangoos/appearance/mangoos-appearance /usr/libexec/mangoos-appearance
+install -m755 /usr/share/mangoos/appearance/mangoos-pointer /usr/libexec/mangoos-pointer
 
 echo "==> A Tahoe icon for every app (made from its own, per user)"
 install -m755 /usr/share/mangoos/app-icons/mangoos-app-icons /usr/libexec/mangoos-app-icons

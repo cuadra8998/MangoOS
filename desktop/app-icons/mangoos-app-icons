@@ -104,12 +104,18 @@ def launchers() -> dict[str, tuple[Path, dict]]:
 
 # --- Icons ------------------------------------------------------------------
 
+# Tahoe icons that are a company's logo, not its app's icon: an app that goes
+# by one of these names gets its own icon made into a Tahoe one instead
+# (Tahoe's "claude" is Anthropic's "A\" mark; the Claude app's is the spark).
+NOT_APP_ICONS = {"claude", "claude-desktop"}
+
+
 def tahoe_names() -> set[str]:
     names = set()
     for base in (Path("/usr/share/icons") / BASE / "apps", Path("/usr/share/icons") / BASE / "places"):
         for path in base.glob("*/*"):
             names.add(path.stem if path.suffix in (".svg", ".png") else path.name)
-    return names
+    return names - NOT_APP_ICONS
 
 
 def own_icon(name: str) -> Path | None:

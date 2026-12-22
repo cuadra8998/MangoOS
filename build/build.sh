@@ -41,11 +41,12 @@ python3 -I /usr/share/mangoos/pantry-icon/make-pantry-icon.py /usr/share/icons
 test -f /usr/share/icons/MacTahoeLiquidKde-Icons-Regular-Light/apps/256/org.mangoos.Pantry.png
 
 echo "==> Apps that ask for a different name than Tahoe's icon"
-# tahoe-name:app-icon-name (Sober plays Roblox; the Claude app's icon name;
-# Bazzite's setup portal; OpenBubbles gets Messages, which Tahoe files under
-# a web app's name)
+# tahoe-name:app-icon-name (Sober plays Roblox; Bazzite's setup portal;
+# OpenBubbles gets Messages, which Tahoe files under a web app's name). Not
+# Claude: Tahoe's "claude" is Anthropic's logo, so mangoos-app-icons makes the
+# app's icon from its own (the orange spark).
 for theme in /usr/share/icons/MacTahoeLiquidKde-Icons*; do
-    for pair in roblox:org.vinegarhq.Sober claude:claude-desktop \
+    for pair in roblox:org.vinegarhq.Sober \
             system-software-install:io.github.ublue_os.yafti_gtk \
             brave-lainlkmlgipednloilifbppmhdocjbda-Default:app.openbubbles.OpenBubbles; do
         find "$theme" -name "${pair%%:*}.*" | while read -r icon; do

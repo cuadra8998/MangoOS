@@ -64,6 +64,9 @@ public:
     // their palette while running, and Pantry always runs, so it follows
     // the appearance state file instead (see appearanceChanged).
     Q_INVOKABLE bool darkAppearance() const;
+    // The accent colour chosen in System Settings > Appearance as "#rrggbb",
+    // empty for Automatic (see accentChanged).
+    Q_INVOKABLE QString accentColor() const;
     Q_INVOKABLE QVariant appearance(const QString &key, const QVariant &fallback) const
     {
         return m_settings.value(QStringLiteral("Appearance/") + key, fallback);
@@ -108,6 +111,7 @@ Q_SIGNALS:
     void measured(const QUrl &url, qint64 bytes, qint64 items);
     void settingsChanged();
     void appearanceChanged();
+    void accentChanged();
     void windowRequested(const QUrl &url);
     void operationsChanged();
 private:
@@ -115,6 +119,7 @@ private:
     mutable QSettings m_settings;
     QFileSystemWatcher m_watcher;
     QFileSystemWatcher m_appearanceWatcher;
+    QFileSystemWatcher m_accentWatcher;
     QList<QPointer<QAction>> m_fileActions;
 public:
     struct Operation { int id; QPointer<KJob> job; QString verb; QString name; QString destination; int count; qint64 started; };

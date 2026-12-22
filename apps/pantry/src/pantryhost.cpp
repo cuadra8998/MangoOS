@@ -11,6 +11,9 @@
 #include <QMimeData>
 #include <QPixmap>
 #include "pantryhost.h"
+#include <KConfig>
+#include <KConfigGroup>
+#include <QColor>
 
 #include <KApplicationTrader>
 #include <KFileItemActions>
@@ -73,6 +76,15 @@ PantryHost::PantryHost(const QUrl &start, QObject *parent)
     QDir().mkpath(stateDir);
     m_appearanceWatcher.addPath(stateDir);
     connect(&m_appearanceWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { Q_EMIT appearanceChanged(); });
+    // The accent lives in kdeglobals, which KDE replaces rather than edits:
+    // watch the file again after each change.
+    const QString globals = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals");
+    m_accentWatcher.addPath(globals);
+    connect(&m_accentWatcher, &QFileSystemWatcher::fileChanged, this, [this, globals] {
+        if (!m_accentWatcher.files().contains(globals) && QFile::exists(globals))
+            m_accentWatcher.addPath(globals);
+        Q_EMIT accentChanged();
+    });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] {
         if (!m_watcher.files().contains(m_settings.fileName()) && QFile::exists(m_settings.fileName()))
             m_watcher.addPath(m_settings.fileName());
@@ -100,6 +112,16 @@ bool PantryHost::darkAppearance() const
     }
     // No state file: the palette apps draw with.
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
+}
+
+QString PantryHost::accentColor() const
+{
+    KConfig globals(QStringLiteral("kdeglobals"));
+    const QStringList rgb = globals.group(QStringLiteral("General")).readEntry("AccentColor", QString()).split(QLatin1Char(','));
+    if (rgb.size() < 3)
+        return {};
+    const QColor color(rgb[0].trimmed().toInt(), rgb[1].trimmed().toInt(), rgb[2].trimmed().toInt());
+    return color.isValid() ? color.name() : QString();
 }
 
 QUrl PantryHost::startUrl() const

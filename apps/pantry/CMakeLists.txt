@@ -10,6 +10,7 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 DBus Network)
 find_package(KF6KIO REQUIRED)
 find_package(KF6CoreAddons REQUIRED)
+find_package(KF6Config REQUIRED)
 find_package(KF6Service REQUIRED)
 find_package(KF6Solid REQUIRED)
 
@@ -18,7 +19,7 @@ add_executable(mangoos-pantry
     resources.qrc)
 target_link_libraries(mangoos-pantry PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Network
-    KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::CoreAddons KF6::Service KF6::Solid)
+    KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::KIOFileWidgets KF6::CoreAddons KF6::ConfigCore KF6::Service KF6::Solid)
 
 include(GNUInstallDirs)
 install(TARGETS mangoos-pantry RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

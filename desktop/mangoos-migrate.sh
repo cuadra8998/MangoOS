@@ -295,6 +295,17 @@ if [ -f "$_bin" ] && grep -q 'return "glassy" if default_wallpaper() == "MacGold
 fi
 unset _bin
 
+# Menu rows and selections follow the accent colour: the Tahoe Kvantum themes
+# get per-user copies with the accent as their highlight (mangoos-appearance,
+# run by Settings when the accent changes). Refresh them so image updates
+# come through, and make them for accounts that chose an accent before.
+_kv="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [ -x /usr/libexec/mangoos-appearance ] && { grep -qs '^AccentColor=' "$_kv/kdeglobals" \
+        || ls "$_kv"/Kvantum/mac-tahoe-liquid-kde*/.mangoos-accent >/dev/null 2>&1; }; then
+    /usr/libexec/mangoos-appearance kvantum-accent >/dev/null 2>&1
+fi
+unset _kv
+
 # Pointer colours (Accessibility > Display): the recoloured pointer is a
 # per-user copy of the image's theme. Remake it when the image ships a new
 # one, and put it back if Tahoe's light/dark switch set the stock pointer.

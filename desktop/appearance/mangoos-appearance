@@ -10,6 +10,7 @@ its own settings app, applied with Tahoe's own code so both stay in step.
                                                Clear and Tinted icons: light, dark or
                                                following the appearance
   mangoos-appearance accent-changed            Settings changed the accent colour
+  mangoos-appearance kvantum-accent            Refresh the Kvantum themes' accent copies
   mangoos-appearance icons-changed             mangoos-app-icons made new app icons
   mangoos-appearance glass clear|tinted|official|water
   mangoos-appearance controls flat|glassy      window buttons
@@ -259,6 +260,102 @@ def accent_icon_color() -> str:
     return min(ACCENT_ICON_COLORS.items(), key=lambda item: sum((a - b) ** 2 for a, b in zip(item[0], rgb)))[1]
 
 
+KVANTUM_SYSTEM = Path("/usr/share/Kvantum")
+KVANTUM_MARK = ".mangoos-accent"
+
+
+def accent_hex() -> str:
+    """The accent chosen in Settings as #rrggbb; empty for Automatic."""
+    raw = kread("kdeglobals", "General", "AccentColor")
+    try:
+        rgb = [int(v) for v in raw.split(",")[:3]]
+    except ValueError:
+        return ""
+    return "#%02x%02x%02x" % tuple(rgb) if len(rgb) == 3 and all(0 <= v <= 255 for v in rgb) else ""
+
+
+KVANTUM_BLUE = re.compile("#315bef", re.I)
+
+
+def kvantum_accent() -> bool:
+    """Menu rows, combo box rows, sliders, progress bars and selections in
+    the Tahoe Kvantum themes take the accent, as in macOS. They are drawn
+    from the theme's SVG in its blue (#315bef) and from the kvconfig's
+    highlight colour. The image keeps the themes in /usr/share/Kvantum; with
+    an accent set, each gets a per-user copy in ~/.config/Kvantum (Kvantum
+    prefers it) with both recoloured and its other files linked to the
+    image's. The copy is rebuilt when the image's theme changes (login runs
+    this). Automatic removes the copies. A user's own copy (Tahoe's
+    installer, no marker) only has its highlight set. Returns whether
+    anything changed."""
+    import hashlib
+    color = accent_hex()
+    user = CONFIG / "Kvantum"
+    highlight = re.compile(r"^(inactive\.)?highlight\.color=.*$", re.M)
+    changed = False
+    names = {d.name for d in KVANTUM_SYSTEM.glob("mac-tahoe-liquid-kde*") if d.is_dir()}
+    names |= {d.name for d in user.glob("mac-tahoe-liquid-kde*") if d.is_dir()} if user.is_dir() else set()
+    for name in sorted(names):
+        system, dest = KVANTUM_SYSTEM / name, user / name
+        mark = dest / KVANTUM_MARK
+        if dest.is_dir() and not mark.exists():
+            # The user's own copy: set its highlight; Automatic puts the
+            # image's colour back when there is one.
+            kv = dest / (name + ".kvconfig")
+            source = system / (name + ".kvconfig")
+            if not kv.is_file() or kv.is_symlink():
+                continue
+            target = color
+            if not target and source.is_file():
+                found = re.search(r"^highlight\.color=(.*)$", source.read_text(), re.M)
+                target = found.group(1).strip() if found else ""
+            if target:
+                text = kv.read_text()
+                new = highlight.sub(lambda m: (m.group(1) or "") + "highlight.color=" + target, text)
+                if new != text:
+                    kv.write_text(new)
+                    changed = True
+            continue
+        if not color or not system.is_dir():
+            if mark.exists():
+                shutil.rmtree(dest)
+                changed = True
+            continue
+        source = system / (name + ".kvconfig")
+        if not source.is_file():
+            continue
+        text = source.read_text()
+        svg = system / (name + ".svg")
+        drawing = svg.read_text() if svg.is_file() else ""
+        stamp = color + " " + hashlib.sha256((text + drawing).encode()).hexdigest() + "\n"
+        if mark.exists() and mark.read_text() == stamp:
+            continue
+        # Build the copy beside the old one, then swap it in.
+        work = user / ("." + name + ".new")
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        for item in system.iterdir():
+            if item.name not in (source.name, svg.name):
+                (work / item.name).symlink_to(item)
+        if drawing:
+            (work / svg.name).write_text(KVANTUM_BLUE.sub(color, drawing))
+        (work / source.name).write_text(highlight.sub(lambda m: (m.group(1) or "") + "highlight.color=" + color, text))
+        (work / KVANTUM_MARK).write_text(stamp)
+        if dest.exists():
+            shutil.rmtree(dest)
+        work.rename(dest)
+        changed = True
+    return changed
+
+
+def kvantum_reload() -> None:
+    """Kvantum reads its theme once: have running apps load the style again."""
+    style = kread("kdeglobals", "KDE", "widgetStyle")
+    if style:
+        import theme_switch
+        theme_switch.cycle_widget_style_live(style)
+
+
 def set_color(choice: str) -> None:
     remember("color_choice", choice)
     color = accent_icon_color() if choice == "auto" else choice
@@ -379,6 +476,10 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["accent-changed"]:
         argv = ["accent-changed", ""]
+    if argv == ["kvantum-accent"]:
+        # At login: refresh the accent copies after an image update.
+        kvantum_accent()
+        return 0
     if argv == ["icons-changed"]:
         # mangoos-app-icons made or removed app icons: recolour and refresh.
         import theme_switch
@@ -394,6 +495,8 @@ def main(argv: list[str]) -> int:
     elif what == "color" and (value in ICON_COLORS or value == "auto"):
         set_color(value)
     elif what == "accent-changed":
+        if kvantum_accent():
+            kvantum_reload()
         if remembered("color_choice", "auto") == "auto":
             set_color("auto")
     elif what == "icon-appearance" and value in ("auto", "light", "dark"):

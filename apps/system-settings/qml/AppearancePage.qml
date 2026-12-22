@@ -99,7 +99,8 @@ SettingsPage {
         });
     }
 
-    // Tinted icons set to Automatic take the accent's colour, as in macOS.
+    // The accent changed: Tinted icons set to Automatic and the Kvantum
+    // themes' highlight take its colour, as in macOS.
     function iconsFollowAccent() {
         host.runAsync("sh", lookCommand.concat(["accent-changed"]), () => readLook());
     }
@@ -109,41 +110,29 @@ SettingsPage {
         shell("mac-tahoe-theme-switch " + value);
     }
     // The accent lives in two places: KDE's colours (Plasma, and apps when
-    // they reload) and the Tahoe Kvantum theme (what apps draw with). Set
-    // both, then tell running apps again once everything is written: KDE's
-    // own notice can arrive before its file is complete, which made each
-    // click show the previous colour.
-    readonly property string kvantumFiles: "$HOME/.config/Kvantum/mac-tahoe-liquid-kde*/*.kvconfig"
-    function kvantumHighlight(color) {
-        return "for f in " + kvantumFiles + "; do [ -f \"$f\" ] && sed -i -E 's/^(inactive\\.)?highlight\\.color=.*/\\1highlight.color=" + color + "/' \"$f\"; done; ";
-    }
+    // they reload) and the Tahoe Kvantum themes (what apps draw menus and
+    // selections with), which mangoos-appearance gives the accent when told
+    // it changed. Tell running apps again once KDE's colours are written:
+    // KDE's own notice can arrive before its file is complete, which made
+    // each click show the previous colour.
     readonly property string renotify: "sleep 0.4; dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0"
     function setAccent(color) {
         accent = color;
-        // The theme's own colour, kept the first time a fixed colour is chosen,
-        // so Automatic can put it back.
-        let original = host.readConfig("mangoosrc", "Appearance", "ThemeHighlight", "");
-        if (!original) {
-            original = host.runText("sh", ["-c", "grep -m1 '^highlight.color=' " + kvantumFiles + " 2>/dev/null | head -1 | cut -d= -f2"]);
-            if (original) host.writeConfig("mangoosrc", "Appearance", "ThemeHighlight", original);
-        }
         if (color) {
             // KDE applies the accent without saving it: save it here, so this
             // page and Tahoe's light/dark switches keep it.
             const rgb = [1, 3, 5].map(i => parseInt(color.substr(i, 2), 16)).join(",");
             host.writeConfig("kdeglobals", "General", "AccentColor", rgb);
             iconsFollowAccent();
-            shell("plasma-apply-colorscheme --accent-color '" + color + "' >/dev/null 2>&1; " + kvantumHighlight(color) + renotify);
+            shell("plasma-apply-colorscheme --accent-color '" + color + "' >/dev/null 2>&1; " + renotify);
             return;
         }
-        // Automatic: drop the accent override, re-apply the current scheme and
-        // put the theme's own colour back.
+        // Automatic: drop the accent override and re-apply the current scheme.
         const scheme = host.readConfig("kdeglobals", "General", "ColorScheme", "");
         host.deleteConfig("kdeglobals", "General", "AccentColor");
         host.deleteConfig("kdeglobals", "General", "LastUsedCustomAccentColor");
         iconsFollowAccent();
-        shell((scheme ? "plasma-apply-colorscheme BreezeDark >/dev/null 2>&1; plasma-apply-colorscheme '" + scheme + "' >/dev/null 2>&1; " : "")
-              + (original ? kvantumHighlight(original) : "") + renotify);
+        shell((scheme ? "plasma-apply-colorscheme BreezeDark >/dev/null 2>&1; plasma-apply-colorscheme '" + scheme + "' >/dev/null 2>&1; " : "") + renotify);
     }
 
     // A small window for the Appearance pictures: light or dark.

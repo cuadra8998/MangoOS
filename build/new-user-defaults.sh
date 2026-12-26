@@ -15,7 +15,7 @@ OFFLINE="$SRC/src/offline"
 echo "==> KDE defaults: Tahoe's look, Inter, MangoOS sounds, no splash, Genie"
 # Colours come from the colour scheme's groups in kdeglobals, not its name.
 $MERGE /etc/xdg/kdeglobals /usr/share/color-schemes/MacTahoeLiquidKdeDark.colors "$OURS/defaults/kdeglobals"
-for rc in kwinrc ksplashrc kcminputrc plasmarc; do
+for rc in kwinrc ksplashrc kcminputrc plasmarc spectacle.notifyrc; do
     $MERGE "/etc/xdg/$rc" "$OURS/defaults/$rc"
 done
 grep -q '^LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark' /etc/xdg/kdeglobals

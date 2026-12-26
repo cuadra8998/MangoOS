@@ -12,7 +12,6 @@ MouseArea {
     property var folderModel
     property Item dragIcon
     property bool dragging: false
-    property var grab: null
     signal itemClicked(int modifiers, int button, point at)
     signal itemDoubleClicked()
     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -25,9 +24,6 @@ MouseArea {
         pressAt = Qt.point(mouse.x, mouse.y);
         pressScene = mapToItem(null, mouse.x, mouse.y);
         moved = false;
-        // Grab the icon now so the drag can show it.
-        if (mouse.button === Qt.LeftButton && dragIcon)
-            dragIcon.grabToImage(result => dragger.grab = result, Qt.size(64, 64));
     }
     onPositionChanged: mouse => {
         if (!(pressedButtons & Qt.LeftButton) || moved) return;
@@ -35,12 +31,17 @@ MouseArea {
         moved = true;
         if (!selection.has(row)) selection.only(row);
         const urls = selection.rows.map(r => String(folderModel.get(r).url));
-        // Start once this mouse event is done; exec() runs until the drop.
-        Qt.callLater(() => {
+        // The icon's picture is taken only now that a drag starts. Taking it
+        // on every press crashed Pantry: a double-click that opens a folder
+        // destroys the icon while the render thread is still grabbing it.
+        const start = image => {
             dragger.dragging = true;
-            host.startDrag(urls, dragger.grab ? dragger.grab.image : undefined);
+            host.startDrag(urls, image);
             dragger.dragging = false;
-        });
+        };
+        // Start once this mouse event is done; exec() runs until the drop.
+        if (!dragIcon || !dragIcon.grabToImage(result => Qt.callLater(() => start(result.image)), Qt.size(64, 64)))
+            Qt.callLater(() => start(undefined));
     }
     onReleased: mouse => {
         if (moved) return;

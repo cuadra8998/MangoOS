@@ -29,10 +29,11 @@ SettingsPage {
             [i18n("Activities"), "kcm_activities", "activities-symbolic", "#8e8e93"],
             [i18n("Legacy X11 App Support"), "kcm_kwinxwayland", "window-symbolic", "#8e8e93"],
         ] },
-        { title: i18n("Fonts & Pointers"), rows: [
+        { title: i18n("Fonts, Pointers & Sounds"), rows: [
             [i18n("Fonts"), "kcm_fonts", "preferences-desktop-font-symbolic", "#8e8e93"],
             [i18n("Font Management"), "kcm_fontinst", "font-select-symbolic", "#8e8e93"],
             [i18n("Cursors"), "kcm_cursortheme", "cursor-arrow-symbolic", "#8e8e93"],
+            [i18n("Sound Theme"), "kcm_soundtheme", "preferences-desktop-sound-symbolic", "#ff2d55"],
         ] },
         { title: i18n("Apps & Files"), rows: [
             [i18n("Default Apps"), "kcm_componentchooser", "preferences-desktop-default-applications-symbolic", "#1e88f6"],

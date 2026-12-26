@@ -22,8 +22,10 @@ git -C "$SRC" checkout --quiet "$TAHOE_COMMIT"
 
 echo "==> Applying MangoOS's changes to Tahoe"
 python3 -I /usr/share/mangoos/patches.py "$SRC/src"
-chmod +x /usr/share/mangoos/*.py /usr/share/mangoos/*.sh
+chmod +x /usr/share/mangoos/*.py /usr/share/mangoos/*.sh /usr/share/mangoos/sounds/*.py
 ln -sf /usr/share/mangoos/about-info.py /usr/bin/mangoos-about-info
+ln -sf /usr/share/mangoos/app-about-info.py /usr/bin/mangoos-app-about-info
+ln -sf /usr/share/mangoos/sounds/import-mac-sounds.py /usr/bin/mangoos-import-mac-sounds
 
 echo "==> Building and installing Tahoe system components"
 python3 -I "$HERE/system-install.py" "$SRC"

@@ -11,6 +11,7 @@
 #include <QMimeData>
 #include <QPixmap>
 #include "pantryhost.h"
+#include "../../common/themesound.h"
 #include <KConfig>
 #include <KConfigGroup>
 #include <QColor>
@@ -165,7 +166,7 @@ void PantryHost::emptyTrash() const
 {
     // Only from Pantry's "Empty Trash" confirmation; it can't be undone.
     QProcess::startDetached(QStringLiteral("ktrash6"), {QStringLiteral("--empty")});
-    playSound(QStringLiteral("trash-empty.oga"));
+    playSound(QStringLiteral("trash-empty"));
 }
 
 int PantryHost::trashLifetime() const
@@ -223,7 +224,7 @@ void PantryHost::trash(const QList<QUrl> &urls) const
     if (urls.isEmpty())
         return;
     // Trash only; it can be restored, and undone (Ctrl+Z).
-    playSound(QStringLiteral("move-to-trash.wav"));
+    playSound(QStringLiteral("mangoos-move-to-trash"), QStringLiteral("move-to-trash.wav"));
     KIO::CopyJob *job = KIO::trash(urls, KIO::HideProgressInfo);
     KIO::FileUndoManager::self()->recordJob(KIO::FileUndoManager::Trash, urls, QUrl(QStringLiteral("trash:/")), job);
     track(job, QStringLiteral("trash"), urls, QUrl(QStringLiteral("trash:/")));
@@ -366,8 +367,10 @@ void PantryHost::drop(const QList<QUrl> &urls, const QUrl &target, bool copy) co
     if (!copy && target.isLocalFile() && sources.first().isLocalFile()) {
         sameDisk = QStorageInfo(sources.first().toLocalFile()).device() == QStorageInfo(target.toLocalFile()).device();
     }
-    // Like macOS: a crumple into the Trash, a soft drop anywhere else.
-    playSound(target.scheme() == QLatin1String("trash") ? QStringLiteral("move-to-trash.wav") : QStringLiteral("drop.wav"));
+    // Like macOS: a crumple into the Trash right away; elsewhere the copy
+    // sound plays once the files are there (track()).
+    if (target.scheme() == QLatin1String("trash"))
+        playSound(QStringLiteral("mangoos-move-to-trash"), QStringLiteral("move-to-trash.wav"));
     const bool moving = sameDisk || (!copy && target.scheme() == QLatin1String("trash"));
     KIO::CopyJob *job = moving ? KIO::move(sources, target, KIO::HideProgressInfo) : KIO::copy(sources, target, KIO::HideProgressInfo);
     KIO::FileUndoManager::self()->recordCopyJob(job);
@@ -667,17 +670,9 @@ QUrl PantryHost::tagFolder(const QString &tag) const
     return QUrl::fromLocalFile(base);
 }
 
-void PantryHost::playSound(const QString &name) const
+void PantryHost::playSound(const QString &name, const QString &fallback) const
 {
-    QString file = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("mangoos/sounds/") + name);
-    if (file.isEmpty()) // the sound theme's (e.g. "trash-empty.oga")
-        for (const QString &theme : {QStringLiteral("MacTahoeLiquidKde"), QStringLiteral("ocean"), QStringLiteral("freedesktop")})
-            if (!(file = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("sounds/%1/stereo/%2").arg(theme, name))).isEmpty())
-                break;
-    if (file.isEmpty())
-        return;
-    if (!QProcess::startDetached(QStringLiteral("pw-play"), {file}))
-        QProcess::startDetached(QStringLiteral("paplay"), {file});
+    themeSound::play(name, fallback);
 }
 
 void PantryHost::hidePlasmaDesktopIcons() const
@@ -716,15 +711,17 @@ void PantryHost::watch(KJob *job, const QString &verb, const QList<QUrl> &source
     connect(job, &KJob::percentChanged, this, changed);
     connect(job, &KJob::processedAmountChanged, this, changed);
     connect(job, &KJob::totalAmountChanged, this, changed);
-    connect(job, &KJob::result, this, [this, id, verb](KJob *finished) {
+    connect(job, &KJob::result, this, [this, id, verb, dest = destination](KJob *finished) {
         qint64 started = 0;
         for (int i = 0; i < m_operations.size(); ++i)
             if (m_operations[i].id == id) { started = m_operations[i].started; m_operations.removeAt(i); break; }
         Q_EMIT operationsChanged();
-        // A soft "done" when a copy or move took a moment, like macOS.
+        // macOS's file copy sound once a copy or move is done (drag, paste
+        // or duplicate); moves into the Trash already crumpled.
+        Q_UNUSED(started);
         if (!finished->error() && (verb == QLatin1String("copy") || verb == QLatin1String("move"))
-            && QDateTime::currentMSecsSinceEpoch() - started > 1200)
-            playSound(QStringLiteral("completion-success.oga"));
+            && dest.scheme() != QLatin1String("trash"))
+            playSound(QStringLiteral("mangoos-file-copy"), QStringLiteral("drop.wav"));
     });
     Q_EMIT operationsChanged();
 }

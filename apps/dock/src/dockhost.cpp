@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dockhost.h"
+#include "../../common/themesound.h"
+#include <QHash>
 
 #include <QDesktopServices>
 #include <QPalette>
@@ -240,7 +242,7 @@ void DockHost::moveToTrash(const QStringList &urls) const
 {
     if (urls.isEmpty())
         return;
-    playSound(QStringLiteral("move-to-trash.wav"));   // installed by Pantry
+    playSound(QStringLiteral("mangoos-dock-drag-to-trash"));
     QStringList args{QStringLiteral("move")};
     args += urls;
     args << QStringLiteral("trash:/");
@@ -405,12 +407,12 @@ void DockHost::invokeKWinShortcut(const QString &name) const
 
 void DockHost::playSound(const QString &name) const
 {
-    const QString file = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
-                                                QStringLiteral("mangoos/sounds/") + name);
-    if (file.isEmpty())
-        return;
-    if (!QProcess::startDetached(QStringLiteral("pw-play"), {file}))
-        QProcess::startDetached(QStringLiteral("paplay"), {file});
+    // Theme sounds, so a sound theme can replace the Dock's own.
+    static const QHash<QString, QString> fallback{
+        {QStringLiteral("mangoos-dock-poof"), QStringLiteral("dock-poof.wav")},
+        {QStringLiteral("mangoos-dock-drag-to-trash"), QStringLiteral("move-to-trash.wav")},   // installed by Pantry
+    };
+    themeSound::play(name, fallback.value(name));
 }
 
 // Firefox's .jsonlz4: "mozLz40\0", the decompressed size (LE32), then one

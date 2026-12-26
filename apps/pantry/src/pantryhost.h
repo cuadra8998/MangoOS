@@ -90,7 +90,7 @@ public:
     // indexer may not cover every folder, so Pantry looks itself).
     Q_INVOKABLE QUrl tagFolder(const QString &tag) const;
     // Pantry's sounds: MangoOS's own, or the sound theme's.
-    Q_INVOKABLE void playSound(const QString &name) const;
+    Q_INVOKABLE void playSound(const QString &name, const QString &fallback = QString()) const;
     // The desktop belongs to Pantry: Plasma's own desktop icons go away.
     Q_INVOKABLE void hidePlasmaDesktopIcons() const;
     Q_INVOKABLE void changeWallpaper() const;

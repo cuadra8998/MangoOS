@@ -1,0 +1,9 @@
+# macOS plays the shutter for every screenshot and a sound when a screen
+# recording stops (MangoOS sound theme: screen-capture, mangoos-recording-stop).
+[Event/newScreenshotSaved]
+Action=Popup|Sound
+Sound=screen-capture
+
+[Event/recordingSaved]
+Action=Popup|Sound
+Sound=mangoos-recording-stop

@@ -5,6 +5,7 @@
 // Control Center's Sound module and this page agree.
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.volume as Audio
@@ -50,31 +51,107 @@ SettingsPage {
     }
 
     // ---- Sound effects -------------------------------------------------------------------------
-    property var themes: []
-    property string theme: ""
+    // "Alert sound", as on macOS: one of MangoOS's alert sounds, played for
+    // every beep and alert. The MangoOS theme's own is Pebble. Another one
+    // makes a small personal theme, MangoOS-Alert in ~/.local/share/sounds:
+    // the chosen alert under the beep and alert names, everything else
+    // inherited from the theme in use, so KDE apps play it too. (The sound
+    // theme itself is chosen in Linux > Sound Theme.) "Choose your own audio
+    // file..." converts any sound file to the alert (the first 5 seconds).
+    readonly property var alerts: ["Boop", "Breeze", "Bubble", "Crystal", "Funky", "Heroine", "Jump",
+                                   "Pebble", "Pluck", "Sonar", "Sonumi", "Submerge", "Tink"]
+    readonly property string defaultAlert: "Pebble"
+    property string alert: ""           // "" when another theme's own alert is in use; "Custom" for your own
+    property string customName: ""      // your own file's name, as listed
+    readonly property var menuItems: page.alerts.concat(page.customName ? [page.customName] : [], [i18n("Choose your own audio file…")])
+    readonly property int menuIndex: page.alert === "Custom" ? page.alerts.length : page.alerts.indexOf(page.alert)
+    property string themeName: ""       // that theme's name, shown instead
     property bool startupSound: false
     function readEffects() {
-        page.theme = host.readConfig("kdeglobals", "Sounds", "Theme", "ocean");
+        const theme = host.readConfig("kdeglobals", "Sounds", "Theme", "MangoOS");
+        // Your own file stays listed once chosen, whichever alert is in use.
+        host.runAsync("sh", ["-c", "d=\"$HOME/.local/share/sounds/MangoOS-Alert\"; [ -f \"$d/custom.oga\" ] && cat \"$d/custom.name\""],
+                      (code, out) => page.customName = code === 0 ? out.trim() : "");
+        if (theme === "MangoOS") {
+            page.alert = page.defaultAlert;
+        } else {
+            host.runAsync("sh", ["-c", "for d in \"$HOME/.local/share/sounds/$1\" \"/usr/share/sounds/$1\"; do [ -f \"$d/index.theme\" ] && { sed -n 's/^X-MangoOS-Alert=//p;s/^Name=/NAME=/p' \"$d/index.theme\"; exit; }; done", "sh", theme],
+                (code, out) => {
+                    const lines = out.split("\n").filter(l => l);
+                    const chosen = lines.find(l => !l.startsWith("NAME="));
+                    const name = lines.find(l => l.startsWith("NAME="));
+                    page.alert = chosen && (page.alerts.includes(chosen) || chosen === "Custom") ? chosen : "";
+                    page.themeName = name ? name.slice(5) : theme;
+                });
+        }
         // The startup chime plays before anyone logs in; it's on unless
         // /etc/mangoos/startup-chime says "off".
         host.runAsync("cat", ["/etc/mangoos/startup-chime"], (code, out) => page.startupSound = out.trim() !== "off");
-        host.runAsync("sh", ["-c", "for d in \"$HOME/.local/share/sounds\"/* /usr/share/sounds/*; do [ -f \"$d/index.theme\" ] && printf '%s\\t%s\\n' \"$(basename \"$d\")\" \"$(sed -n 's/^Name=//p' \"$d/index.theme\" | head -1)\"; done"],
-            (code, out) => {
-                const seen = {};
-                page.themes = out.split("\n").filter(l => l).map(l => l.split("\t")).filter(p => !seen[p[0]] && (seen[p[0]] = true))
-                    .map(p => ({ id: p[0], name: p[0] === "MacTahoeLiquidKde" ? i18n("MangoOS") : (p[1] || p[0]) }));
-            });
     }
-    // A short preview of a theme's alert sound, played as an alert ("event"
-    // role) so the Alert volume applies to it, as it does to real alerts.
-    function preview(themeId) {
-        host.runAsync("sh", ["-c", "for d in \"$HOME/.local/share/sounds/$1\" \"/usr/share/sounds/$1\"; do for n in bell dialog-warning message-new-instant complete; do f=$(ls \"$d\"/stereo/$n.* 2>/dev/null | grep -v license | head -1); [ -n \"$f\" ] && exec paplay --property=media.role=event \"$f\"; done; done", "sh", themeId], () => {});
+    // Plays an alert as alerts play ("event" role), so the Alert volume
+    // applies to it; with no name, the theme's own alert.
+    function preview(name) {
+        if (name === "Custom")
+            host.runAsync("sh", ["-c", "exec paplay --property=media.role=event \"$HOME/.local/share/sounds/MangoOS-Alert/custom.oga\""], () => {});
+        else if (name)
+            host.runAsync("sh", ["-c", "for d in \"$HOME/.local/share/sounds/MangoOS\" /usr/share/sounds/MangoOS; do f=\"$d/stereo/mangoos-alert-$1.oga\"; [ -f \"$f\" ] && exec paplay --property=media.role=event \"$f\"; done", "sh", name.toLowerCase()], () => {});
+        else
+            host.runAsync("sh", ["-c", "t=$(kreadconfig6 --file kdeglobals --group Sounds --key Theme); for d in \"$HOME/.local/share/sounds/$t\" \"/usr/share/sounds/$t\"; do for n in bell dialog-warning; do f=$(ls \"$d\"/stereo/$n.* 2>/dev/null | head -1); [ -n \"$f\" ] && exec paplay --property=media.role=event \"$f\"; done; done"], () => {});
     }
-    function setTheme(themeId) {
-        page.theme = themeId;
-        host.launch("kwriteconfig6", ["--notify", "--file", "kdeglobals", "--group", "Sounds", "--key", "Theme", themeId]);
-        preview(themeId);
+    function setAlert(name) {
+        page.alert = name;
+        host.runAsync("sh", ["-c", page.alertScript, "sh", name.toLowerCase(), name === page.defaultAlert ? "default" : "", ""],
+                      () => page.preview(name));
     }
+    function setCustomAlert(url) {
+        const file = decodeURIComponent(String(url).replace(/^file:\/\//, ""));
+        host.runAsync("sh", ["-c", page.alertScript, "sh", "custom", "", file], (code) => {
+            if (code !== 0) { page.readEffects(); return; }
+            page.customName = file.split("/").pop().replace(/\.[^.]*$/, "");
+            page.alert = "Custom";
+            page.preview("Custom");
+        });
+    }
+    // $1 the alert (lower case) or "custom", $2 "default" when it's the MangoOS
+    // theme's own, $3 your own file for "custom" (converted to custom.oga).
+    readonly property string alertScript: `
+        t="$HOME/.local/share/sounds/MangoOS-Alert"
+        base=$(kreadconfig6 --file kdeglobals --group Sounds --key Theme)
+        [ "$base" = MangoOS-Alert ] && base=$(sed -n "s/^Inherits=//p" "$t/index.theme" 2>/dev/null)
+        [ -n "$base" ] || base=MangoOS
+        if [ "$2" = default ] && [ "$base" = MangoOS ]; then
+            rm -rf "$t/stereo" "$t/index.theme"     # your own file (custom.*) stays listed
+            exec kwriteconfig6 --notify --file kdeglobals --group Sounds --key Theme MangoOS
+        fi
+        mkdir -p "$t"
+        custom=$(cat "$t/custom.name" 2>/dev/null)
+        src=
+        if [ "$1" = custom ] && [ -z "$3" ]; then
+            src="$t/custom.oga"                     # your own file, chosen again
+        elif [ "$1" = custom ]; then
+            ffmpeg -v error -y -i "$3" -map 0:a:0 -t 5 -ar 48000 -ac 2 \
+                -af "afade=t=out:st=4.9:d=0.1" -c:a libvorbis -q:a 6 "$t/custom.new.oga" || { rm -f "$t/custom.new.oga"; exit 1; }
+            mv "$t/custom.new.oga" "$t/custom.oga"
+            custom=$(basename "$3"); custom=\${custom%.*}
+            printf "%s\n" "$custom" > "$t/custom.name"
+            src="$t/custom.oga"
+        else
+            for d in "$HOME/.local/share/sounds/MangoOS" /usr/share/sounds/MangoOS; do
+                [ -f "$d/stereo/mangoos-alert-$1.oga" ] && { src="$d/stereo/mangoos-alert-$1.oga"; break; }
+            done
+        fi
+        [ -n "$src" ] && [ -f "$src" ] || exit 1
+        mkdir -p "$t/stereo" && rm -f "$t/stereo/"*
+        for n in bell bell-window-system theme-demo dialog-warning dialog-warning-auth dialog-error \
+                 dialog-error-serious dialog-error-critical dialog-information dialog-question \
+                 window-attention window-question completion-fail; do
+            cp "$src" "$t/stereo/$n.oga"
+        done
+        A=$(echo "$1" | sed "s/^./\\U&/")
+        N=$A; [ "$1" = custom ] && N=$custom
+        printf "[Sound Theme]\nName=MangoOS (alert: %s)\nComment=The alert sound chosen in System Settings, the rest from %s\nInherits=%s\nDirectories=stereo\nX-MangoOS-Alert=%s\n\n[stereo]\nOutputProfile=stereo\n" \
+            "$N" "$base" "$base" "$A" > "$t/index.theme"
+        kwriteconfig6 --notify --file kdeglobals --group Sounds --key Theme MangoOS-Alert`
     // "Play sound on startup": MangoOS's chime at power-on, as on a Mac
     // (played by the mangoos-startup-chime service). Plasma's own login
     // sound stays off.
@@ -133,9 +210,15 @@ SettingsPage {
                 spacing: 8
                 MacComboBox {
                     implicitWidth: 180
-                    model: page.themes.map(t => t.name)
-                    currentIndex: page.themes.findIndex(t => t.id === page.theme)
-                    onActivated: page.setTheme(page.themes[currentIndex].id)
+                    model: page.menuItems
+                    currentIndex: page.menuIndex
+                    displayText: page.alert === "Custom" ? page.customName : (page.alert || page.themeName)
+                    onActivated: (i) => {
+                        if (i < page.alerts.length) page.setAlert(page.alerts[i]);
+                        else if (i === page.menuItems.length - 1) customDialog.open();
+                        else page.setAlert("Custom");
+                        currentIndex = Qt.binding(() => page.menuIndex);
+                    }
                 }
                 QQC2.Button {
                     icon.name: "media-playback-start-symbolic"
@@ -143,7 +226,7 @@ SettingsPage {
                     flat: true
                     QQC2.ToolTip.text: i18n("Play")
                     QQC2.ToolTip.visible: hovered
-                    onClicked: page.preview(page.theme)
+                    onClicked: page.preview(page.alert)
                 }
             }
         }
@@ -157,7 +240,7 @@ SettingsPage {
                     from: 0; to: Audio.PulseAudio.NormalVolume
                     value: page.alertStream ? page.alertStream.volume : 0
                     onMoved: page.alertStream.volume = Math.round(value)
-                    onPressedChanged: if (!pressed) page.preview(page.theme)
+                    onPressedChanged: if (!pressed) page.preview(page.alert)
                 }
                 Kirigami.Icon { implicitWidth: 16; implicitHeight: 16; source: "audio-volume-high-symbolic"; opacity: 0.7 }
             }
@@ -358,5 +441,12 @@ SettingsPage {
                 }
             }
         }
+    }
+
+    FileDialog {
+        id: customDialog
+        title: i18n("Choose an Alert Sound")
+        nameFilters: [i18n("Sound files (*.aiff *.aif *.wav *.mp3 *.m4a *.ogg *.oga *.opus *.flac *.caf)"), i18n("All files (*)")]
+        onAccepted: page.setCustomAlert(selectedFile)
     }
 }

@@ -490,7 +490,7 @@ Window {
                 if (dock.dragRemoves) {
                     if (!item.isWindow) {
                         puff.play(dock.dragPoint.x, dock.dragPoint.y);
-                        host.playSound("dock-poof.wav");
+                        host.playSound("mangoos-dock-poof");
                     }
                     tasksModel.requestRemoveLauncher(item.launcherUrl);
                 }

@@ -358,9 +358,68 @@ Window {
             else if (event.key === Qt.Key_Space && items.length) quickLook.toggle(items[0]);
             else if (event.key === Qt.Key_Return && items.length === 1) rename.start(items[0]);
             else if (event.key === Qt.Key_Escape) desk.clearAll();
-            else return;
+            else if (!ctrl && desk.navigate(event)) {}
+            else if (desk.ignoredKey(event.key)) return;
+            else desk.alert();
             event.accepted = true;
         }
+    }
+
+    // ---- Keys with nothing to do beep, as on macOS -----------------------------------------
+    // Letters pick an icon by name and the arrows and Tab move between icons,
+    // as Finder's desktop does; any other key that does nothing plays the
+    // alert sound and flashes the screen.
+    AlertFlash { id: alertFlash; screen: desk.screen }
+    function alert() {
+        host.playSound("bell");
+        if (host.setting("FlashOnAlert", true)) alertFlash.flash();
+    }
+    function ignoredKey(key) {
+        return [Qt.Key_Shift, Qt.Key_Control, Qt.Key_Meta, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_CapsLock, Qt.Key_NumLock,
+                Qt.Key_ScrollLock, Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Hyper_L, Qt.Key_Hyper_R, Qt.Key_unknown].indexOf(key) >= 0
+            || (key >= Qt.Key_F1 && key <= Qt.Key_F35)
+            || key >= Qt.Key_Back;    // media, volume, brightness and other system keys
+    }
+    property string typed: ""
+    Timer { id: typedReset; interval: 1000; onTriggered: desk.typed = "" }
+    function selectEntry(i) { volumeSelected = -1; picks.only(entries[i].row); }
+    function navigate(event) {
+        const files = [];
+        entries.forEach((e, i) => { if (e.kind === "file") files.push({ e: e, i: i }); });
+        const byName = () => files.slice().sort((a, b) => a.e.item.name.localeCompare(b.e.item.name, undefined, { numeric: true, sensitivity: "base" }));
+        const text = event.text;
+        const typing = text.length === 1 && text > " " && !(event.modifiers & (Qt.AltModifier | Qt.MetaModifier));
+        const step = { [Qt.Key_Left]: [-1, 0], [Qt.Key_Right]: [1, 0], [Qt.Key_Up]: [0, -1], [Qt.Key_Down]: [0, 1] }[event.key];
+        const tab = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
+        if (!typing && !step && !tab) return false;
+        if (!files.length) { alert(); return true; }
+        const current = files.find(f => f.e.row === picks.current);
+        if (typing) {
+            // The first name at or after what was typed (within a second), as Finder does.
+            typed += text; typedReset.restart();
+            const names = byName();
+            const hit = names.find(f => f.e.item.name.localeCompare(typed, undefined, { numeric: true, sensitivity: "base" }) >= 0
+                                        || f.e.item.name.toLowerCase().startsWith(typed.toLowerCase()));
+            selectEntry((hit || names[names.length - 1]).i);
+        } else if (tab) {
+            const names = byName(), n = names.length;
+            const at = current ? names.indexOf(current) : -1;
+            selectEntry(names[at < 0 ? 0 : (at + (event.key === Qt.Key_Tab ? 1 : n - 1)) % n].i);
+        } else if (!current) {
+            // Nothing picked yet: the top icon of the rightmost column.
+            selectEntry(files.slice().sort((a, b) => (placed[b.i][0] - placed[a.i][0]) || (placed[a.i][1] - placed[b.i][1]))[0].i);
+        } else {
+            // The nearest icon that way, favouring ones in line.
+            const [cx, cy] = placed[current.i];
+            let best = null, score = Infinity;
+            for (const f of files) {
+                const dx = placed[f.i][0] - cx, dy = placed[f.i][1] - cy;
+                const along = dx * step[0] + dy * step[1], across = Math.abs(dx * step[1] + dy * step[0]);
+                if (along > 1 && along + across * 3 < score) { score = along + across * 3; best = f; }
+            }
+            if (best) selectEntry(best.i);
+        }
+        return true;
     }
     function entryAt(x, y) {
         for (let i = entries.length - 1; i >= 0; --i) {

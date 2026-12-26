@@ -200,6 +200,9 @@ int main(int argc, char *argv[])
     LocalDrop localDrop(&localDropSettings);
     localDrop.start();
     QObject::connect(&pantryBus, &PantryBus::localDropModeRequested, &localDrop, &LocalDrop::setMode);
+    // Someone asks to send files: macOS plays AirDrop's invitation sound.
+    QObject::connect(&localDrop, &LocalDrop::showRequested, &host,
+                     [&host] { host.playSound(QStringLiteral("mangoos-localdrop-invite")); });
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("host"), &host);
     WindowButtons windowButtons;

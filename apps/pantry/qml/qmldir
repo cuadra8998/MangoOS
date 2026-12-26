@@ -3,6 +3,7 @@ singleton MenuGlass 1.0 MenuGlass.qml
 App 1.0 App.qml
 ColumnBrowser 1.0 ColumnBrowser.qml
 Desktop 1.0 Desktop.qml
+AlertFlash 1.0 AlertFlash.qml
 DesktopViewOptions 1.0 DesktopViewOptions.qml
 FileIcon 1.0 FileIcon.qml
 PantryMenuItem 1.0 PantryMenuItem.qml

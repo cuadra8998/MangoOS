@@ -6,6 +6,7 @@
         <file>qml/qmldir</file>
         <file>qml/Main.qml</file>
         <file>qml/Desktop.qml</file>
+        <file>qml/AlertFlash.qml</file>
         <file>qml/DesktopViewOptions.qml</file>
         <file>qml/ProgressWindow.qml</file>
         <file>qml/icons/disk-internal.svg</file>

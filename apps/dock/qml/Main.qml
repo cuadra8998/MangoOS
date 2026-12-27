@@ -721,8 +721,11 @@ Window {
             readonly property bool isLaunchpad: /org\.mangoos\.Launchpad|mac-tahoe-liquid-kde\.apps\.desktop/.test(String(launcherUrl))
             running: (isWindow || isPantry) && dock.indicators
             readonly property string launchKey: String(launcherUrl || appId)
-            bouncing: !isLaunchpad && (model.IsDemandingAttention === true || (model.IsStartup === true && dock.animateLaunch)
-                      || dock.launching[launchKey] !== undefined)
+            // Pantry is already running, so opening it isn't a launch: no bounce
+            // (it still bounces when it asks for attention, as Finder does).
+            bouncing: !isLaunchpad && (model.IsDemandingAttention === true
+                      || (!isPantry && ((model.IsStartup === true && dock.animateLaunch)
+                                        || dock.launching[launchKey] !== undefined)))
             // The window is up: this bounce ends (once it lands).
             onIsWindowChanged: if (isWindow) dock.setLaunching(launchKey, false)
         }

@@ -2,7 +2,7 @@
 
 **The mac look, better gaming.**
 
-<img width="1919" height="1200" alt="Screenshot_20261221_002137" src="https://github.com/user-attachments/assets/c683f18e-a156-43a8-895e-016533c6206c" />
+<img width="350" height="665" alt="Screenshot_20261227_145821" src="https://github.com/user-attachments/assets/f5c3a87d-2b67-4186-b0c8-dfc38ecd0a95" />
 
 
 MangoOS is [Bazzite](https://bazzite.gg) with the

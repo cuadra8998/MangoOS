@@ -445,7 +445,7 @@ SettingsPage {
                     QQC2.Label { text: i18n("Replace as you type"); font.pixelSize: 13 }
                     QQC2.Label {
                         Layout.fillWidth: true
-                        text: i18n("Typed key by key, for boxes that don't allow pasting")
+                        text: i18n("Click the suggestion to type it, key by key")
                         opacity: 0.55
                         font.pixelSize: 11
                         elide: Text.ElideRight

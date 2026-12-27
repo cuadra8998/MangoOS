@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.mangoos.TextReplace
+Exec=@KDE_INSTALL_FULL_LIBEXECDIR@/mangoos-textreplace-bubble

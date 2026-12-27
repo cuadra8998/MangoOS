@@ -14,11 +14,9 @@ static int failures = 0;
 
 static std::optional<Match> type(Matcher &m, const QString &text)
 {
-    std::optional<Match> last;
     for (QChar c : text)
-        if (auto r = m.typed(QString(c)))
-            last = r;
-    return last;
+        m.typed(QString(c));
+    return m.current();
 }
 
 static xkb_keymap *layout(xkb_context *ctx, const char *name, const char *variant = "")
@@ -55,75 +53,86 @@ int main(int argc, char **argv)
                 {QStringLiteral("exbs"), QStringLiteral("ExtraBITS")}, {QStringLiteral(":shrug"), QStringLiteral("¯\\_(ツ)_/¯")},
                 {QStringLiteral("Sig"), QStringLiteral("Cheers")}});
 
-    // A keyword then a space.
-    auto r = type(m, QStringLiteral("hello spongebob "));
-    CHECK(r && r->from == QStringLiteral("spongebob"));
+    // A keyword just typed is offered.
+    auto r = type(m, QStringLiteral("hello spongebob"));
+    CHECK(r && r->from == QStringLiteral("spongebob") && r->to == para);
+    // Typing on past it: no longer.
+    CHECK(!type(m, QStringLiteral(" ")));
+    CHECK(!type(m, QStringLiteral("x")));
     // Part of a longer word: no.
     m.reset();
-    CHECK(!type(m, QStringLiteral("xspongebob ")));
+    CHECK(!type(m, QStringLiteral("xspongebob")));
     // Longest keyword wins.
     m.reset();
-    r = type(m, QStringLiteral("exbs."));
+    r = type(m, QStringLiteral("exbs"));
     CHECK(r && r->from == QStringLiteral("exbs"));
+    m.reset();
+    r = type(m, QStringLiteral("exb"));
+    CHECK(r && r->from == QStringLiteral("exb"));
     // Case matters.
     m.reset();
-    CHECK(!type(m, QStringLiteral("sig ")));
+    CHECK(!type(m, QStringLiteral("sig")));
     m.reset();
-    r = type(m, QStringLiteral("Sig,"));
+    r = type(m, QStringLiteral("Sig"));
     CHECK(r && r->to == QStringLiteral("Cheers"));
-    // Punctuation inside the keyword.
+    // Punctuation inside the keyword, after a space.
     m.reset();
-    r = type(m, QStringLiteral("ok :shrug "));
+    r = type(m, QStringLiteral("ok :shrug"));
     CHECK(r && r->from == QStringLiteral(":shrug"));
-    // Backspace fixes a typo before the space.
+    // Backspace fixes a typo, and backing into a keyword offers it again.
     m.reset();
     type(m, QStringLiteral("spongebx"));
     m.backspace();
-    r = type(m, QStringLiteral("ob "));
+    r = type(m, QStringLiteral("ob"));
     CHECK(r && r->from == QStringLiteral("spongebob"));
-    // Return replaces too.
-    m.reset();
-    type(m, QStringLiteral("exb"));
-    r = m.returnPressed();
-    CHECK(r && r->from == QStringLiteral("exb"));
+    type(m, QStringLiteral("s"));
+    CHECK(!m.current());
+    m.backspace();
+    CHECK(m.current());
     // A reset (click, cursor key) forgets.
     m.reset();
-    type(m, QStringLiteral("spongebob"));
+    type(m, QStringLiteral("spongebo"));
     m.reset();
-    CHECK(!type(m, QStringLiteral(" ")));
+    CHECK(!type(m, QStringLiteral("b")));
+    // What's in a text box, before its cursor.
+    CHECK(m.matchAtEnd(QStringLiteral("Hi, spongebob")));
+    CHECK(!m.matchAtEnd(QStringLiteral("Hi, spongebobs")));
+    CHECK(!m.matchAtEnd(QStringLiteral("Hi,spongebob2")));
+    CHECK(m.matchAtEnd(QStringLiteral("(spongebob")));
+    CHECK(!m.matchAtEnd(QString()));
     // The buffer stays short.
     m.reset();
     type(m, QString(500, QLatin1Char('a')));
     CHECK(m.buffer().size() <= 10);
 
     xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    // US: erase "spongebob" and the space, type the paragraph and the space.
+    // US: erase "spongebob", type the paragraph.
     xkb_keymap *us = layout(ctx, "us");
     CHECK(us);
     Keymap km = Keymap::build(us, 0);
-    QList<Stroke> strokes = km.replace(Match{QStringLiteral("spongebob"), para}, QStringLiteral(" "));
-    CHECK(replay(us, strokes) == QString(10, QLatin1Char('\b')) + para + QLatin1Char(' '));
+    QList<Stroke> strokes = km.replace(Match{QStringLiteral("spongebob"), para});
+    CHECK(replay(us, strokes) == QString(9, QLatin1Char('\b')) + para);
     // No keypad keys for symbols the main keys have.
     for (const Stroke &s : strokes) CHECK(!Keymap::isKeypad(s.key));
     // Emoji / characters not on the layout are left out, the rest typed.
-    strokes = km.replace(Match{QStringLiteral(":shrug"), QStringLiteral("a🤷b")}, QStringLiteral(" "));
-    CHECK(replay(us, strokes) == QString(7, QLatin1Char('\b')) + QStringLiteral("ab "));
+    strokes = km.replace(Match{QStringLiteral(":shrug"), QStringLiteral("a🤷b")});
+    CHECK(replay(us, strokes) == QString(6, QLatin1Char('\b')) + QStringLiteral("ab"));
     // Line breaks become Return.
-    strokes = km.replace(Match{QStringLiteral("x"), QStringLiteral("a\nb")}, QStringLiteral(" "));
-    CHECK(strokes.size() == 2 + 4 && strokes.at(3).key == KEY_ENTER);
+    strokes = km.replace(Match{QStringLiteral("x"), QStringLiteral("a\nb")});
+    CHECK(strokes.size() == 1 + 3 && strokes.at(2).key == KEY_ENTER);
     // German: z and y swap, @ is AltGr+Q, ä has its own key.
     xkb_keymap *de = layout(ctx, "de");
     CHECK(de);
     Keymap kde = Keymap::build(de, 0);
     const QString deText = QStringLiteral("Grüße an zyx@example.com, Ä!");
-    strokes = kde.replace(Match{QStringLiteral("g"), deText}, QStringLiteral(" "));
-    CHECK(replay(de, strokes) == QStringLiteral("\b\b") + deText + QLatin1Char(' '));
+    strokes = kde.replace(Match{QStringLiteral("g"), deText});
+    CHECK(replay(de, strokes) == QStringLiteral("\b") + deText);
     // French AZERTY.
     xkb_keymap *fr = layout(ctx, "fr");
     Keymap kfr = Keymap::build(fr, 0);
     const QString frText = QStringLiteral("ça va? Très bien: 100 € (été)");   // (AZERTY has no capital Ç key)
-    strokes = kfr.replace(Match{QStringLiteral("f"), frText}, QStringLiteral(" "));
-    CHECK(replay(fr, strokes) == QStringLiteral("\b\b") + frText + QLatin1Char(' '));
+    strokes = kfr.replace(Match{QStringLiteral("f"), frText});
+    CHECK(replay(fr, strokes) == QStringLiteral("\b") + frText);
 
     xkb_keymap_unref(us);
     xkb_keymap_unref(de);

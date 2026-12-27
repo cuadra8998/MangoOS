@@ -33,7 +33,9 @@ struct Match {
 };
 
 // The keyword watcher. It keeps only the last few characters typed (as many as
-// the longest keyword, plus one) and nothing else.
+// the longest keyword, plus one) and nothing else. A keyword typed as a word
+// of its own, just before the cursor, is offered (current()); its replacement
+// is typed only when the suggestion is clicked.
 class Matcher
 {
 public:
@@ -52,59 +54,39 @@ public:
         m_typed.clear();
     }
     bool isEmpty() const { return m_items.isEmpty(); }
+    int longest() const { return m_longest; }
     void reset() { m_typed.clear(); }
     void backspace()
     {
         if (!m_typed.isEmpty())
             m_typed.chop(1);
     }
-    // A printable character was typed. A space or punctuation after a keyword
-    // (typed as a word of its own) returns what replaces it.
-    std::optional<Match> typed(const QString &text)
+    // A printable character was typed.
+    void typed(const QString &text)
     {
-        std::optional<Match> found;
-        if (isDelimiter(text))
-            found = matchBefore();
-        if (found) {
-            m_typed.clear();
-            return found;
-        }
         m_typed += text;
         if (m_typed.size() > m_longest + 1)
             m_typed.remove(0, m_typed.size() - (m_longest + 1));
-        return std::nullopt;
     }
-    // Return: replaces too, as on macOS.
-    std::optional<Match> returnPressed()
-    {
-        auto found = matchBefore();
-        m_typed.clear();
-        return found;
-    }
-    QString buffer() const { return m_typed; }   // for the tests
-
-    static bool isDelimiter(const QString &text)
-    {
-        if (text.isEmpty())
-            return false;
-        const QChar c = text.at(0);
-        return c.isSpace() || (c.isPunct() && c != QLatin1Char('_')) || c.isSymbol();
-    }
-
-private:
-    static bool isWordChar(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_'); }
-    std::optional<Match> matchBefore() const
+    // The keyword just before the cursor, typed as a word of its own, if any.
+    std::optional<Match> current() const { return matchAtEnd(m_typed); }
+    // The same, for the text before the cursor in a text box.
+    std::optional<Match> matchAtEnd(const QString &text) const
     {
         for (const auto &[from, to] : m_items) {
-            if (!m_typed.endsWith(from))
+            if (!text.endsWith(from))
                 continue;
-            const qsizetype before = m_typed.size() - from.size() - 1;
-            if (before >= 0 && isWordChar(m_typed.at(before)))
+            const qsizetype before = text.size() - from.size() - 1;
+            if (before >= 0 && isWordChar(text.at(before)))
                 continue;   // the end of a longer word
             return Match{from, to};
         }
         return std::nullopt;
     }
+    QString buffer() const { return m_typed; }   // for the tests
+
+private:
+    static bool isWordChar(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_'); }
     QList<std::pair<QString, QString>> m_items;
     int m_longest = 0;
     QString m_typed;
@@ -164,16 +146,15 @@ struct Keymap {
     }
     static int cost(const Stroke &s) { return (isKeypad(s.key) ? 10 : 0) + int(s.shift) + int(s.altGr); }
 
-    // Erase the keyword and the space or punctuation after it, then type the
-    // replacement and that space or punctuation again. Characters the layout
+    // Erase the keyword, then type the replacement. Characters the layout
     // can't type (emoji) are left out.
-    QList<Stroke> replace(const Match &m, const QString &typed) const
+    QList<Stroke> replace(const Match &m) const
     {
         QList<Stroke> out;
-        const qsizetype erase = m.from.toUcs4().size() + 1;
+        const qsizetype erase = m.from.toUcs4().size();
         for (qsizetype i = 0; i < erase; ++i)
             out.append(Stroke{KEY_BACKSPACE});
-        for (uint c : (m.to + typed).toUcs4()) {
+        for (uint c : m.to.toUcs4()) {
             if (c == '\n')
                 out.append(Stroke{KEY_ENTER});
             else if (c == '\t')

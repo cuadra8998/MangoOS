@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // MangoOS Text Replacements: macOS's Keyboard > Text Replacements, typed.
 //
-// Type a keyword (System Settings > Keyboard > Text Replacements…) and then a
-// space, Return or punctuation, as on macOS, and it's replaced: the keyword is
-// erased and the replacement typed out key by key through a virtual keyboard,
-// in the keyboard layout in use. Nothing is pasted, so it works in boxes that
-// don't allow pasting (remote desktops, some web forms and work apps). The
-// switch in that sheet turns it on and off.
+// Type a keyword (System Settings > Keyboard > Text Replacements…) and, as on
+// macOS, it's highlighted (selected in the text box, Shift+Left letter by
+// letter; typing on unselects it first, SelectionFilter) and a bubble under it
+// shows its replacement (bubble/). Click the bubble and the keyword is erased and the replacement
+// typed out key by key through a virtual keyboard, in the keyboard layout in
+// use; click its × or keep typing and nothing changes. Nothing is pasted, so
+// it works in boxes that don't allow pasting (remote desktops, some web forms
+// and work apps). The switch in that sheet turns it on and off.
 //
 // The list is mangoosrc [TextReplacements]: Items (JSON, [{replace, with}])
 // and Enabled. A keyword counts when it's typed as a word of its own (after
 // the start of what's being typed, or a space or punctuation), matched
 // exactly, case included (textreplace_logic.h).
+//
+// Keywords are found in what the focused text box says it holds (Wayland's
+// text-input: so a fixed typo or a click back after a keyword counts), and the
+// bubble goes where it says its cursor is. An app that doesn't say gets the
+// keys typed watched instead, and the bubble under the pointer, unselected.
+// Password boxes are never read.
 //
 // KWin sees every key anyway; this keeps only the last few characters typed
 // (as many as the longest keyword, plus one), in memory, and forgets them on a
@@ -21,7 +29,7 @@
 // a keystroke can only be a key the layout has.
 //
 // This is an effect only to be loaded the way KWin loads its plugins; it
-// draws nothing.
+// draws nothing itself.
 #include "textreplace_logic.h"
 
 #include <effect/effect.h>
@@ -31,6 +39,13 @@
 #include <input_event.h>
 #include <input_event_spy.h>
 #include <keyboard_input.h>
+#include <core/output.h>
+#include <wayland/seat.h>
+#include <wayland/surface.h>
+#include <wayland/textinput_v2.h>
+#include <wayland/textinput_v3.h>
+#include <wayland_server.h>
+#include <window.h>
 #include <workspace.h>
 #include <xkb.h>
 
@@ -38,6 +53,9 @@
 #include <KConfigWatcher>
 #include <KSharedConfig>
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -48,7 +66,9 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstring>
+#include <optional>
 
 namespace KWin
 {
@@ -60,6 +80,9 @@ using MangoTextReplace::Stroke;
 namespace
 {
 const char deviceName[] = "MangoOS Text Replacements";
+const QString bubbleService = QStringLiteral("org.mangoos.TextReplace");
+const QString bubblePath = QStringLiteral("/Bubble");
+const QString bubbleInterface = QStringLiteral("org.mangoos.TextReplace");
 constexpr int charIntervalMs = 4;   // one character per tick: fast, and apps keep up
 }
 
@@ -121,12 +144,12 @@ public:
             key(KEY_LEFTSHIFT, false);
     }
 
-private:
     void key(int code, bool down)
     {
         send(EV_KEY, code, down ? 1 : 0);
         send(EV_SYN, SYN_REPORT, 0);
     }
+private:
     void send(int type, int code, int value)
     {
         input_event ev{};
@@ -139,6 +162,24 @@ private:
     }
     int m_fd = -1;
     bool m_fresh = false;
+};
+
+class TextReplaceEffect;
+
+// While the keyword is selected, keys go through here first: typing on
+// unselects it before the key, so the keyword isn't typed over.
+class SelectionFilter : public InputEventFilter
+{
+public:
+    explicit SelectionFilter(TextReplaceEffect *effect)
+        : InputEventFilter(InputFilterOrder::InputMethod)
+        , m_effect(effect)
+    {
+    }
+    bool keyboardKey(KeyboardKeyEvent *event) override;
+
+private:
+    TextReplaceEffect *m_effect;
 };
 
 class TextReplaceEffect : public Effect, public InputEventSpy
@@ -155,13 +196,23 @@ public:
         });
         readConfig();
         input()->installInputEventSpy(this);
-        connect(workspace(), &Workspace::windowActivated, this, [this] { m_matcher.reset(); });
+        input()->installInputEventFilter(&m_filter);
+        connect(workspace(), &Workspace::windowActivated, this, [this] { forget(); });
         m_ticker.setInterval(charIntervalMs);
         connect(&m_ticker, &QTimer::timeout, this, &TextReplaceEffect::tick);
+        auto bus = QDBusConnection::sessionBus();
+        bus.connect(bubbleService, bubblePath, bubbleInterface, QStringLiteral("Accepted"), this, SLOT(accepted()));
+        bus.connect(bubbleService, bubblePath, bubbleInterface, QStringLiteral("Dismissed"), this, SLOT(dismissed()));
+        // What's in the focused text box, as the app reports it.
+        if (SeatInterface *seat = waylandServer()->seat())
+            connect(seat, &SeatInterface::focusedTextInputSurfaceChanged, this, &TextReplaceEffect::bindTextInput);
+        bindTextInput();
     }
     ~TextReplaceEffect() override
     {
         input()->uninstallInputEventSpy(this);
+        input()->uninstallInputEventFilter(&m_filter);
+        hideBubble();
     }
     static bool supported()
     {
@@ -172,9 +223,13 @@ public:
         return false;
     }
 
-    void pointerButton(PointerButtonEvent *) override
+    void pointerButton(PointerButtonEvent *event) override
     {
-        m_matcher.reset();   // the cursor may have moved
+        // A click on the bubble is the bubble's; anywhere else, the cursor may
+        // move (a text box that reports its text says where, and that's checked).
+        if (m_offer && m_bubbleArea.contains(event->position))
+            return;
+        forget();
     }
 
     void keyboardKey(KeyboardKeyEvent *event) override
@@ -190,29 +245,34 @@ public:
         }
         if (event->state == KeyboardKeyState::Pressed)
             m_held.insert(code);
-        if (!m_enabled || m_matcher.isEmpty())
-            return;
+        if (!m_enabled || m_matcher.isEmpty() || m_selecting || m_selected)
+            return;   // (while the keyword is selected, filterKey has the keys)
         if (m_typing || m_waiting) {   // typed over it: stop
             cancel();
             return;
         }
+        if (event->key == Qt::Key_Escape && m_offer) {   // not this time
+            dismissed();
+            return;
+        }
+        if (fieldReports())
+            return;   // the text box says what's in it (fieldChanged)
         if (event->modifiers & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier)) {
-            m_matcher.reset();   // a shortcut
+            forget();   // a shortcut
             return;
         }
         switch (event->key) {
         case Qt::Key_Backspace:
             m_matcher.backspace();
+            if (!m_carets.isEmpty())
+                m_carets.removeLast();
+            update();
             return;
-        case Qt::Key_Return:
-        case Qt::Key_Enter:
-            if (auto m = m_matcher.returnPressed())
-                queue(*m, QStringLiteral("\n"));
-            return;
+        case Qt::Key_Return: case Qt::Key_Enter:
         case Qt::Key_Left: case Qt::Key_Right: case Qt::Key_Up: case Qt::Key_Down:
         case Qt::Key_Home: case Qt::Key_End: case Qt::Key_PageUp: case Qt::Key_PageDown:
         case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_Escape: case Qt::Key_Delete:
-            m_matcher.reset();
+            forget();
             return;
         default:
             break;
@@ -220,11 +280,337 @@ public:
         const QString text = event->text;
         if (text.isEmpty() || !text.at(0).isPrint())
             return;
-        if (auto m = m_matcher.typed(text))
-            queue(*m, text);
+        // Where the cursor was before this character: a keyword's left edge.
+        m_carets.append(caret());
+        while (m_carets.size() > m_matcher.longest() + 1)
+            m_carets.removeFirst();
+        m_matcher.typed(text);
+        update();
+    }
+
+private Q_SLOTS:
+    // The bubble was clicked: erase the keyword and type its replacement.
+    void accepted()
+    {
+        if (!m_offer)
+            return;
+        const auto match = *m_offer;
+        const bool selected = m_selected;
+        stopSelecting();
+        hideBubble();
+        m_matcher.reset();
+        m_carets.clear();
+        Xkb *xkb = input()->keyboard()->xkb();
+        m_keymap = Keymap::build(xkb ? xkb->keymap() : nullptr, xkb ? xkb->currentLayout() : 0);
+        m_strokes = m_keymap.replace(match);
+        if (selected)   // the keyword is selected: typing replaces it, no erasing
+            m_strokes.remove(0, match.from.toUcs4().size());
+        m_waiting = true;
+        if (m_held.isEmpty())
+            startTyping();
+    }
+    // Its × was clicked, or Esc pressed: not this time. In a text box that
+    // reports its text, it comes back once that text changes.
+    void dismissed()
+    {
+        if (const auto before = m_selected ? selectedBefore() : fieldBefore())
+            m_dismissedAt = *before;
+        if (m_selecting || m_selected)
+            unselect();
+        hideBubble();
+        m_matcher.reset();
+        m_carets.clear();
+    }
+
+    // Follow the focused text box (Wayland's text-input).
+    void bindTextInput()
+    {
+        for (const auto &c : std::as_const(m_tiConnections))
+            disconnect(c);
+        m_tiConnections.clear();
+        m_caretAt.clear();
+        m_reports = false;
+        m_dismissedAt.clear();
+        SeatInterface *seat = waylandServer()->seat();
+        TextInputV3Interface *ti = seat ? seat->textInputV3() : nullptr;
+        if (!ti)
+            return;
+        m_tiConnections << connect(ti, &TextInputV3Interface::stateCommitted, this, &TextReplaceEffect::fieldChanged)
+                        << connect(ti, &TextInputV3Interface::enabledChanged, this, &TextReplaceEffect::fieldChanged);
+    }
+
+    // The text box changed (a key, a click, a paste): is there a keyword just
+    // before its cursor? Read off its text, so a fixed typo or a click back
+    // after a keyword counts too.
+    void fieldChanged()
+    {
+        if (!m_enabled || m_matcher.isEmpty() || m_typing || m_selecting)
+            return;
+        if (m_selected) {
+            if (selectionHolds())
+                return;   // still the keyword, selected: the bubble stays put
+            stopSelecting();   // clicked away, or changed: look again
+        }
+        TextInputV3Interface *ti = textInput();
+        if (!ti) {
+            hideBubble();
+            return;
+        }
+        if (!ti->surroundingText().isEmpty() || ti->surroundingTextCursorPosition() > 0)
+            m_reports = true;
+        const auto before = fieldBefore();
+        if (!before) {
+            if (m_reports)
+                hideBubble();
+            return;
+        }
+        // Where the cursor is at each place in the text: a keyword's left edge.
+        m_caretAt.insert(before->size(), caret());
+        if (*before != m_dismissedAt)
+            m_dismissedAt.clear();
+        const auto match = m_matcher.matchAtEnd(*before);
+        if (!match || !m_dismissedAt.isEmpty()) {
+            hideBubble();
+            return;
+        }
+        m_offer = match;
+        m_wordStart = m_caretAt.value(before->size() - match->from.size());
+        showBubble();
+        select(*match);
+    }
+
+    // Select the keyword in the text box (Shift+Left, letter by letter), so it
+    // shows highlighted the way the app highlights text.
+    void select(const MangoTextReplace::Match &match)
+    {
+        m_strokes.clear();
+        for (qsizetype i = 0, n = match.from.toUcs4().size(); i < n; ++i)
+            m_strokes.append(Stroke{KEY_LEFT, true});
+        m_selecting = true;
+        m_waiting = true;
+        if (m_held.isEmpty())
+            startTyping();
+    }
+
+    // The selection is still the keyword: from the cursor (its start) to the
+    // anchor (its end), with nothing but a word boundary before it.
+    bool selectionHolds() const
+    {
+        TextInputV3Interface *ti = textInput();
+        if (!ti || !m_offer)
+            return false;
+        const QByteArray text = ti->surroundingText().toUtf8();
+        const qint32 cursor = ti->surroundingTextCursorPosition(), anchor = ti->surroundingTextSelectionAnchor();
+        if (cursor < 0 || anchor <= cursor || anchor > text.size())
+            return false;
+        const QString before = QString::fromUtf8(text.left(anchor));
+        const auto match = m_matcher.matchAtEnd(before);
+        return match && match->from == m_offer->from && QString::fromUtf8(text.mid(cursor, anchor - cursor)) == match->from;
+    }
+
+    // The text up to the selection's end: what's before the cursor once unselected.
+    std::optional<QString> selectedBefore() const
+    {
+        TextInputV3Interface *ti = textInput();
+        if (!ti)
+            return std::nullopt;
+        return QString::fromUtf8(ti->surroundingText().toUtf8().left(ti->surroundingTextSelectionAnchor()));
+    }
+
+    // Unselect: Right puts the cursor back at the selection's end, after the keyword.
+    void unselect()
+    {
+        const bool selected = m_selected || (m_selecting && m_next > 0);
+        stopSelecting();
+        if (selected && m_keyboard.ensure())
+            m_keyboard.stroke(Stroke{KEY_RIGHT});
+    }
+
+    void stopSelecting()
+    {
+        if (m_selecting) {
+            m_ticker.stop();
+            m_strokes.clear();
+            m_typing = false;
+            m_waiting = false;
+        }
+        m_selecting = false;
+        m_selected = false;
+    }
+
+public:
+    // Keys while the keyword is selected (SelectionFilter). True: taken.
+    bool filterKey(KeyboardKeyEvent *event)
+    {
+        if (event->device && event->device->name() == QLatin1String(deviceName))
+            return false;   // our own typing
+        const int code = int(event->nativeScanCode);
+        if (event->state == KeyboardKeyState::Released)
+            return m_swallowed.remove(code);
+        if (event->state == KeyboardKeyState::Repeated)
+            return m_swallowed.contains(code);
+        if (!m_selecting && !m_selected)
+            return false;
+        switch (code) {
+        case KEY_LEFTSHIFT: case KEY_RIGHTSHIFT: case KEY_LEFTCTRL: case KEY_RIGHTCTRL:
+        case KEY_LEFTALT: case KEY_RIGHTALT: case KEY_LEFTMETA: case KEY_RIGHTMETA: case KEY_CAPSLOCK:
+            return false;   // on their own, nothing to the text
+        case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: case KEY_HOME: case KEY_END:
+        case KEY_PAGEUP: case KEY_PAGEDOWN:
+            stopSelecting();   // moving the cursor: the app unselects
+            hideBubble();
+            return false;
+        case KEY_ESC:
+            m_swallowed.insert(code);
+            dismissed();
+            return true;
+        default:
+            break;
+        }
+        if (event->modifiers & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier))
+            return false;   // a shortcut (Ctrl+C copies the keyword, say)
+        // Typing on: unselect, then the key, after the keyword.
+        m_swallowed.insert(code);
+        unselect();
+        hideBubble();
+        if (m_keyboard.ensure()) {
+            m_keyboard.key(code, true);
+            m_keyboard.key(code, false);
+        }
+        return true;
     }
 
 private:
+
+private:
+    TextInputV3Interface *textInput() const
+    {
+        SeatInterface *seat = waylandServer()->seat();
+        TextInputV3Interface *ti = seat ? seat->textInputV3() : nullptr;
+        return ti && ti->isEnabled() ? ti : nullptr;
+    }
+    // The focused text box reports what's in it (most apps; not all).
+    bool fieldReports() const
+    {
+        return m_reports && textInput();
+    }
+    // The text before the cursor in the focused text box, if it says, there's
+    // nothing selected, and it isn't a password.
+    std::optional<QString> fieldBefore() const
+    {
+        TextInputV3Interface *ti = textInput();
+        if (!ti || !m_reports || ti->contentPurpose() == TextInputContentPurpose::Password)
+            return std::nullopt;
+        const qint32 cursor = ti->surroundingTextCursorPosition();
+        if (cursor < 0 || cursor != ti->surroundingTextSelectionAnchor())
+            return std::nullopt;
+        return QString::fromUtf8(ti->surroundingText().toUtf8().left(cursor));   // a byte offset
+    }
+
+    // The text cursor, on the desktop, if the focused app says where it is.
+    QRectF caret() const
+    {
+        SeatInterface *seat = waylandServer()->seat();
+        if (!seat)
+            return {};
+        QPointer<SurfaceInterface> surface;
+        QRectF rect;
+        if (auto *ti = seat->textInputV3(); ti && ti->isEnabled()) {
+            surface = ti->surface();
+            rect = QRectF(ti->cursorRectangle());
+        } else if (auto *ti2 = seat->textInputV2(); ti2 && ti2->isEnabled()) {
+            surface = ti2->surface();
+            rect = QRectF(ti2->cursorRectangle());
+        }
+        if (!surface || rect.isNull())
+            return {};
+        Window *window = waylandServer()->findWindow(surface->mainSurface());
+        if (!window)
+            return {};
+        return rect.translated(QRectF(window->bufferGeometry()).topLeft());
+    }
+
+    void update()
+    {
+        const auto match = m_matcher.current();
+        if (!match) {
+            hideBubble();
+            return;
+        }
+        const bool same = m_offer && m_offer->from == match->from;
+        m_offer = match;
+        // The cursor before the keyword's first character.
+        const qsizetype first = m_carets.size() - match->from.size();
+        m_wordStart = first >= 0 ? m_carets.at(first) : QRectF();
+        if (!same || !m_shown)
+            showBubble();
+    }
+
+    void showBubble()
+    {
+        QRectF end = caret();
+        QRectF start = m_wordStart;
+        if (start.isNull() || end.isNull() || std::abs(start.top() - end.top()) > 2 || end.left() < start.left())
+            start = end;   // unknown, or wrapped to a new line: no highlight
+        QPointF at;
+        qreal height = 16;
+        if (!end.isNull()) {
+            at = start.topLeft();
+            height = end.height();
+        } else {
+            // The app doesn't say where its cursor is: under the pointer.
+            at = effects->cursorPos() + QPointF(0, 4);
+            height = 16;
+        }
+        if (start == end && !end.isNull() && m_offer) {
+            // Where the keyword starts isn't known: about half a line per letter.
+            start = end.translated(-end.height() * 0.5 * m_offer->from.size(), 0);
+            start.setLeft(std::max(start.left(), end.left() - 400));
+        }
+        const qreal width = end.isNull() ? 0 : end.left() - start.left();
+        LogicalOutput *output = workspace()->outputAt(at);
+        QJsonObject where{
+            {QStringLiteral("output"), output ? output->name() : QString()},
+            {QStringLiteral("x"), at.x()},
+            {QStringLiteral("y"), at.y()},
+            {QStringLiteral("width"), width},   // (where the bubble's text lines up; the app highlights)
+            {QStringLiteral("height"), height},
+            {QStringLiteral("text"), m_offer->to},
+            {QStringLiteral("dark"), darkMode()},
+        };
+        // Roughly where the bubble lands, so a click on it isn't taken as a click away.
+        m_bubbleArea = QRectF(at.x() - 20, at.y() + height - 4, 340, 40);
+        auto call = QDBusMessage::createMethodCall(bubbleService, bubblePath, bubbleInterface, QStringLiteral("Show"));
+        call << QString::fromUtf8(QJsonDocument(where).toJson(QJsonDocument::Compact));
+        QDBusConnection::sessionBus().asyncCall(call);
+        m_shown = true;
+    }
+
+    void hideBubble()
+    {
+        m_offer.reset();
+        if (!m_shown)
+            return;
+        m_shown = false;
+        auto call = QDBusMessage::createMethodCall(bubbleService, bubblePath, bubbleInterface, QStringLiteral("Hide"));
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
+
+    // Forget what was typed (a click, a cursor key, another window).
+    void forget()
+    {
+        stopSelecting();   // (a click unselects by itself)
+        m_matcher.reset();
+        m_carets.clear();
+        hideBubble();
+    }
+
+    static bool darkMode()
+    {
+        const KConfigGroup general(KSharedConfig::openConfig(QStringLiteral("kdeglobals")), QStringLiteral("KDE"));
+        return general.readEntry("LookAndFeelPackage", QString()).contains(QLatin1String("dark"), Qt::CaseInsensitive);
+    }
+
     void readConfig()
     {
         m_config->reparseConfiguration();
@@ -235,18 +621,13 @@ private:
         for (const QJsonValue &v : list)
             items.append({v[QLatin1String("replace")].toString(), v[QLatin1String("with")].toString()});
         m_matcher.setItems(items);
+        m_carets.clear();
         if (!m_enabled)
             cancel();
-    }
-
-    void queue(const MangoTextReplace::Match &match, const QString &typed)
-    {
-        Xkb *xkb = input()->keyboard()->xkb();
-        m_keymap = Keymap::build(xkb ? xkb->keymap() : nullptr, xkb ? xkb->currentLayout() : 0);
-        m_strokes = m_keymap.replace(match, typed);
-        m_waiting = true;
-        if (m_held.isEmpty())
-            startTyping();
+        // The keyboard is made ahead of time: KWin takes a moment to add a
+        // new one, and keys typed before that are lost.
+        else if (!m_matcher.isEmpty() && m_keyboard.ensure())
+            QTimer::singleShot(1500, this, [this] { m_keyboard.takeFresh(); });   // added by now
     }
 
     // Typing waits until every key is let go, so a held Shift doesn't change it.
@@ -259,8 +640,8 @@ private:
         }
         m_typing = true;
         m_next = 0;
-        if (m_keyboard.takeFresh())
-            QTimer::singleShot(400, this, [this] { if (m_typing) m_ticker.start(); });
+        if (m_keyboard.takeFresh())   // only if it couldn't be made ahead of time
+            QTimer::singleShot(1500, this, [this] { if (m_typing) m_ticker.start(); });
         else
             m_ticker.start();
     }
@@ -271,6 +652,10 @@ private:
             m_ticker.stop();
             m_typing = false;
             m_strokes.clear();
+            if (m_selecting) {
+                m_selecting = false;
+                m_selected = true;
+            }
             return;
         }
         Stroke s = m_strokes.at(m_next++);
@@ -285,26 +670,46 @@ private:
 
     void cancel()
     {
+        m_selecting = false;
+        m_selected = false;
         m_ticker.stop();
         m_typing = false;
         m_waiting = false;
         m_strokes.clear();
-        m_matcher.reset();
+        forget();
     }
 
     KSharedConfigPtr m_config;
     KConfigWatcher::Ptr m_watcher;
     bool m_enabled = true;
     Matcher m_matcher;
+    QList<QRectF> m_carets;   // the text cursor before each character kept
+    std::optional<MangoTextReplace::Match> m_offer;   // the keyword the bubble offers
+    QRectF m_wordStart;
+    QRectF m_bubbleArea;
+    QList<QMetaObject::Connection> m_tiConnections;
+    QHash<qsizetype, QRectF> m_caretAt;   // the text cursor at each place in the text box
+    bool m_reports = false;               // the focused text box says what's in it
+    QString m_dismissedAt;                // the text when the bubble was dismissed
+    bool m_shown = false;
     Keymap m_keymap;
     QSet<int> m_held;   // keys down right now
     QList<Stroke> m_strokes;
     qsizetype m_next = 0;
     bool m_waiting = false;
     bool m_typing = false;
+    bool m_selecting = false;   // selecting the keyword (Shift+Left…)
+    bool m_selected = false;    // the keyword is selected in the text box
+    QSet<int> m_swallowed;      // keys taken while it was: their release too
+    SelectionFilter m_filter{this};
     QTimer m_ticker;
     VirtualKeyboard m_keyboard;
 };
+
+bool SelectionFilter::keyboardKey(KeyboardKeyEvent *event)
+{
+    return m_effect->filterKey(event);
+}
 
 KWIN_EFFECT_FACTORY_SUPPORTED(TextReplaceEffect, "metadata.json", return TextReplaceEffect::supported();)
 

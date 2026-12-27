@@ -36,6 +36,7 @@ for wp in "$OFFLINE"/wallpapers/*/; do
 done
 test -f /usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg
 test -f /usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg
+test -f /usr/share/wallpapers/MangoOS-SpiritedAway/contents/images/3840x2160.png
 
 echo "==> MangoOS sound theme"
 cp -a "$OURS/sounds/MangoOS" /usr/share/sounds/

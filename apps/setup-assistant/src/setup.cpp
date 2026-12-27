@@ -209,7 +209,9 @@ QString Setup::wallpaper() const
     const QString test = qEnvironmentVariable("MANGOOS_SETUP_WALLPAPER");
     if (!test.isEmpty() && QFile::exists(test))
         return QUrl::fromLocalFile(test).toString();
-    for (const QString &p : {QStringLiteral("/usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg"),
+    // New accounts' wallpaper, "Spirited Away", behind Setup too.
+    for (const QString &p : {QStringLiteral("/usr/share/wallpapers/MangoOS-SpiritedAway/contents/images/3840x2160.png"),
+                             QStringLiteral("/usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg"),
                              QStringLiteral("/usr/share/wallpapers/MangoOS-Lagoon/contents/images/3840x2160.jpg"),
                              QStringLiteral("/usr/share/wallpapers/Next/contents/images/1920x1080.png")})
         if (QFile::exists(p))

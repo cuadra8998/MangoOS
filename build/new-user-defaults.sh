@@ -25,8 +25,8 @@ if grep -q 'Noto Sans' /etc/xdg/kdeglobals; then echo '!! Bazzite fonts left' >&
 echo "==> Lock screen wallpaper and About: MangoOS"
 cat > /tmp/mangoos-lock.rc <<'EOF'
 [Greeter][Wallpaper][org.kde.image][General]
-Image=/usr/share/wallpapers/MangoOS-GoldenGate/
-PreviewImage=/usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg
+Image=/usr/share/wallpapers/MangoOS-SpiritedAway/
+PreviewImage=/usr/share/wallpapers/MangoOS-SpiritedAway/contents/images/1920x1080.png
 EOF
 $MERGE /etc/xdg/kscreenlockerrc /tmp/mangoos-lock.rc
 cat > /tmp/mangoos-about.rc <<'EOF'

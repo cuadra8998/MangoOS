@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Id": "MangoOS-SpiritedAway",
+        "Name": "Spirited Away",
+        "Description": "MangoOS wallpaper: a food stall under red lanterns, pixel art by MangoOS's author (changes with Light and Dark appearance)",
+        "Authors": [{ "Name": "MangoOS" }],
+        "License": "GPL-3.0-or-later"
+    }
+}

@@ -9,7 +9,8 @@
 //   capsules, Wi-Fi, Battery, Spotlight, Control Center, privacy dot, clock
 // plus the invisible launcher that opens Launchpad (from the Dock or F4).
 
-var wallpaper = "file:///usr/share/wallpapers/MangoOS-GoldenGate/";
+// New accounts start on "Spirited Away" (MangoOS's own pixel art).
+var wallpaper = "file:///usr/share/wallpapers/MangoOS-SpiritedAway/";
 
 function add(panel, type) {
     if (!knownWidgetTypes.includes(type)) {

@@ -275,6 +275,12 @@ Kirigami.AbstractApplicationWindow {
             openSubpage(generalPages[sub], "");
             return;
         }
+        // The menu bar's Cellular Settings…: Network > WWAN.
+        if (top === "network" && sub === "wwan") {
+            openPage("network");
+            Qt.callLater(() => openSubpage("WwanPage.qml", i18n("WWAN"), {}));
+            return;
+        }
         if (top === "accessibility" && sub === "display") {
             openPage("accessibility");
             Qt.callLater(() => openSubpage("AccessibilityDisplayPage.qml", i18n("Display")));

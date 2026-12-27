@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MangoOS: cellular signal bars in the menu bar, just left of Wi-Fi, as
-// iOS 26's status bar shows them. Only on a computer with a mobile broadband
-// modem (a cellular connection NetworkManager knows); otherwise it takes no
-// room at all.
+// MangoOS: cellular signal bars in the menu bar, just left of Wi-Fi. Only
+// on a computer with a mobile broadband modem (a cellular connection
+// NetworkManager knows); otherwise it takes no room at all.
 //
-// Measured on iOS 26's status bar, scaled to the menu bar's Wi-Fi glyph:
-// four bars 3.4 wide, 2.1 apart, 4.9 / 7.4 / 9.9 / 12.6 tall, round ends,
-// bottoms level with Wi-Fi's; bars above the signal at 22% of the ink; 7.8
-// between the last bar and the Wi-Fi glyph.
+// A menu bar item like Tahoe's others (its PanelButton: the same 30 wide
+// button and spacing as Wi-Fi, the hover and pressed capsule), and like
+// them it opens a menu (CellularView.qml): Cellular Data on or off, the
+// connections (APN profiles) to use, and Cellular Settings… (System
+// Settings > Network > WWAN, for APNs, roaming and the SIM).
+//
+// The bars, measured on iOS 26's status bar and scaled to the menu bar's
+// Wi-Fi glyph: four bars 3.4 wide, 2.1 apart, 4.9 / 7.4 / 9.9 / 12.6 tall,
+// round ends; bars above the signal at 22% of the ink.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.networkmanagement as Network
-import org.kde.mac.tahoe.launcher as Native
-import org.kde.kirigami as Kirigami
+import "../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui" as Controls
 
 PlasmoidItem {
     id: root
@@ -49,56 +52,48 @@ PlasmoidItem {
     readonly property int bars: !link || !link.up ? 0
         : link.signal <= 0 ? 0 : Math.min(4, Math.ceil(link.signal / 25))
 
-    toolTipMainText: i18n("Cellular")
-    toolTipSubText: !link ? "" : link.up ? i18n("%1 — %2 of 4 bars", link.name, bars) : i18n("Not connected")
-
     preferredRepresentation: fullRepresentation
     compactRepresentation: null
-    fullRepresentation: Item {
-        id: item
-        readonly property real barW: 3.4
-        readonly property real gap: 2.1
-        readonly property var heights: [4.9, 7.4, 9.9, 12.6]
-        readonly property real groupW: 4 * barW + 3 * gap
-        // Wi-Fi's glyph is centred in its 30 wide button (7 each side) and
-        // the bar puts 6 between items: the bars overhang this item's right
-        // edge so 7.8 is left between them and Wi-Fi's glyph.
-        readonly property real lead: 7
-        readonly property real overhang: 6 + 7 - 7.8
-        property real reveal: root.present && !Plasmoid.configuration.mangoosHidden ? 1 : 0
-        Behavior on reveal { SpringAnimation { spring: 4.5; damping: 0.3; epsilon: 0.005 } }
-        visible: reveal > 0.01
-        opacity: Math.min(1, reveal)
-        implicitWidth: Math.max(0, lead + groupW - overhang) * Math.max(0, reveal)
-        implicitHeight: 24
-        Layout.minimumWidth: implicitWidth
-        Layout.preferredWidth: implicitWidth
-        Layout.maximumWidth: implicitWidth
-        Layout.fillHeight: true
-
-        Accessible.name: root.toolTipSubText || i18n("Cellular")
-        Accessible.role: Accessible.Indicator
-
-        Native.WallpaperInk {
-            id: ink
-            item: item
-            base: Kirigami.Theme.textColor
-            active: Plasmoid.location === PlasmaCore.Types.TopEdge
-        }
-
-        Repeater {
-            model: 4
-            Rectangle {
-                required property int index
-                x: item.lead + index * (item.barW + item.gap)
-                width: item.barW
-                height: item.heights[index]
-                y: (item.height + item.heights[3]) / 2 - height
-                radius: Math.min(width / 2, 1.3)
-                antialiasing: true
-                color: index < root.bars ? ink.foreground
-                    : Qt.rgba(ink.foreground.r, ink.foreground.g, ink.foreground.b, 0.22)
+    fullRepresentation: Controls.PanelButton {
+        id: button
+        wallpaperTint: Plasmoid.location === PlasmaCore.Types.TopEdge
+        label: i18n("Cellular")
+        shown: root.present
+        selected: popup.visible
+        onClicked: popup.togglePrepared()
+        Accessible.description: !root.link ? "" : root.link.up ? i18n("%1 of 4 bars", root.bars) : i18n("Not connected")
+        glyph: Item {
+            readonly property real barW: 3.4
+            readonly property real gap: 2.1
+            readonly property var heights: [4.9, 7.4, 9.9, 12.6]
+            width: 4 * barW + 3 * gap
+            height: heights[3]
+            Repeater {
+                model: 4
+                Rectangle {
+                    required property int index
+                    x: index * (parent.barW + parent.gap)
+                    width: parent.barW
+                    height: parent.heights[index]
+                    y: parent.height - height
+                    radius: Math.min(width / 2, 1.3)
+                    antialiasing: true
+                    color: index < root.bars ? button.glyphColor
+                        : Qt.rgba(button.glyphColor.r, button.glyphColor.g, button.glyphColor.b, 0.22)
+                }
             }
         }
+    }
+    Connections { target: Plasmoid; function onActivated() { popup.togglePrepared(); } }
+    Controls.ControlDialog {
+        id: popup
+        fixedForeground: "white"
+        title: "mttkde-cellular"
+        visible: false
+        visualParent: root
+        location: PlasmaCore.Types.Floating
+        surfaces: menu.surfaces
+        mainItem: Controls.StatusMenuPopup { id: menu; source: Qt.resolvedUrl("CellularView.qml"); width: implicitWidth; height: implicitHeight }
+        onVisibleChanged: if (visible) { requestActivate(); menu.forceActiveFocus(); }
     }
 }

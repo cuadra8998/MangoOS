@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS Setup Assistant's session (mangoos-setup.desktop): on a computer
+# with no accounts yet, the login manager logs the mangoos-setup user in to
+# this, as macOS starts its Setup Assistant. KWin draws the screen; the
+# session ends when the Setup Assistant does.
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+export QT_QPA_PLATFORM=wayland
+set -- kwin_wayland --no-lockscreen --no-global-shortcuts \
+    --exit-with-session /usr/libexec/mangoos-setup-assistant
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+    exec dbus-run-session -- "$@"
+fi
+exec "$@"

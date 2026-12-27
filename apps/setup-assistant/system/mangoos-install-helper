@@ -1,0 +1,358 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS Recovery's installer helper: installs MangoOS from the copy of
+# the system on this USB stick (no network needed), with bootc, one of
+# three ways:
+#
+#  - on a whole disk, erased and set up with MangoOS's automatic layout
+#    (bootc install to-disk),
+#  - alongside Windows (or another system) on its disk, in the disk's free
+#    space: a MangoOS volume is made there and the EFI partition is shared;
+#    nothing that's there is touched (free space is made by shrinking
+#    Windows in Disk Utility, or in Windows's own Disk Management), or
+#  - on a volume the person made in Disk Utility, keeping their layout: only
+#    that volume (and a /boot volume of theirs, if they made one) is
+#    formatted again, with the file system they chose; the disk's EFI
+#    partition is used as it is (other systems' boot loaders stay) and every
+#    other partition is left alone (bootc install to-filesystem).
+#
+# Only on the Recovery USB stick (the live system), run by Recovery's
+# "Install MangoOS" through pkexec.
+#
+#   mangoos-install-helper --disks              the disks and volumes it can
+#                                               install to (JSON)
+#   mangoos-install-helper DEVICE [--encrypt]   erase DEVICE and install
+#                                               (--encrypt: LUKS, unlocked by
+#                                               the computer's TPM)
+#   mangoos-install-helper --volume PARTITION   install on PARTITION, keeping
+#                                               the disk's layout
+#   mangoos-install-helper --alongside DISK     install in DISK's free space,
+#                                               keeping what's on it
+#
+# While installing it prints "progress <0..1> <stage>" lines and bootc's
+# own output as "log <line>" (for the Installer Log), then
+# "done" (or an error on standard error and a non-zero exit). A "cancel"
+# line on its standard input stops the install (Recovery runs as an
+# ordinary user and can't signal it).
+import json
+import os
+import re
+import subprocess
+import signal
+import sys
+import threading
+import time
+
+IMAGE_FILE = "/usr/share/mangoos/install-image"   # written when the USB stick is made
+LIVE = "/run/initramfs/live"                      # the USB stick, mounted
+TARGET = "/run/mangoos-install/target"            # a volume install is mounted here
+
+# A volume of one's own: what MangoOS can run from, and how big at least.
+ROOT_FILESYSTEMS = {"btrfs": ["mkfs.btrfs", "-f"], "ext4": ["mkfs.ext4", "-F"], "xfs": ["mkfs.xfs", "-f"]}
+VOLUME_MIN = 20 * 1000**3
+ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"       # EFI system partition
+XBOOTLDR_TYPE = "bc13c2ff-59e6-4262-a352-b275fd6f7172"  # a separate /boot
+LINUX_TYPE = "0fc63daf-8483-4772-8e79-3d69d8477de4"     # Linux file system
+WINDOWS_TYPE = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"   # Microsoft basic data
+SECTOR = 512                                            # sysfs counts in these
+SYSFS = "/sys/block"
+ALIGN = 2048                                            # 1 MiB, in sectors
+
+# bootc's steps as it reports them, and how far along each one starts (by
+# time, measured installing MangoOS).
+STAGES = [
+    (r"Installing image", 0.02, "Preparing the disk"),
+    (r"(?i)partition|mkfs|Creating", 0.04, "Preparing the disk"),
+    (r"(?i)initializing ostree", 0.08, "Copying MangoOS"),
+    (r"(?i)fetching|importing|layer|deploying", 0.12, "Copying MangoOS"),
+    (r"(?i)bootloader|bootupd", 0.90, "Making it start up"),
+    (r"(?i)finaliz|Trimming|Unmount", 0.96, "Finishing"),
+    (r"(?i)installation complete", 1.0, "Done"),
+]
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def lsblk():
+    out = subprocess.run(["lsblk", "--json", "--bytes", "--output",
+                          "PATH,NAME,TYPE,SIZE,MODEL,TRAN,RM,RO,HOTPLUG,MOUNTPOINTS,LABEL,FSTYPE,PARTTYPE"],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)["blockdevices"]
+
+
+def live_disk():
+    """The disk this system runs from (never offered)."""
+    src = subprocess.run(["findmnt", "-n", "-o", "SOURCE", LIVE], capture_output=True, text=True).stdout.strip()
+    if not src:
+        return ""
+    parent = subprocess.run(["lsblk", "-n", "-o", "PKNAME", src], capture_output=True, text=True).stdout.strip()
+    return f"/dev/{parent}" if parent else src
+
+
+def usable_disks():
+    """The disks that can be installed to (not this USB stick)."""
+    live = live_disk()
+    for d in lsblk():
+        if d["type"] != "disk" or d["ro"] or d["path"] == live:
+            continue
+        if re.match(r"/dev/(loop|zram|sr|ram)", d["path"]):
+            continue
+        yield d
+
+
+def mounted(part):
+    return any(m for m in (part.get("mountpoints") or []) if m)
+
+
+def is_boot(part):
+    """A separate /boot: its partition type, or a name ending in "boot"
+    ("boot" from bootc's own layout, "bazzite_xboot" from Bazzite's, as on
+    MangoOS installed from Bazzite's installer)."""
+    return ((part.get("parttype") or "").lower() == XBOOTLDR_TYPE
+            or re.search(r"boot$", (part.get("label") or "").lower()) is not None)
+
+
+def volumes():
+    """Volumes made in Disk Utility that MangoOS can be installed on, keeping
+    the layout: an unmounted btrfs, ext4 or xfs partition big enough, on a
+    disk with an EFI partition (to start up from)."""
+    out = []
+    for d in usable_disks():
+        parts = [p for p in d.get("children") or [] if p["type"] == "part"]
+        esp = next((p for p in parts if (p.get("parttype") or "").lower() == ESP_TYPE
+                    and p.get("fstype") == "vfat"), None)
+        if not esp:
+            continue
+        boot = next((p for p in parts if is_boot(p) and p.get("fstype") in ROOT_FILESYSTEMS and not mounted(p)), None)
+        for p in parts:
+            if p is boot or p.get("fstype") not in ROOT_FILESYSTEMS or mounted(p) or int(p["size"] or 0) < VOLUME_MIN:
+                continue
+            out.append({
+                "device": p["path"],
+                "disk": d["path"],
+                "label": p.get("label") or "",
+                "fstype": p["fstype"],
+                "size": int(p["size"]),
+                "esp": esp["path"],
+                "boot": boot["path"] if boot else "",
+                "removable": bool(d["rm"] or d["hotplug"] or d.get("tran") == "usb"),
+            })
+    return out
+
+
+def free_space(disk):
+    """The biggest stretch of a GPT disk no partition uses, from sysfs (no
+    root needed): (start sector, sectors), aligned to 1 MiB."""
+    name = os.path.basename(disk)
+    base = f"{SYSFS}/{name}"
+    try:
+        total = int(open(f"{base}/size").read())
+        used = sorted((int(open(f"{base}/{p}/start").read()), int(open(f"{base}/{p}/size").read()))
+                      for p in os.listdir(base) if os.path.exists(f"{base}/{p}/partition"))
+    except (OSError, ValueError):
+        return 0, 0
+    best = (0, 0)
+    at = ALIGN
+    for start, size in used + [(total - 34, 0)]:   # GPT keeps the last 34 sectors
+        begin = -(-at // ALIGN) * ALIGN
+        end = start // ALIGN * ALIGN
+        if end - begin > best[1]:
+            best = (begin, end - begin)
+        at = max(at, start + size)
+    return best
+
+
+def systems(disk):
+    """The systems on a disk, by what's on it: Windows (its NTFS volume) or
+    another Linux."""
+    found = []
+    for p in disk.get("children") or []:
+        ptype = (p.get("parttype") or "").lower()
+        if p.get("fstype") == "ntfs" and ptype == WINDOWS_TYPE and "Windows" not in found:
+            found.append("Windows")
+        elif p.get("fstype") in ROOT_FILESYSTEMS and ptype != XBOOTLDR_TYPE and "Linux" not in found:
+            found.append("Linux")
+    return found
+
+
+def esp_of(disk):
+    return next((p for p in disk.get("children") or [] if p["type"] == "part"
+                 and (p.get("parttype") or "").lower() == ESP_TYPE and p.get("fstype") == "vfat"), None)
+
+
+def disks():
+    out = []
+    for d in usable_disks():
+        if int(d["size"] or 0) < 32 * 1000**3:
+            continue
+        start, sectors = free_space(d["path"])
+        # Free space for MangoOS alongside: a GPT disk with an EFI partition.
+        alongside = esp_of(d) is not None and sectors * SECTOR >= VOLUME_MIN
+        out.append({
+            "device": d["path"],
+            "model": (d.get("model") or "").strip(),
+            "size": int(d["size"]),
+            "removable": bool(d["rm"] or d["hotplug"] or d.get("tran") == "usb"),
+            "systems": systems(d),
+            "free": sectors * SECTOR if alongside else 0,
+        })
+    return out
+
+
+def tpm():
+    return os.path.exists("/sys/class/tpm/tpm0")
+
+
+def image_name():
+    try:
+        return open(IMAGE_FILE).read().strip()
+    except OSError:
+        fail("This USB stick has no copy of MangoOS to install.")
+
+
+def install(device, encrypt):
+    """The automatic layout: the whole disk erased."""
+    if not any(d["device"] == device for d in disks()):
+        fail(f"MangoOS can't be installed on {device}.")
+    if encrypt and not tpm():
+        fail("This computer has no security chip (TPM) to unlock an encrypted disk.")
+    image = image_name()
+    cmd = ["bootc", "install", "to-disk", "--wipe",
+           "--source-imgref", f"containers-storage:{image}",
+           "--target-imgref", image]
+    if encrypt:
+        cmd += ["--block-setup", "tpm2-luks"]
+    cmd.append(device)
+    run_bootc(cmd)
+
+
+def step(command, what):
+    r = subprocess.run(command, capture_output=True, text=True)
+    for line in (r.stdout + r.stderr).splitlines():
+        print(f"log {line}", flush=True)
+    if r.returncode != 0:
+        fail(f"{what} failed:\n" + (r.stderr or r.stdout).strip()[-400:])
+
+
+def install_volume(device):
+    """The person's own layout: only their volume (and their /boot) is
+    formatted again; the EFI partition and everything else stays."""
+    volume = next((v for v in volumes() if v["device"] == device), None)
+    if not volume:
+        fail(f"MangoOS can't be installed on {device}.")
+    image = image_name()
+    print("progress 0.01 Preparing the disk", flush=True)
+    # Formatted again with the file system and name chosen in Disk Utility.
+    for part in [volume["device"]] + ([volume["boot"]] if volume["boot"] else []):
+        info = next(p for d in lsblk() for p in d.get("children") or [] if p["path"] == part)
+        label = ["-L", info["label"]] if info.get("label") else []
+        step(ROOT_FILESYSTEMS[info["fstype"]] + label + [part], f"Formatting {part}")
+    install_into(volume["device"], volume["boot"], volume["esp"], image)
+
+
+def install_into(root, boot, esp, image):
+    """bootc into a volume ready for it, with the EFI partition (used as it
+    is) and a /boot volume, if any."""
+    os.makedirs(TARGET, exist_ok=True)
+    try:
+        step(["mount", root, TARGET], "Mounting the volume")
+        if boot:
+            os.makedirs(f"{TARGET}/boot", exist_ok=True)
+            step(["mount", boot, f"{TARGET}/boot"], "Mounting /boot")
+        os.makedirs(f"{TARGET}/boot/efi", exist_ok=True)
+        step(["mount", esp, f"{TARGET}/boot/efi"], "Mounting the EFI partition")
+        run_bootc(["bootc", "install", "to-filesystem",
+                   "--source-imgref", f"containers-storage:{image}",
+                   "--target-imgref", image, TARGET])
+    finally:
+        subprocess.run(["umount", "-R", TARGET], capture_output=True)
+
+
+def install_alongside(device):
+    """Alongside what's on the disk: a MangoOS volume in its free space
+    (btrfs, as the automatic layout), the EFI partition shared. Nothing
+    already on the disk is changed but the boot loaders' folder for
+    MangoOS on the EFI partition."""
+    disk = next((d for d in disks() if d["device"] == device and d["free"]), None)
+    if not disk:
+        fail(f"{device} has no free space for MangoOS. Make some in Disk Utility first.")
+    esp = esp_of(next(d for d in lsblk() if d["path"] == device))
+    image = image_name()
+    print("progress 0.01 Preparing the disk", flush=True)
+    start, sectors = free_space(device)
+    before = {p["path"] for d in lsblk() if d["path"] == device for p in d.get("children") or []}
+    r = subprocess.run(["sfdisk", "--append", "--no-reread", device],
+                       input=f"start={start}, size={sectors}, type={LINUX_TYPE}, name=MangoOS\n",
+                       capture_output=True, text=True)
+    for line in (r.stdout + r.stderr).splitlines():
+        print(f"log {line}", flush=True)
+    if r.returncode != 0:
+        fail("Making the MangoOS volume failed:\n" + r.stderr.strip()[-400:])
+    step(["partx", "--add", device], "Reading the new volume")
+    step(["udevadm", "settle"], "Reading the new volume")
+    new = [p["path"] for d in lsblk() if d["path"] == device for p in d.get("children") or [] if p["path"] not in before]
+    if len(new) != 1:
+        fail("The new MangoOS volume can't be found.")
+    step(["mkfs.btrfs", "-f", "-L", "MangoOS", new[0]], f"Formatting {new[0]}")
+    install_into(new[0], "", esp["path"], image)
+
+
+def run_bootc(cmd):
+    print("progress 0.01 Preparing the disk", flush=True)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    cancelled = threading.Event()
+
+    def listen():
+        for line in sys.stdin:
+            if line.strip() == "cancel":
+                cancelled.set()
+                os.killpg(p.pid, signal.SIGTERM)
+                return
+    threading.Thread(target=listen, daemon=True).start()
+    reached, stage = 0.01, "Preparing the disk"
+    start = time.monotonic()
+    tail = []
+    for line in p.stdout:
+        line = line.rstrip()
+        tail = (tail + [line])[-20:]
+        print(f"log {line}", flush=True)   # for Recovery's Installer Log
+        for pattern, at, name in STAGES:
+            if re.search(pattern, line) and at > reached:
+                reached, stage = at, name
+        # Copying takes most of the time: creep forward within it.
+        if 0.12 <= reached < 0.9:
+            reached = min(0.88, max(reached, 0.12 + (time.monotonic() - start) / 600 * 0.76))
+        print(f"progress {reached:.3f} {stage}", flush=True)
+    if p.wait() != 0:
+        if cancelled.is_set():
+            fail("cancelled")
+        fail("Installing failed:\n" + "\n".join(tail[-6:]))
+    print("progress 1.000 Done", flush=True)
+    print("done", flush=True)
+
+
+def main():
+    if "--disks" in sys.argv:
+        print(json.dumps({"disks": disks(), "volumes": volumes(), "tpm": tpm()}))
+        return
+    if os.geteuid() != 0:
+        fail("mangoos-install-helper: needs root (run through pkexec)")
+    if not os.path.isdir(LIVE):
+        fail("MangoOS installs only from its Recovery USB stick.")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 1 or not re.fullmatch(r"/dev/[a-z0-9]+", args[0]):
+        fail("usage: mangoos-install-helper DEVICE [--encrypt] | --volume PARTITION | --alongside DISK")
+    if "--volume" in sys.argv:
+        install_volume(args[0])
+    elif "--alongside" in sys.argv:
+        install_alongside(args[0])
+    else:
+        install(args[0], "--encrypt" in sys.argv)
+
+
+if __name__ == "__main__":
+    main()

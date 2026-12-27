@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Id": "MangoOS-GoldenGate",
+        "Name": "Golden Gate",
+        "Description": "MangoOS wallpaper: the Golden Gate Bridge at sunset (photo, free to use)",
+        "Authors": [{ "Name": "MangoOS" }],
+        "License": "Free to use"
+    }
+}

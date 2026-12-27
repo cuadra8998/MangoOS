@@ -1,14 +1,15 @@
 # MangoOS defaults for every user (merged over Bazzite's /etc/xdg/kdeglobals
 # at build time). A user's own ~/.config/kdeglobals still wins.
+# Light, as macOS starts (the Setup Assistant can pick Dark or Auto).
 [KDE]
-LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark
-widgetStyle=MacTahoeDark
+LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.light
+widgetStyle=MacTahoe
 SingleClick=false
 
 [General]
 # Inter Medium: at 13 points it takes the weight macOS's text has (regular
 # Inter looks thin and gray beside it).
-ColorScheme=MacTahoeLiquidKdeDark
+ColorScheme=MacTahoeLiquidKdeLight
 font=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1
 toolBarFont=Inter,10,-1,5,500,0,0,0,0,0,0,0,0,0,0,1

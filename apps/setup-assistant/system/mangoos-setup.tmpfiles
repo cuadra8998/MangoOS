@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+d /var/lib/mangoos 0755 root root -
+d /var/lib/mangoos-setup 0700 mangoos-setup mangoos-setup -

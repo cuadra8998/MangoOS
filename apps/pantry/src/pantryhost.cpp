@@ -11,6 +11,12 @@
 #include <QMimeData>
 #include <QPixmap>
 #include "pantryhost.h"
+#include <QRegion>
+#include <QJsonArray>
+#include <QDBusConnection>
+#include <QDBusPendingReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusMessage>
 #include "../../common/themesound.h"
 #include <KConfig>
 #include <KConfigGroup>
@@ -308,7 +314,7 @@ QVariantList PantryHost::pathParts(const QUrl &url) const
 {
     QVariantList parts;
     const QString hd = macintoshHD().toLocalFile();
-    const QVariantMap disk{{QStringLiteral("name"), tr("Mango HD")}, {QStringLiteral("url"), macintoshHD()}};
+    const QVariantMap disk{{QStringLiteral("name"), tr("MangoOS HD")}, {QStringLiteral("url"), macintoshHD()}};
     if (url.isLocalFile()) {
         QString path = QDir::cleanPath(url.toLocalFile());
         if (path == hd) return {disk};
@@ -332,7 +338,7 @@ QVariantList PantryHost::pathParts(const QUrl &url) const
     QUrl u = url.adjusted(QUrl::StripTrailingSlash);
     while (u.isValid() && !u.isEmpty()) {
         QString name = u.fileName();
-        if (name.isEmpty()) name = u.isLocalFile() ? tr("Mango HD") : (u.scheme() == QLatin1String("trash") ? tr("Trash") : u.toDisplayString());
+        if (name.isEmpty()) name = u.isLocalFile() ? tr("MangoOS HD") : (u.scheme() == QLatin1String("trash") ? tr("Trash") : u.toDisplayString());
         parts.prepend(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("url"), u.isLocalFile() && u.path() == QLatin1String("/") ? macintoshHD() : u}});
         const QUrl up = parentUrl(u);
         if (!up.isValid() || up == u) break;
@@ -687,6 +693,74 @@ void PantryHost::hidePlasmaDesktopIcons() const
                                                           QStringLiteral("org.kde.PlasmaShell.evaluateScript"), script});
 }
 
+void PantryHost::passDesktopWidgets(QWindow *window)
+{
+    m_desktopWindow = window;
+    if (!m_widgetsTimer) {
+        m_widgetsTimer = new QTimer(this);
+        m_widgetsTimer->setSingleShot(true);
+        m_widgetsTimer->setInterval(400);
+        connect(m_widgetsTimer, &QTimer::timeout, this, &PantryHost::readDesktopWidgets);
+        // Plasma saves where its widgets are in its desktop's config, which
+        // KConfig replaces rather than edits: watch the folder.
+        m_widgetsWatcher.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+        connect(&m_widgetsWatcher, &QFileSystemWatcher::directoryChanged, m_widgetsTimer, qOverload<>(&QTimer::start));
+        if (window) {
+            connect(window, &QWindow::widthChanged, m_widgetsTimer, qOverload<>(&QTimer::start));
+            connect(window, &QWindow::heightChanged, m_widgetsTimer, qOverload<>(&QTimer::start));
+            connect(window, &QWindow::visibleChanged, m_widgetsTimer, qOverload<>(&QTimer::start));
+        }
+    }
+    m_widgetsTimer->start();
+}
+
+void PantryHost::readDesktopWidgets()
+{
+    // Plasma's scripting gives each widget's place on the screen; Pantry's
+    // desktop starts below the menu bar (the top panels' height).
+    const QString script = QStringLiteral(
+        "let top = 0; for (const p of panels()) if (p.screen === 0 && p.location === \"top\") top += p.height;"
+        " const out = []; for (const d of desktops()) if (d.screen === 0) for (const w of d.widgets()) {"
+        " const r = w.geometry; out.push([r.x, r.y - top, r.width, r.height]); } print(JSON.stringify(out));");
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+                                                       QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("evaluateScript"));
+    call << script;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        QDBusPendingReply<QString> reply = *w;
+        if (!m_desktopWindow || reply.isError())
+            return;
+        QRegion region(QRect(QPoint(0, 0), m_desktopWindow->size()));
+        const QJsonArray rects = QJsonDocument::fromJson(reply.value().toUtf8()).array();
+        for (const QJsonValue &v : rects) {
+            const QJsonArray r = v.toArray();
+            if (r.size() == 4)
+                region -= QRect(r[0].toInt(), r[1].toInt(), r[2].toInt(), r[3].toInt());
+        }
+        // Tahoe's menu glass owns the window's input mask (it sets it on
+        // every frame): its input-only surfaces leave the widgets to Plasma.
+        QVariantList surfaces;
+        for (const QRect &r : region)
+            surfaces.append(QVariantMap{{QStringLiteral("x"), r.x()}, {QStringLiteral("y"), r.y()},
+                                        {QStringLiteral("width"), r.width()}, {QStringLiteral("height"), r.height()},
+                                        {QStringLiteral("glass"), false}});
+        if (surfaces != m_desktopInputSurfaces) {
+            m_desktopInputSurfaces = surfaces;
+            Q_EMIT desktopInputSurfacesChanged();
+        }
+    });
+}
+
+void PantryHost::editWidgets() const
+{
+    // macOS's "Edit Widgets…": Plasma's edit mode for the desktop widgets.
+    QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+                                                       QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Set"));
+    call << QStringLiteral("org.kde.PlasmaShell") << QStringLiteral("editMode") << QVariant::fromValue(QDBusVariant(true));
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
 void PantryHost::changeWallpaper() const
 {
     // MangoOS System Settings' Wallpaper page, else KDE's.
@@ -766,7 +840,7 @@ void PantryHost::stopOperation(int id) const
 QUrl PantryHost::macintoshHD() const
 {
     // A folder of links standing for the disk's top level, like macOS.
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/mangoos/Macintosh HD");  // (shown as Mango HD; the folder keeps its name so saved places still open)
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/mangoos/Macintosh HD");  // (shown as MangoOS HD; the folder keeps its name so saved places still open)
     QDir().mkpath(base);
     const QString apps = QDir::home().exists(QStringLiteral("Applications")) ? QDir::home().filePath(QStringLiteral("Applications"))
                                                                               : QStringLiteral("/usr/share/applications");

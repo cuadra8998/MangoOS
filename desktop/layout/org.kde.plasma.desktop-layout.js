@@ -9,7 +9,7 @@
 //   capsules, Wi-Fi, Battery, Spotlight, Control Center, privacy dot, clock
 // plus the invisible launcher that opens Launchpad (from the Dock or F4).
 
-var wallpaper = "file:///usr/share/wallpapers/MangoOS-Mango/";
+var wallpaper = "file:///usr/share/wallpapers/MangoOS-GoldenGate/";
 
 function add(panel, type) {
     if (!knownWidgetTypes.includes(type)) {
@@ -117,8 +117,10 @@ for (var screen = 0; screen < screenCount; screen++) {
         clock.currentConfigGroup = ["Appearance"];
         clock.writeConfig("autoFontAndSize", "false");
         clock.writeConfig("fontFamily", "Inter");
-        // Inter at 7 is the size macOS's clock (SF Pro at 10) shows at here.
-        clock.writeConfig("fontSize", 7);
+        // Inter at 9: macOS's clock text is 0.71 of its status icons' height
+        // (measured on macOS 26's menu bar); Inter at 9 gives that here (at 7,
+        // a new account's clock came out 0.59, visibly small).
+        clock.writeConfig("fontSize", 9);
         clock.writeConfig("fontWeight", 500);
         clock.writeConfig("showDate", "true");
         clock.writeConfig("use24hFormat", 1);
@@ -143,5 +145,34 @@ for (var screen = 0; screen < screenCount; screen++) {
         launcher.writeConfig("icon", "view-app-grid");
         launcher.writeConfig("launcherPreset", 1);
         launcher.writeConfig("launcherPosition", 2);
+    }
+}
+
+// Desktop widgets: the ones macOS 26 puts on a new account's desktop, laid
+// out as it does (measured on its first desktop after Setup): small
+// Calendar and Weather side by side at the top left, a medium (wide) Photos
+// under them. macOS sizes widgets in points, whatever the screen: a small
+// one overlaid on its frame is 176 here (11 cells of Plasma's 16 px desktop
+// grid), with one cell between. (The screen size this script sees is the
+// unscaled one, so it can't be worked out from the screen.)
+// The widgets are Tahoe's (liquidglass-kde-widgets, packaged by
+// https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde).
+// (MangoOS, 2026-12-26)
+for (var d = 0; d < desks.length; d++) {
+    if (desks[d].screen !== 0) continue;
+    var gap = 16;
+    var small = 176;
+    var starter = [
+        ["calendar", gap, gap, small, small],
+        ["weather", 2 * gap + small, gap, small, small],
+        ["photos", gap, 2 * gap + small, 2 * small + gap, small]
+    ];
+    for (var w = 0; w < starter.length; w++) {
+        var type = "com.jaxparrow07.macoswidgets." + starter[w][0];
+        if (!knownWidgetTypes.includes(type)) {
+            print("MangoOS layout: widget not installed: " + type);
+            continue;
+        }
+        desks[d].addWidget(type, starter[w][1], starter[w][2], starter[w][3], starter[w][4]);
     }
 }

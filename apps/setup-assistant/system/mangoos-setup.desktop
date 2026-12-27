@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MangoOS Setup Assistant
+Comment=Set up this computer (runs on its own before there are any accounts)
+Exec=/usr/libexec/mangoos-setup-session
+DesktopNames=KDE
+NoDisplay=true

@@ -14,19 +14,19 @@ OFFLINE="$SRC/src/offline"
 
 echo "==> KDE defaults: Tahoe's look, Inter, MangoOS sounds, no splash, Genie"
 # Colours come from the colour scheme's groups in kdeglobals, not its name.
-$MERGE /etc/xdg/kdeglobals /usr/share/color-schemes/MacTahoeLiquidKdeDark.colors "$OURS/defaults/kdeglobals"
+$MERGE /etc/xdg/kdeglobals /usr/share/color-schemes/MacTahoeLiquidKdeLight.colors "$OURS/defaults/kdeglobals"
 for rc in kwinrc ksplashrc kcminputrc plasmarc spectacle.notifyrc; do
     $MERGE "/etc/xdg/$rc" "$OURS/defaults/$rc"
 done
-grep -q '^LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.dark' /etc/xdg/kdeglobals
+grep -q '^LookAndFeelPackage=org.kde.mac-tahoe-liquid-kde.light' /etc/xdg/kdeglobals
 grep -q '^Theme=MangoOS' /etc/xdg/kdeglobals
 if grep -q 'Noto Sans' /etc/xdg/kdeglobals; then echo '!! Bazzite fonts left' >&2; exit 1; fi
 
 echo "==> Lock screen wallpaper and About: MangoOS"
 cat > /tmp/mangoos-lock.rc <<'EOF'
 [Greeter][Wallpaper][org.kde.image][General]
-Image=/usr/share/wallpapers/MangoOS-Mango/
-PreviewImage=/usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg
+Image=/usr/share/wallpapers/MangoOS-GoldenGate/
+PreviewImage=/usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg
 EOF
 $MERGE /etc/xdg/kscreenlockerrc /tmp/mangoos-lock.rc
 cat > /tmp/mangoos-about.rc <<'EOF'

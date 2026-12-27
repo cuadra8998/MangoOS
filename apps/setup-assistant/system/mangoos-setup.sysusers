@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Setup Assistant's own user: the login manager logs it in, without a
+# password, only while the computer has no accounts (mangoos-setup-check).
+u mangoos-setup - "MangoOS Setup Assistant" /var/lib/mangoos-setup /bin/bash

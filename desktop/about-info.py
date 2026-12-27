@@ -118,9 +118,9 @@ def main() -> None:
     info["laptop"] = read(DMI / "chassis_type") in LAPTOP_CHASSIS
     info["processor"] = processor(info)
     info["graphics"] = dedupe_words(info.get("graphics", ""))
-    # As on macOS (its "Macintosh HD"): the startup disk is "Mango HD" (as in Pantry and
+    # As on macOS (its "Macintosh HD"): the startup disk is "MangoOS HD" (as in Pantry and
     # Storage), and the OS row is the name with its own version.
-    info["disk_name"] = "Mango HD" if image == "MangoOS" else disk_name(os_name)
+    info["disk_name"] = "MangoOS HD" if image == "MangoOS" else disk_name(os_name)
     info["os_label"] = image
     own = read(Path("/usr/share/mangoos/version")).strip()
     if image == "MangoOS":

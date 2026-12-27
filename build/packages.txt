@@ -53,6 +53,7 @@ qt6-qtbase-devel
 qt6-qtbase-private-devel
 qt6-qtdeclarative
 qt6-qtdeclarative-devel
+qt6-qtshadertools
 qt6-qtsvg
 qt6-qttools
 qt6-qttools-devel

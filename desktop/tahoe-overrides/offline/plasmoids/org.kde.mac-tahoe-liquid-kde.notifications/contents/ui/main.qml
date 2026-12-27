@@ -79,9 +79,15 @@ PlasmoidItem {
         // moves the finished window, glass and all (mangoos-open), so nothing
         // here is laid out again while it moves.
         function dismiss() { center.active = false; }
+        // MangoOS: one menu bar panel open at a time, as on macOS. Opening
+        // Notification Center closes Wi-Fi, Battery, Control Center or the
+        // calendar, and opening one of those closes it (Tahoe's
+        // claimPanelPopup hides the panel open before; it's gone for good).
+        onVisibleChanged: if (!visible) dismiss()
         onWidthChanged: root.place(popup)
         Component.onCompleted: {
             root.place(popup);
+            glass.claimPanelPopup();
             visible = true;
             NotificationPopups.markSeen(); requestActivate(); history.forceActiveFocus();
         }

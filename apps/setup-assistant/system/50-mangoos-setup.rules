@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Setup Assistant (as the mangoos-setup user, in its own session at the
+// computer) may run its helper without a password. The helper itself
+// refuses once the computer is set up.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.mangoos.setup.helper" && subject.user == "mangoos-setup" && subject.local && subject.active)
+        return polkit.Result.YES;
+});

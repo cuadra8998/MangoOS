@@ -9,7 +9,9 @@ class KJob;
 #include <QFileSystemWatcher>
 #include <QSettings>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
+#include <QWindow>
 #include <QVariant>
 
 class PantryHost : public QObject
@@ -20,6 +22,8 @@ class PantryHost : public QObject
     // Copies, moves and trashing in progress, for Pantry's progress window:
     // [{id, title, detail, percent}]
     Q_PROPERTY(QVariantList operations READ operations NOTIFY operationsChanged)
+    // The desktop window's clickable areas: all of it but Plasma's widgets.
+    Q_PROPERTY(QVariantList desktopInputSurfaces READ desktopInputSurfaces NOTIFY desktopInputSurfacesChanged)
 public:
     explicit PantryHost(const QUrl &start, QObject *parent = nullptr);
     QUrl home() const;
@@ -94,6 +98,12 @@ public:
     // The desktop belongs to Pantry: Plasma's own desktop icons go away.
     Q_INVOKABLE void hidePlasmaDesktopIcons() const;
     Q_INVOKABLE void changeWallpaper() const;
+    // Plasma's desktop widgets sit under Pantry's desktop layer: leave their
+    // areas of that window to them (its input region), so they can be
+    // clicked, dragged and right-clicked. Kept up to date as they change.
+    Q_INVOKABLE void passDesktopWidgets(QWindow *window);
+    Q_INVOKABLE void editWidgets() const;
+    QVariantList desktopInputSurfaces() const { return m_desktopInputSurfaces; }
     // Macintosh HD as on macOS: Applications, Library, System and Users.
     Q_INVOKABLE QUrl macintoshHD() const;
     // Small JSON documents in ~/.config/mangoos (e.g. the desktop layout).
@@ -107,6 +117,7 @@ public:
     Q_INVOKABLE QVariantList pathParts(const QUrl &url) const;
     Q_INVOKABLE QString itemsAvailable(const QUrl &dir, int count) const;
 Q_SIGNALS:
+    void desktopInputSurfacesChanged();
     void tagsChanged() const;
     void measured(const QUrl &url, qint64 bytes, qint64 items);
     void settingsChanged();
@@ -120,6 +131,11 @@ private:
     QFileSystemWatcher m_watcher;
     QFileSystemWatcher m_appearanceWatcher;
     QFileSystemWatcher m_accentWatcher;
+    QFileSystemWatcher m_widgetsWatcher;
+    QPointer<QWindow> m_desktopWindow;
+    QTimer *m_widgetsTimer = nullptr;
+    QVariantList m_desktopInputSurfaces;
+    void readDesktopWidgets();
     QList<QPointer<QAction>> m_fileActions;
 public:
     struct Operation { int id; QPointer<KJob> job; QString verb; QString name; QString destination; int count; qint64 started; };

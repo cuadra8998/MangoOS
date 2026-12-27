@@ -8,8 +8,9 @@
 # The MangoOS Dock gives new users its default apps. What's left needs the
 # user's own session:
 #
-#   1. Tahoe's theme switcher: light/dark following the time of day, glass,
-#      Kvantum and GTK
+#   1. Tahoe's theme switcher: light, dark or following the time of day (as
+#      picked in the Setup Assistant; light otherwise), glass, Kvantum
+#      and GTK
 #   2. macOS app names, text rendering, Pantry as the file manager
 #   3. Pantry restarted, so its menus go to the menu bar
 #
@@ -45,20 +46,29 @@ done
 has_bar='print(panels().some(p => p.widgets().some(w => w.type === "org.kde.mac.tahoe.liquid.globalmenu")))'
 if [[ "$("$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$has_bar")" != "true" ]]; then
     echo "-> No MangoOS menu bar yet: applying MangoOS's layout"
-    plasma-apply-lookandfeel --apply org.kde.mac-tahoe-liquid-kde.dark --resetLayout
+    plasma-apply-lookandfeel --apply org.kde.mac-tahoe-liquid-kde.light --resetLayout
     sleep 3
 fi
-# The clock's font is Medium, as macOS's. Plasma's update scripts run on a
-# new account after the layout and turn that weight (500) into Regular.
+# The clock's font is Medium, as macOS's, at 9 (see the layout). Plasma's
+# update scripts run on a new account after the layout and turn that weight
+# (500) into Regular.
 clock='for (const p of panels()) for (const w of p.widgets()) if (w.type === "org.kde.plasma.digitalclock") {
-    w.currentConfigGroup = ["Appearance"]; w.writeConfig("fontWeight", 500); w.writeConfig("fontSize", 7); w.reloadConfig(); }'
+    w.currentConfigGroup = ["Appearance"]; w.writeConfig("fontWeight", 500); w.writeConfig("fontSize", 9); w.reloadConfig(); }'
 "$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$clock" >/dev/null || true
 
 # A Plasma dock left over from Tahoe hands its apps to the MangoOS Dock.
 bash "$OURS/dock-handover.sh" || true
 
-echo "-> Theme switcher (light/dark follows the time of day)"
-mac-tahoe-theme-switch auto install || echo "   theme switcher reported a problem"
+# What the person chose in the Setup Assistant (on a fresh install).
+CHOICES="${XDG_CONFIG_HOME:-$HOME/.config}/mangoos/setup-choices.json"
+choice() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$CHOICES" "$1" 2>/dev/null; }
+look=light   # as macOS starts; Setup can choose dark or auto
+if [[ -f "$CHOICES" ]]; then
+    case "$(choice appearance)" in light|dark|auto) look=$(choice appearance) ;; esac
+fi
+
+echo "-> Theme switcher ($look; auto follows the time of day)"
+mac-tahoe-theme-switch "$look" install || echo "   theme switcher reported a problem"
 
 echo "-> App names, text rendering, Pantry as the file manager"
 bash "$OURS/rename-apps.sh" || true
@@ -74,6 +84,15 @@ if pgrep -f -x '(/usr/bin/)?mangoos-pantry( .*)?' >/dev/null; then
     sleep 1
 fi
 setsid mangoos-pantry --desktop >/dev/null 2>&1 < /dev/null &
+
+# Online accounts picked in the Setup Assistant: open where they're added.
+if [[ -f "$CHOICES" ]]; then
+    if [[ "$(choice onlineAccounts)" != "[]" && -n "$(choice onlineAccounts)" ]]; then
+        echo "-> Online Accounts"
+        setsid systemsettings kcm_kaccounts >/dev/null 2>&1 < /dev/null &
+    fi
+    rm -f "$CHOICES"
+fi
 
 touch "$MARK"
 echo "== done: $(date)"

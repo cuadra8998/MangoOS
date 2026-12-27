@@ -1,0 +1,263 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS Setup Assistant's helper: the part that needs root. Only the
+# setup session's user (mangoos-setup) may run it (polkit, no password),
+# and only while the computer is waiting to be set up.
+#
+#   mangoos-setup-helper            make the account and apply the choices
+#                                   (JSON on standard input, password too)
+#   mangoos-setup-helper --start    end the setup session; the login manager
+#                                   then logs the new account in, once (or
+#                                   every time, with "Log in automatically")
+#   mangoos-setup-helper --handover (run by --start, through systemd)
+#   mangoos-setup-helper --dry-run  check and print what would be done
+#                                   (any user; changes nothing)
+import grp
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+STATE = "/var/lib/mangoos"
+PENDING = f"{STATE}/setup-pending"      # mangoos-setup-check: no accounts yet
+DONE = f"{STATE}/setup-done"
+NEW_USER = f"{STATE}/setup-user"        # who --start logs in
+DM_CONF = "/etc/plasmalogin.conf.d"
+SETUP_LOGIN = f"{DM_CONF}/90-mangoos-setup.conf"
+AUTOLOGIN = f"{DM_CONF}/80-mangoos-autologin.conf"
+AVATAR_DIRS = ("/usr/share/plasma/avatars/", "/var/lib/mangoos-setup/")
+DRY = "--dry-run" in sys.argv
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def run(*cmd, stdin=None):
+    if DRY:
+        print("would run:", " ".join(cmd))
+        return
+    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True)
+    if r.returncode != 0:
+        fail(f"{cmd[0]} failed: {r.stderr.strip() or r.returncode}")
+
+
+def soft(*cmd):
+    """A step that may fail without spoiling the setup (it's logged)."""
+    if DRY:
+        print("would run:", " ".join(cmd))
+        return
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"mangoos-setup-helper: {cmd[0]}: {r.stderr.strip()}", file=sys.stderr)
+
+
+def write(path, text, mode=0o644):
+    if DRY:
+        print(f"would write {path}:\n  " + text.strip().replace("\n", "\n  "))
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def kconfig(path, group, key, value):
+    """A KDE setting in a new account's config file (before it first logs in)."""
+    run("kwriteconfig6", "--file", path, "--group", group, "--key", key, str(value))
+
+
+def check(choices):
+    """Everything from the Setup Assistant, checked before anything is done."""
+    def text(key, pattern, required=True):
+        v = choices.get(key, "")
+        if not isinstance(v, str) or (required and not v) or (v and not re.fullmatch(pattern, v)):
+            fail(f"Setup: invalid {key}")
+        return v
+
+    user = text("accountName", r"[a-z_][a-z0-9_-]{0,31}")
+    try:
+        pwd.getpwnam(user)
+        fail(f"An account named {user} already exists.")
+    except KeyError:
+        pass
+    if user in ("root", "mangoos-setup", "wheel", "admin", "nobody"):
+        fail(f"The account name {user} is reserved.")
+    full = choices.get("fullName", "")
+    if not isinstance(full, str) or not full.strip() or len(full) > 128 or re.search(r"[:\n\r,]", full):
+        fail("Setup: invalid full name")
+    password = choices.get("password", "")
+    if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+        fail("Setup: invalid password")
+    hint = choices.get("hint", "")
+    if not isinstance(hint, str) or len(hint) > 200 or "\n" in hint:
+        fail("Setup: invalid password hint")
+    lang = text("language", r"[a-z]{2,3}(_[A-Z]{2})?(@[a-z]+)?")
+    region = text("region", r"[A-Z]{2}", required=False)
+    zone = text("timeZone", r"[A-Za-z_]+(/[A-Za-z0-9_+-]+)*")
+    if not os.path.isfile(f"/usr/share/zoneinfo/{zone}"):
+        fail(f"Setup: unknown time zone {zone}")
+    kb = choices.get("keyboard") or {}
+    layout, variant = kb.get("layout", "us"), kb.get("variant", "")
+    if not re.fullmatch(r"[a-z]{2,12}", layout or "") or not re.fullmatch(r"[A-Za-z0-9_-]*", variant or ""):
+        fail("Setup: invalid keyboard")
+    avatar = choices.get("avatar", "")
+    if avatar.startswith("file://"):
+        avatar = avatar[7:]
+    avatar = os.path.realpath(avatar) if avatar else ""
+    if avatar and not (avatar.startswith(AVATAR_DIRS) and os.path.isfile(avatar)):
+        fail("Setup: invalid account picture")
+    appearance = choices.get("appearance", "light")
+    if appearance not in ("light", "dark", "auto"):
+        fail("Setup: invalid appearance")
+    a11y = choices.get("accessibility") or {}
+    if not isinstance(a11y, dict):
+        fail("Setup: invalid accessibility settings")
+    online = [p for p in choices.get("onlineAccounts") or [] if p in ("google", "nextcloud", "owncloud")]
+    return dict(user=user, full=full.strip(), password=password, hint=hint, lang=lang, region=region,
+                zone=zone, layout=layout, variant=variant or "", avatar=avatar, appearance=appearance,
+                a11y={k: a11y.get(k) is True for k in ("screenReader", "zoom", "stickyKeys", "visualBell", "reduceMotion")},
+                location=choices.get("location") is True, feedback=choices.get("feedback") is True,
+                autoUpdate=choices.get("autoUpdate", True) is not False,
+                autoLogin=choices.get("autoLogin") is True, online=online)
+
+
+def locale_name(lang, region):
+    """xx_YY.UTF-8, falling back to en_US where the language isn't installed."""
+    name = lang if "_" in lang else f"{lang}_{region or lang.upper()}"
+    have = subprocess.run(["localectl", "list-locales"], capture_output=True, text=True).stdout.split()
+    for candidate in (f"{name}.UTF-8", f"{lang}.UTF-8"):
+        if candidate in have:
+            return candidate
+    return "en_US.UTF-8" if "en_US.UTF-8" in have else "C.UTF-8"
+
+
+def apply(c):
+    user = c["user"]
+    # The account: an administrator, as macOS's first account.
+    run("useradd", "--create-home", "--user-group", "--groups", "wheel", "--shell", "/bin/bash",
+        "--comment", c["full"], user)
+    run("chpasswd", stdin=f"{user}:{c['password']}\n")
+    home = pwd.getpwnam(user).pw_dir if not DRY else f"/home/{user}"
+    uid, gid = (pwd.getpwnam(user).pw_uid, grp.getgrnam(user).gr_gid) if not DRY else (1000, 1000)
+
+    # Its picture and password hint (the login screen reads both here).
+    icon = f"/var/lib/AccountsService/icons/{user}"
+    if c["avatar"]:
+        if DRY:
+            print(f"would copy {c['avatar']} to {icon}")
+        else:
+            os.makedirs(os.path.dirname(icon), exist_ok=True)
+            shutil.copyfile(c["avatar"], icon)
+            os.chmod(icon, 0o644)
+    loc = locale_name(c["lang"], c["region"])
+    write(f"/var/lib/AccountsService/users/{user}",
+          "[User]\n"
+          f"Language={loc}\n"
+          "Session=plasma\nXSession=plasma\nSystemAccount=false\n"
+          + (f"Icon={icon}\n" if c["avatar"] else "")
+          + (f"PasswordHint={c['hint']}\n" if c["hint"] else ""), 0o600)
+
+    # The computer: language, keyboard, time zone, network time.
+    soft("localectl", "set-locale", f"LANG={loc}")
+    soft("localectl", "set-x11-keymap", c["layout"], "pc105", c["variant"])
+    run("timedatectl", "set-timezone", c["zone"])
+    soft("timedatectl", "set-ntp", "true")
+    soft("systemctl", "enable" if c["autoUpdate"] else "disable", "uupd.timer")
+
+    # The account's own settings, ready before its first login.
+    cfg = f"{home}/.config"
+    kconfig(f"{cfg}/plasma-localerc", "Formats", "LANG", loc)
+    kconfig(f"{cfg}/plasma-localerc", "Translations", "LANGUAGE", c["lang"])
+    kconfig(f"{cfg}/kxkbrc", "Layout", "Use", "true")
+    kconfig(f"{cfg}/kxkbrc", "Layout", "LayoutList", c["layout"])
+    kconfig(f"{cfg}/kxkbrc", "Layout", "VariantList", c["variant"])
+    a = c["a11y"]
+    if a["screenReader"]:
+        kconfig(f"{cfg}/kaccessrc", "ScreenReader", "Enabled", "true")
+    if a["stickyKeys"]:
+        kconfig(f"{cfg}/kaccessrc", "Keyboard", "StickyKeys", "true")
+    if a["visualBell"]:
+        kconfig(f"{cfg}/kaccessrc", "Bell", "VisibleBell", "true")
+        kconfig(f"{cfg}/kaccessrc", "Bell", "SystemBell", "false")
+    if a["zoom"]:
+        kconfig(f"{cfg}/kwinrc", "Plugins", "zoomEnabled", "true")
+    if a["reduceMotion"]:
+        kconfig(f"{cfg}/kdeglobals", "KDE", "AnimationDurationFactor", "0")
+    kconfig(f"{cfg}/PlasmaUserFeedback", "Global", "FeedbackLevel", 16 if c["feedback"] else 0)
+    # What first login applies in the session (mangoos-first-login).
+    write(f"{cfg}/mangoos/setup-choices.json", json.dumps({
+        "appearance": c["appearance"], "location": c["location"], "onlineAccounts": c["online"],
+    }, indent=1) + "\n")
+    if not DRY:
+        for root, dirs, files in os.walk(cfg):
+            for p in [root] + [os.path.join(root, f) for f in files]:
+                os.lchown(p, uid, gid)
+
+    # Done: no more setting up; --start logs this account in.
+    write(NEW_USER, json.dumps({"user": user, "autoLogin": c["autoLogin"]}) + "\n", 0o600)
+    if not DRY:
+        open(DONE, "w").close()
+        if os.path.exists(PENDING):
+            os.remove(PENDING)
+
+
+def start():
+    """End the setup session: the login manager logs the new account in."""
+    try:
+        with open(NEW_USER) as f:
+            info = json.load(f)
+        user = info["user"]
+        pwd.getpwnam(user)
+    except (OSError, ValueError, KeyError):
+        fail("Setup: no new account to log in")
+    conf = f"[Autologin]\nUser={user}\nSession=plasma.desktop\nRelogin=false\n"
+    write(AUTOLOGIN if info.get("autoLogin") else SETUP_LOGIN, conf)
+    if info.get("autoLogin") and os.path.exists(SETUP_LOGIN):
+        os.remove(SETUP_LOGIN)
+    # The login manager restarts (ending this session) from outside it.
+    run("systemd-run", "--unit=mangoos-setup-handover", "--on-active=1", "--collect",
+        "/usr/libexec/mangoos-setup-helper", "--handover")
+
+
+def handover():
+    with open(NEW_USER) as f:
+        info = json.load(f)
+    subprocess.run(["systemctl", "restart", "plasmalogin.service"])
+    # Once the new account is in, the one-time login goes away.
+    time.sleep(20)
+    if not info.get("autoLogin") and os.path.exists(SETUP_LOGIN):
+        os.remove(SETUP_LOGIN)
+    os.remove(NEW_USER)
+
+
+def main():
+    if "--handover" in sys.argv:
+        handover()
+        return
+    if not DRY:
+        if os.geteuid() != 0:
+            fail("mangoos-setup-helper: needs root (run through pkexec)")
+        caller = os.environ.get("PKEXEC_UID")
+        if caller is not None and pwd.getpwuid(int(caller)).pw_name != "mangoos-setup":
+            fail("mangoos-setup-helper: only the Setup Assistant may run this")
+    if "--start" in sys.argv:
+        start()
+        return
+    if not DRY and not os.path.exists(PENDING):
+        fail("This computer is already set up.")
+    data = sys.stdin.read(65536)
+    try:
+        choices = json.loads(data)
+    except ValueError:
+        fail("Setup: the choices couldn't be read")
+    apply(check(choices))
+
+
+if __name__ == "__main__":
+    main()

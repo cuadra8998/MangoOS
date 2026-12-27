@@ -128,7 +128,7 @@ systemctl enable mangoos-flatpak-preinstall.service
 echo "==> MultiDrop: AirDrop, Quick Share and LocalSend for Finder's AirDrop"
 bash "$HERE/multidrop.sh"
 
-for app in dock system-settings pantry system-information auth-dialog alert tiling-menu; do
+for app in dock system-settings pantry system-information auth-dialog alert tiling-menu setup-assistant location; do
     echo "==> Building MangoOS ${app}"
     cmake -S "$HERE/apps/${app}" -B "/tmp/mangoos-${app}-build" \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
@@ -137,8 +137,15 @@ for app in dock system-settings pantry system-information auth-dialog alert tili
 done
 test -x /usr/bin/mangoos-dock && test -x /usr/bin/mangoos-system-settings && test -x /usr/bin/mangoos-pantry
 test -x /usr/bin/mangoos-system-information && test -x /usr/libexec/mangoos/system-information-data
+test -x /usr/libexec/mangoos-location-agent && test -f /etc/geoclue/conf.d/90-mangoos-location-agent.conf && test -f /etc/xdg/autostart/mangoos-location-agent.desktop && test -f /usr/share/dbus-1/services/org.mangoos.LocationAgent.service
 test -f /etc/xdg/autostart/org.mangoos.Dock.desktop && test -f /etc/xdg/autostart/mangoos-pantry.desktop
 test -f /usr/lib64/mangoos/libmangoos-auth-dialog.so && test -f /usr/lib/systemd/user/plasma-polkit-agent.service.d/mangoos-auth-dialog.conf
+# The Setup Assistant: on a computer with no accounts (a fresh install), the
+# login manager starts it in its own session before anyone logs in.
+test -x /usr/libexec/mangoos-setup-assistant && test -x /usr/libexec/mangoos-setup-helper
+test -f /usr/share/wayland-sessions/mangoos-setup.desktop && test -f /usr/lib/sysusers.d/mangoos-setup.conf
+test -f /usr/share/polkit-1/rules.d/50-mangoos-setup.rules
+systemctl enable mangoos-setup-check.service
 # The green-button menu: the menu app (started over DBus) and the layouts.
 test -x /usr/libexec/mangoos-tiling-menu && test -f /usr/share/dbus-1/services/org.mangoos.TilingMenu.service
 test -f /usr/share/kwin/scripts/mangoos_tiling/contents/code/main.js
@@ -165,6 +172,9 @@ test -f /usr/share/plasma/plasmoids/org.mangoos.privacy/metadata.json
 # script once per user); new accounts get them from the layout.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-privacy-indicators.js
+# And existing desktops get the starter widgets (macOS's Calendar, Weather, Photos).
+install -m644 /usr/share/mangoos/layout/updates/mangoos-desktop-widgets.js \
+    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-desktop-widgets.js
 # Spotlight's menu-bar button is Tahoe's PanelButton: give it its own copy
 # (Control Center may be installed elsewhere, per user).
 CC_UI="$SRC/src/offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui"
@@ -199,10 +209,10 @@ python3 "$HERE/login-greeter.py"
 sed -i '/^\[Service\]/a Environment=QML_IMPORT_PATH=/usr/share/mangoos/login-qml' /usr/lib/systemd/user/plasma-login.service
 grep -qx 'Environment=QML_IMPORT_PATH=/usr/share/mangoos/login-qml' /usr/lib/systemd/user/plasma-login.service
 test -f /usr/share/mangoos/login-qml/org/kde/breeze/components/MangoClock.qml
-# Its wallpaper: MangoOS's Mango by default, then the lock screen's (synced
+# Its wallpaper: MangoOS's Golden Gate by default, then the lock screen's (synced
 # from each user's session; no password for the person at the computer).
-sed -i 's|^Image=.*|Image=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|; s|^PreviewImage=.*|PreviewImage=file:///usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg|' /usr/lib/plasmalogin/defaults.conf
-grep -q MangoOS-Mango /usr/lib/plasmalogin/defaults.conf
+sed -i 's|^Image=.*|Image=file:///usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg|; s|^PreviewImage=.*|PreviewImage=file:///usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg|' /usr/lib/plasmalogin/defaults.conf
+grep -q MangoOS-GoldenGate /usr/lib/plasmalogin/defaults.conf
 install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper /usr/libexec/mangoos-login-wallpaper
 install -m755 /usr/share/mangoos/login/mangoos-login-wallpaper-sync /usr/libexec/mangoos-login-wallpaper-sync
 install -Dm644 /usr/share/mangoos/login/org.mangoos.login-wallpaper.policy /usr/share/polkit-1/actions/org.mangoos.login-wallpaper.policy
@@ -238,6 +248,9 @@ install -Dm644 /usr/share/mangoos/mangoos-first-login.desktop /etc/xdg/autostart
 
 echo "==> Free fonts, wallpapers and sounds; no Apple files"
 bash "$HERE/free-assets.sh" "$SRC"
+
+echo "==> Tahoe's desktop widgets for everyone, without Apple's fonts"
+python3 "$HERE/desktop-widgets.py" "$SRC"
 
 echo "==> MangoOS for new users from the first frame"
 bash "$HERE/new-user-defaults.sh" "$SRC"

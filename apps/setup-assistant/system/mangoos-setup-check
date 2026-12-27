@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS: start the Setup Assistant on a computer with no accounts (a fresh
+# install), as macOS does. Runs at boot, before the login manager. A
+# computer that has an account (any updated install) is marked set up and
+# never sees it.
+set -eu
+STATE=/var/lib/mangoos
+CONF=/etc/plasmalogin.conf.d/90-mangoos-setup.conf
+mkdir -p "$STATE" /etc/plasmalogin.conf.d
+
+# People's accounts: UIDs from 1000 with a login shell.
+people=$(awk -F: '$3 >= 1000 && $3 < 60000 && $1 != "mangoos-setup" && $7 !~ /(nologin|false)$/ { print $1 }' /etc/passwd)
+if [ -n "$people" ]; then
+    touch "$STATE/setup-done"
+    rm -f "$STATE/setup-pending"
+    # The setup session's login, if it's still there (setup just finished,
+    # or was left over): only the one-time login of the new account stays.
+    if [ -f "$CONF" ] && grep -q '^User=mangoos-setup$' "$CONF"; then rm -f "$CONF"; fi
+    exit 0
+fi
+echo "MangoOS: no accounts yet; starting the Setup Assistant"
+touch "$STATE/setup-pending"
+rm -f "$STATE/setup-done"
+cat > "$CONF" <<'CONF'
+# MangoOS: the Setup Assistant runs until there's an account
+# (mangoos-setup-check writes this at boot and removes it afterwards).
+[Autologin]
+User=mangoos-setup
+Session=mangoos-setup.desktop
+Relogin=true
+CONF

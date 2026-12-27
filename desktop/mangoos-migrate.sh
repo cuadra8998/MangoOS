@@ -192,6 +192,28 @@ _mangoos_account() {
 _mangoos_account
 unset -f _mangoos_account
 
+# Steam and Bazaar (as the App Store) joined MangoOS's default Dock: Docks
+# set up before get them once, before System Settings, unless already there
+# (or taken off since: this runs only once). The rest of the Dock stays.
+_mangoos_dock_apps() {
+    dock="${XDG_DATA_HOME:-$HOME/.local/share}/mangoos/dock-apps"
+    mark="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/dock-steam-bazaar"
+    [ -e "$mark" ] && return
+    if [ -f "$dock" ]; then
+        for app in steam.desktop io.github.kolunmi.Bazaar.desktop; do
+            grep -qx "applications:$app" "$dock" && continue
+            if grep -qx 'applications:org.mangoos.SystemSettings.desktop' "$dock"; then
+                sed -i "/^applications:org\.mangoos\.SystemSettings\.desktop\$/i applications:$app" "$dock"
+            else
+                echo "applications:$app" >> "$dock"
+            fi
+        done
+    fi
+    mkdir -p "$(dirname "$mark")" && touch "$mark"
+}
+_mangoos_dock_apps
+unset -f _mangoos_dock_apps
+
 # System Information draws its own 16-point corners (macOS's for a window
 # with no toolbar): accounts made before it get it added to the windows
 # Rounded Corners leaves alone. Whatever else is on that list stays.

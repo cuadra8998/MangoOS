@@ -23,7 +23,8 @@ Item {
     property string message
     property string checkText
     property bool checked: false
-    // [{text, primary: bool, group: bool (a gap before it)}]
+    // [{text, primary: bool, destructive: bool (red: erasing, deleting),
+    //   group: bool (a gap before it)}]
     property var buttons: []
     property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     readonly property color ink: dark ? "#ffffff" : "#000000"
@@ -193,13 +194,15 @@ Item {
                     contentItem: Text {
                         text: pill.text
                         font: pill.font
-                        color: slot.modelData.primary ? "white" : alert.ink
+                        color: slot.modelData.primary || slot.modelData.destructive ? "white" : alert.ink
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
                         radius: height / 2
-                        color: slot.modelData.primary ? alert.accent
+                        // macOS's system red for a destructive action.
+                        color: slot.modelData.destructive ? (alert.dark ? "#ff453a" : "#ff3b30")
+                            : slot.modelData.primary ? alert.accent
                             : (alert.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06))
                         Rectangle {
                             anchors.fill: parent

@@ -1,11 +1,15 @@
-# MangoOS's default Dock for new users (Pantry and Launchpad always come
-# first). Apps that aren't installed are skipped until they are.
+# MangoOS's default Dock for new users, in macOS's order with MangoOS's
+# apps in macOS's places (Pantry and Launchpad always come first). Apps that
+# aren't installed are skipped until they are.
+#   Finder, Launchpad, Safari, Messages, Photos, TV, Games, App Store,
+#   iPhone Mirroring, System Settings
 preferred://filemanager
 applications:org.mangoos.Launchpad.desktop
 applications:org.mozilla.firefox.desktop
 applications:app.openbubbles.OpenBubbles.desktop
 applications:org.kde.gwenview.desktop
 applications:org.kde.haruna.desktop
-applications:io.github.kolunmi.Bazaar.desktop
 applications:steam.desktop
+applications:io.github.kolunmi.Bazaar.desktop
+applications:org.kde.kdeconnect.app.desktop
 applications:org.mangoos.SystemSettings.desktop

@@ -22,6 +22,7 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.private.volume as PA
 import org.kde.pipewire.monitor as Monitor
@@ -108,6 +109,25 @@ PlasmoidItem {
         });
     }
     Timer { interval: 1500; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.checkSharing() }
+
+    // Location: GeoClue (the system's location service) says while any app
+    // is using the location. Asked only while it runs, so this never starts it.
+    property bool locationOn: false
+    function checkLocation(): void {
+        const owner = DBus.SystemBus.asyncCall({service: "org.freedesktop.DBus", path: "/org/freedesktop/DBus",
+            iface: "org.freedesktop.DBus", member: "NameHasOwner", arguments: ["org.freedesktop.GeoClue2"], signature: "(s)"});
+        owner.finished.connect(() => {
+            if (owner.isError || !owner.value) { locationOn = false; return; }
+            const use = DBus.SystemBus.asyncCall({service: "org.freedesktop.GeoClue2", path: "/org/freedesktop/GeoClue2/Manager",
+                iface: "org.freedesktop.DBus.Properties", member: "Get",
+                arguments: ["org.freedesktop.GeoClue2.Manager", "InUse"], signature: "(ss)"});
+            use.finished.connect(() => {
+                const v = use.isError ? false : (use.value && use.value.value !== undefined ? use.value.value : use.value);
+                locationOn = v === true;
+            });
+        });
+    }
+    Timer { interval: 2000; running: root.dotPart; repeat: true; triggeredOnStart: true; onTriggered: root.checkLocation() }
 
     // ---- Look ----
     readonly property color orange: Qt.rgba(243 / 255, 147 / 255, 6 / 255, 1)
@@ -207,10 +227,19 @@ PlasmoidItem {
             // that space. The item stands in for the bar's 1 pt spacer before
             // the clock and grows 2.7 pt while the dot shows (the rest of
             // macOS's room for it is already there).
+            // macOS 13.3 and later: the location arrow, also just after
+            // Control Center's symbol, while an app uses the location (Apple's
+            // "Control access to the location of your Mac"); after the dot when
+            // both show. About 8 pt, the bar's own ink.
             readonly property bool on: root.cameraOn || root.micOn
             property real reveal: on ? 1 : 0
             Behavior on reveal { SpringAnimation { spring: 4.5; damping: 0.3; epsilon: 0.005 } }
-            implicitWidth: 1 + 2.7 * Math.max(0, reveal)
+            property real arrowReveal: root.locationOn ? 1 : 0
+            Behavior on arrowReveal { SpringAnimation { spring: 4.5; damping: 0.3; epsilon: 0.005 } }
+            readonly property real arrowX: 5.7 - 8.83 - 4 + (on ? 3.7 + 3.3 : 0)
+            // The room before the clock grows by what the dot or arrow needs
+            // (as for the dot: 2.7 pt after it).
+            implicitWidth: Math.max(1 + 2.7 * Math.max(0, reveal), 1 + (arrowX + 8 + 2.7) * Math.max(0, arrowReveal))
             Layout.minimumWidth: implicitWidth
             Layout.preferredWidth: implicitWidth
             Layout.maximumWidth: implicitWidth
@@ -224,6 +253,30 @@ PlasmoidItem {
                 radius: width / 2
                 color: root.cameraOn ? root.green : root.orange
                 opacity: Math.min(1, parent.reveal)
+            }
+            // A navigation arrow pointing up and to the right, in the bar's ink.
+            // Panel Colorizer sets "color" on what it recolours in the bar.
+            Canvas {
+                visible: parent.arrowReveal > 0.01
+                anchors.verticalCenter: parent.verticalCenter
+                x: parent.arrowX
+                width: 8
+                height: 8
+                opacity: Math.min(1, parent.arrowReveal)
+                property color color: Kirigami.Theme.textColor
+                onColorChanged: requestPaint()
+                onPaint: {
+                    const c = getContext("2d");
+                    c.reset();
+                    c.fillStyle = color;
+                    c.beginPath();
+                    c.moveTo(8, 0);          // tip
+                    c.lineTo(3.6, 8);        // down the right side
+                    c.lineTo(3.3, 4.7);      // notch
+                    c.lineTo(0, 4.4);        // out to the left
+                    c.closePath();
+                    c.fill();
+                }
             }
         }
     }

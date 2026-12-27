@@ -1,0 +1,5 @@
+# MangoOS Location Services: started on demand when a widget asks before
+# the login's autostart has run it.
+[D-BUS Service]
+Name=org.mangoos.LocationAgent
+Exec=/usr/libexec/mangoos-location-agent

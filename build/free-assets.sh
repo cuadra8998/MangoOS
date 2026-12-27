@@ -4,8 +4,9 @@
 # runs from it):
 #   - fonts: Inter (rsms-inter-fonts, installed with the packages) stands in
 #     for SF Pro, and Adwaita Mono for SF Mono, by name (fontconfig)
-#   - wallpapers: MangoOS's own four, plus Tahoe's free ones; Mango is the
-#     default
+#   - wallpapers: MangoOS's own four, the Golden Gate photo (free to use),
+#     plus Tahoe's free ones; Golden Gate is the default: new users' desktop, Setup's
+#     background, and the lock and login screens
 #   - sounds: the MangoOS sound theme (original), the default
 #   - Tahoe's SF Pro fonts, Apple wallpapers, Apple sounds and its git
 #     history (which holds copies of them) are removed
@@ -34,6 +35,7 @@ for wp in "$OFFLINE"/wallpapers/*/; do
     fi
 done
 test -f /usr/share/wallpapers/MangoOS-Mango/contents/images_dark/3840x2160.jpg
+test -f /usr/share/wallpapers/MangoOS-GoldenGate/contents/images/2000x1055.jpg
 
 echo "==> MangoOS sound theme"
 cp -a "$OURS/sounds/MangoOS" /usr/share/sounds/

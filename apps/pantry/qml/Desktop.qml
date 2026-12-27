@@ -32,8 +32,10 @@ Window {
     Native.GlassSettings { component: "about"; window: desk }
     Native.ControlGlass {
         window: desk
-        maskWindow: false
-        surfaces: MenuGlass.surfaces(desk)
+        // Clickable: the menus and the desktop, but not Plasma's widgets on it.
+        maskWindow: true
+        surfaces: MenuGlass.surfaces(desk).concat(host.desktopInputSurfaces.length ? host.desktopInputSurfaces
+            : [{ x: 0, y: 0, width: desk.width, height: desk.height, glass: false }])
     }
 
     // ---- View Options --------------------------------------------------------------------
@@ -85,10 +87,10 @@ Window {
         onTriggered: if (done) done()
     }
 
-    Component.onCompleted: { fadeInTimer.start(); host.hidePlasmaDesktopIcons(); positions = host.readJson("desktop-layout") || ({}); }
+    Component.onCompleted: { fadeInTimer.start(); host.hidePlasmaDesktopIcons(); host.passDesktopWidgets(desk); positions = host.readJson("desktop-layout") || ({}); }
 
     // ---- Contents --------------------------------------------------------------------
-    // MangoOS shows Mango HD on the desktop by default.
+    // MangoOS shows MangoOS HD on the desktop by default.
     readonly property var defaults: ({ harddisks: true, external: true, cds: true, servers: false })
     property var volumes: []
     function refreshVolumes() {
@@ -839,6 +841,7 @@ Window {
         PantryMenuItem { text: qsTr("Properties…"); icon.name: "document-properties-symbolic"; onTriggered: host.showProperties([desk.desktopUrl]) }
         PantryMenuItem { text: qsTr("Open in Terminal"); icon.name: "utilities-terminal-symbolic"; onTriggered: host.openTerminal(desk.desktopUrl) }
         PantryMenuItem { text: qsTr("Change Wallpaper…"); icon.name: "preferences-desktop-wallpaper-symbolic"; onTriggered: host.changeWallpaper() }
+        PantryMenuItem { text: qsTr("Edit Widgets…"); icon.name: "widget-alternatives"; onTriggered: host.editWidgets() }
         PantrySeparator {}
         PantryMenuItem { text: qsTr("Use Stacks"); checkable: true; checked: desk.useStacks; onTriggered: host.setSetting("DesktopStacks", !desk.useStacks) }
         PantryMenu {

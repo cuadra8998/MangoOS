@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Location Services
+Comment=Asks before apps use this computer's location
+Exec=/usr/libexec/mangoos-location-agent
+Icon=location-symbolic
+NoDisplay=true

@@ -162,7 +162,7 @@ Window {
             Check { key: "Sidebar_pictures"; text: qsTr("Pictures") }
             Check { key: "Sidebar_home"; text: qsTr("Home") }
             Heading { text: qsTr("Locations"); topPadding: 10 }
-            Check { key: "Sidebar_harddisks"; fallback: false; text: qsTr("Hard disks") }
+            Check { key: "Sidebar_harddisks"; fallback: true; text: qsTr("Hard disks") }
             Check { key: "Sidebar_external"; text: qsTr("External disks") }
             Check { key: "Sidebar_cds"; text: qsTr("CDs, DVDs, and iOS Devices") }
             Check { key: "Sidebar_network"; text: qsTr("Network") }

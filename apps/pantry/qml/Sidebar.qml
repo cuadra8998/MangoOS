@@ -17,9 +17,10 @@ Item {
     property url currentUrl
     signal placeClicked(url url)
     signal localDropRequested(var urls)
-    // Pantry Settings > Sidebar: which kinds of entries show. Defaults follow
-    // macOS, except Home and media folders, which Linux users rely on.
-    readonly property var defaults: ({ harddisks: false })
+    // Pantry Settings > Sidebar: which kinds of entries show. Everything is
+    // on for a new user, MangoOS HD under Locations included (MangoOS's
+    // chosen default, 2026-12-26; macOS hides hard disks).
+    readonly property var defaults: ({})
     function shown(category) {
         if (category === "system") return false;
         return category === "other" || host.setting("Sidebar_" + category, sidebar.defaults[category] ?? true);

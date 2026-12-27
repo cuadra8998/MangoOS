@@ -10,6 +10,9 @@
 // always dark, so the ink is white. Each opens Tahoe's own menu (WifiView,
 // BatteryView) on Tahoe's glass, under its icon.
 // Modified for MangoOS Recovery, 2026-12-26.
+// MangoOS 2026-12-27: the battery is the menu bar's new one, and cellular
+// bars sit left of Wi-Fi on computers with a modem (../MangoBattery.qml,
+// ../MangoCellular.qml, shared with the lock screen).
 import QtQuick
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
@@ -53,6 +56,22 @@ Row {
             if (item.wired) wired = true;
         }
         return wired ? "wired" : "";
+    }
+    // ---- Cellular bars (the menu bar's, ../MangoCellular.qml): only with a
+    // modem, 7.8 from the Wi-Fi glyph as in the menu bar ----
+    Item {
+        id: cellularItem
+        readonly property real glyphInset: (Style.panelButtonWidth - Math.min(Style.panelButtonWidth, extras.height, 18.67)) / 2
+        visible: !!cellularGlyph.item && cellularGlyph.item.present
+        width: visible ? 7 + cellularGlyph.width + 7.8 - glyphInset : 0
+        height: extras.height
+        Loader {
+            id: cellularGlyph
+            x: 7
+            anchors.verticalCenter: parent.verticalCenter
+            source: "../MangoCellular.qml"
+            onLoaded: item.ink = Qt.binding(() => extras.ink)
+        }
     }
     Item {
         id: wifiButton
@@ -103,82 +122,11 @@ Row {
             id: row
             anchors.centerIn: parent
             spacing: 5
-            // Battery glyph: body 25x12, nub 1.5x4.
-            Item {
-                id: glyph
-                width: 27.5
-                height: 12
+            // The menu bar's battery (../MangoBattery.qml).
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property color fg: extras.ink
-
-                Rectangle {
-                    id: body
-                    width: 25
-                    height: 12
-                    radius: 3.5
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(glyph.fg.r, glyph.fg.g, glyph.fg.b, 0.45)
-                    antialiasing: true
-
-                    // The charge and, while on power, the bolt, as macOS draws
-                    // them: the bolt is cut out of the fill with a thin gap
-                    // around it, so it reads at any level, full included.
-                    Canvas {
-                        id: charge
-                        anchors.fill: parent
-                        readonly property color fill: extras.low ? "#ff453a" : glyph.fg
-                        readonly property color boltColor: glyph.fg
-                        readonly property int level: extras.level
-                        readonly property bool bolt: power.pluggedIn
-                        onFillChanged: requestPaint()
-                        onBoltColorChanged: requestPaint()
-                        onLevelChanged: requestPaint()
-                        onBoltChanged: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            const w = Math.max(level > 0 ? 2 : 0, (width - 4) * level / 100);
-                            if (w > 0) {
-                                ctx.fillStyle = fill;
-                                ctx.beginPath();
-                                ctx.roundedRect(2, 2, w, height - 4, 1.8, 1.8);
-                                ctx.fill();
-                            }
-                            if (!bolt) return;
-                            // A bolt 8 wide and 11 tall, centred in the body.
-                            const ox = (width - 8) / 2, oy = (height - 11) / 2;
-                            ctx.beginPath();
-                            ctx.moveTo(ox + 4.9, oy + 0.0);
-                            ctx.lineTo(ox + 0.4, oy + 6.2);
-                            ctx.lineTo(ox + 3.6, oy + 6.2);
-                            ctx.lineTo(ox + 2.9, oy + 11.0);
-                            ctx.lineTo(ox + 7.6, oy + 4.6);
-                            ctx.lineTo(ox + 4.4, oy + 4.6);
-                            ctx.closePath();
-                            ctx.lineJoin = "round";
-                            // The gap: clear the fill around the bolt...
-                            ctx.globalCompositeOperation = "destination-out";
-                            ctx.lineWidth = 2.4;
-                            ctx.strokeStyle = "black";
-                            ctx.stroke();
-                            ctx.fillStyle = "black";
-                            ctx.fill();
-                            // ...then the bolt itself.
-                            ctx.globalCompositeOperation = "source-over";
-                            ctx.fillStyle = boltColor;
-                            ctx.fill();
-                        }
-                    }
-                }
-                Rectangle {
-                    x: body.width + 1
-                    width: 1.5
-                    height: 4
-                    radius: 0.75
-                    anchors.verticalCenter: body.verticalCenter
-                    color: Qt.rgba(glyph.fg.r, glyph.fg.g, glyph.fg.b, 0.45)
-                }
+                source: "../MangoBattery.qml"
+                onLoaded: item.ink = Qt.binding(() => extras.ink)
             }
         }
         MouseArea {

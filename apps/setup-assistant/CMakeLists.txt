@@ -21,6 +21,15 @@ set(shared_logo ${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/branding/mangoos-logo.
 if(NOT EXISTS ${shared_logo})
     set(shared_logo /usr/share/mangoos/branding/mangoos-logo.svg)
 endif()
+# The menu bar's battery and cellular bars, as the lock screen has them.
+set(shared_battery ${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/lockscreen/MangoBattery.qml)
+set(shared_cellular ${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/lockscreen/MangoCellular.qml)
+if(NOT EXISTS ${shared_battery})
+    set(shared_battery /usr/share/mangoos/lockscreen/MangoBattery.qml)
+    set(shared_cellular /usr/share/mangoos/lockscreen/MangoCellular.qml)
+endif()
+set_source_files_properties(${shared_battery} PROPERTIES QT_RESOURCE_ALIAS qml/MangoBattery.qml)
+set_source_files_properties(${shared_cellular} PROPERTIES QT_RESOURCE_ALIAS qml/MangoCellular.qml)
 # MangoOS's drive icons, as Pantry shows them on the desktop.
 set(shared_disk_internal ${CMAKE_CURRENT_SOURCE_DIR}/../pantry/qml/icons/disk-internal.svg)
 set(shared_disk_external ${CMAKE_CURRENT_SOURCE_DIR}/../pantry/qml/icons/disk-external.svg)
@@ -41,7 +50,7 @@ add_custom_command(OUTPUT ${badge_out}
     DEPENDS tools/make-badge.py ${shared_logo} VERBATIM)
 set_source_files_properties(${badge_out} PROPERTIES QT_RESOURCE_ALIAS qml/icons/mangoos-badge.svg)
 qt_add_resources(mangoos-setup-assistant shared PREFIX "/" FILES ${shared_alert} ${shared_caution} ${shared_logo}
-    ${shared_disk_internal} ${shared_disk_external} ${badge_out})
+    ${shared_disk_internal} ${shared_disk_external} ${badge_out} ${shared_battery} ${shared_cellular})
 # The glass shader, compiled with Qt's qsb (qt6-qtshadertools) into
 # qrc:/shaders/.
 find_program(QSB qsb HINTS ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBEXECS} ${QT6_INSTALL_PREFIX}/bin /usr/lib64/qt6/bin /usr/lib/qt6/bin REQUIRED)

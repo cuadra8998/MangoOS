@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Setup's menu bar: only the keyboard layout and the clock, at the top right.
+// Setup's menu bar, at the top right: the keyboard layout, cellular bars
+// (with a modem), the battery (the menu bar's own: MangoCellular.qml,
+// MangoBattery.qml) and the clock.
 import QtQuick
 
 Row {
@@ -26,6 +28,17 @@ Row {
             source: "icons/keyboard-white.svg"
             sourceSize: Qt.size(32, 24)
         }
+    }
+    // In Loaders: without the network or battery module, only that goes missing.
+    Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !!item && item.present
+        source: "MangoCellular.qml"
+    }
+    Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !!item && item.present
+        source: "MangoBattery.qml"
     }
     Text {
         id: clock

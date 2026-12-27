@@ -38,7 +38,7 @@ for lib in BREEZE.glob("*.so"):
     (DEST / lib.name).symlink_to(lib)
 
 shutil.copy(OURS / "login/Clock.qml", DEST / "Clock.qml")
-for name in ("MangoClock.qml", "MangoStatus.qml", "MangoWifi.qml"):
+for name in ("MangoClock.qml", "MangoStatus.qml", "MangoBattery.qml", "MangoCellular.qml", "MangoWifi.qml"):
     shutil.copy(OURS / "lockscreen" / name, DEST / name)
 
 

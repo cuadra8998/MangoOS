@@ -2,7 +2,9 @@
 // MangoOS: the window's traffic lights, for an app that draws its own (in
 // its sidebar, as macOS does) instead of KWin's title bar.
 //  - They are drawn from the window theme the user picked (the Aurorae theme
-//    in kwinrc, e.g. Golden Gate's glassy buttons), as KWin draws every other
+//    in kwinrc, e.g. Golden Gate's glassy buttons; read as KWin reads it:
+//    the user's kwinrc, then the look's defaults in kdedefaults/kwinrc,
+//    where a new account has it, then the system's), as KWin draws every other
 //    window's: closeSvg, minimizeSvg and maximizeSvg are that theme's button
 //    files ("" if the theme has none: the app keeps its flat circles). They
 //    follow a change of theme at once.
@@ -32,10 +34,14 @@ public:
     explicit WindowButtons(QObject *parent = nullptr)
         : QObject(parent)
     {
-        m_kwinrc = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/kwinrc");
+        const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        m_kwinrc = config + QStringLiteral("/kwinrc");
+        m_defaults = config + QStringLiteral("/kdedefaults/kwinrc");
         // kwinrc is replaced, not edited in place: watch its folder too.
         m_watcher.addPath(QFileInfo(m_kwinrc).absolutePath());
         m_watcher.addPath(m_kwinrc);
+        if (QFileInfo::exists(QFileInfo(m_defaults).absolutePath()))
+            m_watcher.addPath(QFileInfo(m_defaults).absolutePath());
         connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_reread.start(); });
         connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_reread.start(); });
         m_reread.setSingleShot(true);
@@ -76,9 +82,8 @@ private:
     {
         if (!m_watcher.files().contains(m_kwinrc) && QFileInfo::exists(m_kwinrc))
             m_watcher.addPath(m_kwinrc);
-        QSettings kwinrc(m_kwinrc, QSettings::IniFormat);
-        const QString library = kwinrc.value(QStringLiteral("org.kde.kdecoration2/library")).toString();
-        QString theme = kwinrc.value(QStringLiteral("org.kde.kdecoration2/theme")).toString();
+        const QString library = kwinValue(QStringLiteral("org.kde.kdecoration2/library"));
+        QString theme = kwinValue(QStringLiteral("org.kde.kdecoration2/theme"));
         const QString prefix = QStringLiteral("__aurorae__svg__");
         QString dir;
         if (library.startsWith(QLatin1String("org.kde.kwin.aurorae")) && theme.startsWith(prefix)) {
@@ -92,7 +97,27 @@ private:
         }
     }
 
+    // A kwinrc value as KWin sees it: the first of the user's kwinrc, the
+    // look's defaults (kdedefaults) and the system's (XDG_CONFIG_DIRS) that
+    // has it.
+    QString kwinValue(const QString &key) const
+    {
+        QStringList files{m_kwinrc, m_defaults};
+        const QString dirs = qEnvironmentVariable("XDG_CONFIG_DIRS", QStringLiteral("/etc/xdg"));
+        for (const QString &dir : dirs.split(QLatin1Char(':'), Qt::SkipEmptyParts))
+            files << dir + QStringLiteral("/kwinrc");
+        for (const QString &file : files) {
+            if (!QFileInfo::exists(file))
+                continue;
+            const QSettings rc(file, QSettings::IniFormat);
+            if (rc.contains(key))
+                return rc.value(key).toString();
+        }
+        return {};
+    }
+
     QString m_kwinrc;
+    QString m_defaults;
     QString m_themeDir;
     QFileSystemWatcher m_watcher;
     QTimer m_reread;

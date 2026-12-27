@@ -3,7 +3,9 @@
 Description=MangoOS: Setup Assistant on a computer with no accounts
 Before=plasmalogin.service display-manager.service
 After=systemd-sysusers.service systemd-tmpfiles-setup.service
-ConditionPathExists=!/var/lib/mangoos/setup-done
+# Runs every boot (no condition on setup-done): once there's an account it
+# also takes away a setup login that was left over, e.g. when Get Started
+# didn't hand over.
 
 [Service]
 Type=oneshot

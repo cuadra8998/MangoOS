@@ -44,6 +44,9 @@ import threading
 import time
 
 IMAGE_FILE = "/usr/share/mangoos/install-image"   # written when the USB stick is made
+# The copy of MangoOS on the USB stick, as an OCI image folder (installed
+# from as it is; older sticks kept it in the container storage instead).
+INSTALL_OCI = "/usr/share/mangoos/install-oci"
 LIVE = "/run/initramfs/live"                      # the USB stick, mounted
 TARGET = "/run/mangoos-install/target"            # a volume install is mounted here
 
@@ -213,6 +216,13 @@ def image_name():
         fail("This USB stick has no copy of MangoOS to install.")
 
 
+def source_ref(image):
+    """Where bootc reads MangoOS from: the stick's OCI folder, else its storage."""
+    if os.path.isfile(os.path.join(INSTALL_OCI, "index.json")):
+        return f"oci:{INSTALL_OCI}:mangoos"
+    return f"containers-storage:{image}"
+
+
 def install(device, encrypt):
     """The automatic layout: the whole disk erased."""
     if not any(d["device"] == device for d in disks()):
@@ -221,7 +231,7 @@ def install(device, encrypt):
         fail("This computer has no security chip (TPM) to unlock an encrypted disk.")
     image = image_name()
     cmd = ["bootc", "install", "to-disk", "--wipe",
-           "--source-imgref", f"containers-storage:{image}",
+           "--source-imgref", source_ref(image),
            "--target-imgref", image]
     if encrypt:
         cmd += ["--block-setup", "tpm2-luks"]
@@ -265,7 +275,7 @@ def install_into(root, boot, esp, image):
         os.makedirs(f"{TARGET}/boot/efi", exist_ok=True)
         step(["mount", esp, f"{TARGET}/boot/efi"], "Mounting the EFI partition")
         run_bootc(["bootc", "install", "to-filesystem",
-                   "--source-imgref", f"containers-storage:{image}",
+                   "--source-imgref", source_ref(image),
                    "--target-imgref", image, TARGET])
     finally:
         subprocess.run(["umount", "-R", TARGET], capture_output=True)

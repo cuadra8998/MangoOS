@@ -114,7 +114,15 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
     }
     case ModifiedRole: return item.time(KFileItem::ModificationTime);
     case ModifiedTextRole: return pantryDate(item.time(KFileItem::ModificationTime));
-    case KindRole: return item.isDir() ? tr("Folder") : item.mimeComment();
+    case KindRole: {
+        if (item.isDir()) return tr("Folder");
+        // Finder's names where Linux's differ (its "Raw CD image" is an ISO).
+        const QString mime = item.mimetype();
+        if (mime == QLatin1String("application/vnd.efi.iso") || mime == QLatin1String("application/x-cd-image")
+            || mime == QLatin1String("application/x-iso9660-image"))
+            return tr("ISO Disk Image");
+        return item.mimeComment();
+    }
     case MimeRole: return item.mimetype();
     case IsImageRole: return item.mimetype().startsWith(QLatin1String("image/"));
     case IsHiddenRole: return item.isHidden();

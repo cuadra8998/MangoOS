@@ -23,10 +23,14 @@ DRACUT_NO_XATTR=1 dracut -v --force --zstd --reproducible --no-hostonly \
     --add "dmsquash-live dmsquash-live-autooverlay" \
     "/usr/lib/modules/${kernel}/initramfs.img" "${kernel}"
 
-# The copy of MangoOS that Recovery installs, in the system's container
-# storage, and its name (mangoos-install-helper reads it).
-skopeo copy oci:/payload:mangoos "containers-storage:${INSTALL_IMAGE}"
+# The copy of MangoOS that Recovery installs: an OCI image folder, kept as
+# it is (compressed; nothing to unpack), and the name it installs as, which
+# its updates come from (mangoos-install-helper reads both).
+mkdir -p /usr/share/mangoos/install-oci
+cp -a /payload/. /usr/share/mangoos/install-oci/
 echo "${INSTALL_IMAGE}" > /usr/share/mangoos/install-image
+# Recovery's installer as in this checkout (it may be newer than the image's).
+install -m755 "$HERE/mangoos-install-helper" /usr/libexec/mangoos-install-helper
 
 # Recovery's session: its user (no password), logged in at once, every boot.
 install -m755 "$HERE/mangoos-recovery-session" /usr/libexec/mangoos-recovery-session

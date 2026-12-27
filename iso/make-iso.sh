@@ -31,6 +31,7 @@ echo "==> 2/4 Copying it for the USB stick to install from"
 rm -rf "$WORK/ctx"
 mkdir -p "$WORK/ctx"
 cp -a "$HERE/Containerfile" "$HERE/live" "$WORK/ctx/"
+cp "$HERE/../apps/setup-assistant/system/mangoos-install-helper" "$WORK/ctx/live/"
 skopeo copy "containers-storage:$IMAGE" "oci:$WORK/ctx/payload:mangoos"
 
 echo "==> 3/4 Building the USB stick's system (MangoOS + Recovery)"
@@ -48,7 +49,9 @@ podman run --rm --cap-add sys_admin --security-opt label=disable \
     quay.io/fedora/fedora:latest /src/build_iso.sh
 
 variant=$(basename "${IMAGE%%:*}")
-name="MangoOS-$(date -u +%Y%m%d)$([[ $variant == *nvidia* ]] && echo -n "-nvidia")-x86_64.iso"
+suffix=""
+if [[ $variant == *nvidia* ]]; then suffix="-nvidia"; fi
+name="MangoOS-$(date -u +%Y%m%d)${suffix}-x86_64.iso"
 mv "$WORK/out/"*.iso "$OUT/$name"
 rm -rf "$WORK/out"
 (cd "$OUT" && sha256sum "$name" > "$name.sha256")

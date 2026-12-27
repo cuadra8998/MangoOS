@@ -30,6 +30,7 @@ Item {
         step = parts[0];
         if (step === "disk" || step === "installing" || step === "done") chosen = defaultDisk;
         if (step === "installing") { fraction = 0.04; minutesLeft = 12; }
+        if (parts[1] === "calculating") { fraction = 0.5; minutesLeft = -2; }
         if (parts[1] === "agree") agreeSheet.open();
         if (parts[1] === "cancel") cancelAlert.open();
         if (parts[1] === "erase") eraseAlert.open();
@@ -366,6 +367,7 @@ Item {
                 wrapMode: Text.Wrap
                 text: page.step === "done" ? qsTr("Your computer will restart in %1 seconds.").arg(page.countdown)
                     : page.step === "failed" ? page.error
+                    : page.minutesLeft === -2 ? qsTr("Calculating time remaining…")
                     : page.minutesLeft < 0 ? qsTr("Preparing…")
                     : page.minutesLeft === 1 ? qsTr("About a minute remaining")
                     : qsTr("About %1 minutes remaining").arg(page.minutesLeft)

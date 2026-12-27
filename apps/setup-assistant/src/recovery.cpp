@@ -18,6 +18,13 @@
 
 static const QString Helper = QStringLiteral("/usr/libexec/mangoos-install-helper");
 
+// The helper's guessed stretch: the copy, between 12% and 90%
+// (mangoos-install-helper's STAGES).
+static bool estimatedOnly(double f)
+{
+    return f >= 0.12 && f < 0.9;
+}
+
 Recovery::Recovery(bool test, QObject *parent)
     : QObject(parent)
     , m_test(test)
@@ -142,9 +149,12 @@ void Recovery::install(const QString &kind, const QString &device)
             const QString stage = line.section(QLatin1Char(' '), 2);
             if (m_log.isEmpty() || m_log.last().toMap().value(QStringLiteral("text")) != stage)
                 addLog(QStringLiteral("progress"), stage);
-            // Time left from the pace so far (as macOS's estimate).
+            // Time left from the pace so far (as macOS's estimate). While
+            // MangoOS is copied the helper only guesses its progress (it
+            // creeps on a timer), so there is no pace to go by: -2, shown as
+            // "Calculating time remaining…", as macOS does.
             const double secs = (QDateTime::currentMSecsSinceEpoch() - m_started) / 1000.0;
-            const int left = f > 0.05 ? qMax(1, int((secs / f) * (1 - f) / 60 + 0.5)) : -1;
+            const int left = estimatedOnly(f) ? -2 : f > 0.05 ? qMax(1, int((secs / f) * (1 - f) / 60 + 0.5)) : -1;
             Q_EMIT progress(f, stage, left);
         }
     });
@@ -191,7 +201,7 @@ void Recovery::simulate()
         }
         if (int(*f * 100) % 10 == 0)
             addLog(QStringLiteral("info"), QStringLiteral("Copying MangoOS: %1%").arg(int(*f * 100)));
-        Q_EMIT progress(*f, QStringLiteral("Copying MangoOS"), qMax(1, int((1 - *f) * 12)));
+        Q_EMIT progress(*f, QStringLiteral("Copying MangoOS"), estimatedOnly(*f) ? -2 : qMax(1, int((1 - *f) * 12)));
     });
     timer->start(200);
 }

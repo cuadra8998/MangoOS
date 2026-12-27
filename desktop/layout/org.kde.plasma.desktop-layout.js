@@ -6,7 +6,8 @@
 //
 // Menu bar, left to right (as on macOS):
 //   app menu (global menu) ... status icons, Notifications, privacy
-//   capsules, Wi-Fi, Battery, Spotlight, Control Center, privacy dot, clock
+//   capsules, cellular bars (only with a modem), Wi-Fi, Battery, Spotlight,
+//   Control Center, privacy dot, clock
 // plus the invisible launcher that opens Launchpad (from the Dock or F4).
 
 // New accounts start on "Spirited Away" (MangoOS's own pixel art).
@@ -90,6 +91,8 @@ for (var screen = 0; screen < screenCount; screen++) {
         pills.currentConfigGroup = ["General"];
         pills.writeConfig("part", "pills");
     }
+    // Cellular bars beside Wi-Fi, as iOS 26 (hidden without a modem).
+    add(bar, "org.mangoos.cellular");
     add(bar, "org.kde.mac-tahoe-liquid-kde.wifi");
     var battery = add(bar, "org.kde.mac-tahoe-liquid-kde.battery");
     if (battery) {

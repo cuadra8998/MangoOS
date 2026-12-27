@@ -10,6 +10,12 @@
 // a bolt while plugged in, red when low, and an optional "72%" label to the
 // left (right-click > Show Percentage, off by default like macOS).
 // The popup is Tahoe's own BatteryView.
+// MangoOS 2026-12-27: the battery drawn to MangoOS's own design (by
+// MangoOS's author, desktop/branding/menubar/battery-design.png), measured
+// 1:1: a solid body (the charge in the menu bar's ink, the rest dimmed, no
+// outline) and a rounded nub; Show Percentage puts the number inside the body,
+// cut out of it, with a small bolt while charging; charging without it, a big
+// bolt taller than the body. Yellow in Low Power Mode, red when low.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.private.battery as Power
@@ -102,92 +108,113 @@ PlasmoidItem {
             anchors.centerIn: parent
             spacing: 5
 
-            Text {
-                visible: button.showPercent
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.level + "%"
-                color: ink.foreground
-                font.family: Kirigami.Theme.defaultFont.family
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                renderType: Text.QtRendering
-            }
-
-            // Battery glyph: body 25x12, nub 1.5x4.
-            Item {
+            // Battery glyph, measured off MangoOS's design at menu-bar size:
+            // body 23x12 (corner 2.6), a 0.8 gap, a rounded nub 1.75x3.8.
+            Canvas {
                 id: glyph
-                width: 27.5
-                height: 12
+                width: 26
+                height: 16          // the charging bolt sticks out of the body
                 anchors.verticalCenter: parent.verticalCenter
+                readonly property real bodyW: 23
+                readonly property real bodyH: 12
+                readonly property real bodyY: (height - bodyH) / 2
                 readonly property color fg: ink.foreground
+                readonly property color fill: root.low ? "#ff453a" : root.lowPowerMode ? "#ffd600" : fg
+                readonly property int level: root.level
+                readonly property bool bolt: power.pluggedIn
+                readonly property bool percent: button.showPercent
+                readonly property string family: Kirigami.Theme.defaultFont.family
+                onFgChanged: requestPaint()
+                onFillChanged: requestPaint()
+                onLevelChanged: requestPaint()
+                onBoltChanged: requestPaint()
+                onPercentChanged: requestPaint()
 
-                Rectangle {
-                    id: body
-                    width: 25
-                    height: 12
-                    radius: 3.5
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(glyph.fg.r, glyph.fg.g, glyph.fg.b, 0.45)
-                    antialiasing: true
+                // The bolt of MangoOS's design, in a w x h box: pointed ends,
+                // the same turned half round.
+                function boltPath(ctx, x, y, w, h) {
+                    const pts = [[0.70, 0], [0.62, 0.36], [1, 0.36],
+                                 [0.30, 1], [0.38, 0.64], [0, 0.64]];
+                    ctx.beginPath();
+                    ctx.moveTo(x + pts[0][0] * w, y + pts[0][1] * h);
+                    for (let i = 1; i < pts.length; ++i)
+                        ctx.lineTo(x + pts[i][0] * w, y + pts[i][1] * h);
+                    ctx.closePath();
+                }
+                function bodyPath(ctx) {
+                    ctx.beginPath();
+                    ctx.roundedRect(0, bodyY, bodyW, bodyH, 2.6, 2.6);
+                }
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.lineJoin = "round";
+                    // The body, dimmed: the part not charged.
+                    ctx.fillStyle = Qt.rgba(fg.r, fg.g, fg.b, 0.48);
+                    bodyPath(ctx);
+                    ctx.fill();
+                    // The charge, from the left.
+                    const w = level >= 100 ? bodyW : Math.max(level > 0 ? 1.5 : 0, bodyW * level / 100);
+                    if (w > 0) {
+                        ctx.save();
+                        bodyPath(ctx);
+                        ctx.clip();
+                        ctx.fillStyle = fill;
+                        ctx.fillRect(0, bodyY, w, bodyH);
+                        ctx.restore();
+                    }
+                    // The nub: flat against the body, round on the outside.
+                    const nx = bodyW + 0.8, nh = 3.8, ny = bodyY + (bodyH - nh) / 2;
+                    ctx.fillStyle = Qt.rgba(fg.r, fg.g, fg.b, 0.58);
+                    ctx.beginPath();
+                    ctx.moveTo(nx, ny);
+                    ctx.bezierCurveTo(nx + 2.3, ny, nx + 2.3, ny + nh, nx, ny + nh);
+                    ctx.closePath();
+                    ctx.fill();
 
-                    // The charge and, while on power, the bolt, as macOS draws
-                    // them: the bolt is cut out of the fill with a thin gap
-                    // around it, so it reads at any level, full included.
-                    Canvas {
-                        id: charge
-                        anchors.fill: parent
-                        readonly property color fill: root.low ? "#ff453a" : root.lowPowerMode ? "#ffd60a" : glyph.fg
-                        readonly property color boltColor: glyph.fg
-                        readonly property int level: root.level
-                        readonly property bool bolt: power.pluggedIn
-                        onFillChanged: requestPaint()
-                        onBoltColorChanged: requestPaint()
-                        onLevelChanged: requestPaint()
-                        onBoltChanged: requestPaint()
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            const w = Math.max(level > 0 ? 2 : 0, (width - 4) * level / 100);
-                            if (w > 0) {
-                                ctx.fillStyle = fill;
-                                ctx.beginPath();
-                                ctx.roundedRect(2, 2, w, height - 4, 1.8, 1.8);
-                                ctx.fill();
-                            }
-                            if (!bolt) return;
-                            // A bolt 8 wide and 11 tall, centred in the body.
-                            const ox = (width - 8) / 2, oy = (height - 11) / 2;
-                            ctx.beginPath();
-                            ctx.moveTo(ox + 4.9, oy + 0.0);
-                            ctx.lineTo(ox + 0.4, oy + 6.2);
-                            ctx.lineTo(ox + 3.6, oy + 6.2);
-                            ctx.lineTo(ox + 2.9, oy + 11.0);
-                            ctx.lineTo(ox + 7.6, oy + 4.6);
-                            ctx.lineTo(ox + 4.4, oy + 4.6);
-                            ctx.closePath();
-                            ctx.lineJoin = "round";
-                            // The gap: clear the fill around the bolt...
-                            ctx.globalCompositeOperation = "destination-out";
-                            ctx.lineWidth = 2.4;
-                            ctx.strokeStyle = "black";
-                            ctx.stroke();
-                            ctx.fillStyle = "black";
-                            ctx.fill();
-                            // ...then the bolt itself.
-                            ctx.globalCompositeOperation = "source-over";
-                            ctx.fillStyle = boltColor;
+                    ctx.fillStyle = "black";
+                    ctx.strokeStyle = "black";
+                    if (percent) {
+                        // "90", and a small bolt while charging, cut out of the body.
+                        ctx.save();
+                        bodyPath(ctx);
+                        ctx.clip();
+                        ctx.globalCompositeOperation = "destination-out";
+                        const text = String(level);
+                        ctx.font = "500 10.5px '" + family + "'";
+                        const tw = ctx.measureText(text).width;
+                        const small = bolt && level < 100;
+                        // Measured off the design: the number centred 9.1 from
+                        // the left with the bolt at 15.5, or centred alone.
+                        const bw = 4.9;
+                        const x = small ? Math.min(9.1 - tw / 2, 15.1 - tw) : (bodyW - tw) / 2;
+                        ctx.textBaseline = "alphabetic";
+                        ctx.fillText(text, x, bodyY + bodyH / 2 + 3.8);
+                        if (small) {
+                            boltPath(ctx, 15.5, bodyY + 2.3, bw, 7.5);
                             ctx.fill();
                         }
+                        ctx.restore();
+                    } else if (bolt) {
+                        // A big bolt, taller than the body: a thin gap cut round it
+                        // inside the body, then the bolt in ink.
+                        const bh = bodyH * 1.22, bw = bodyH * 0.865;
+                        const bx = (bodyW - bw) / 2, by = bodyY + (bodyH - bh) / 2;
+                        ctx.save();
+                        bodyPath(ctx);
+                        ctx.clip();
+                        ctx.globalCompositeOperation = "destination-out";
+                        boltPath(ctx, bx, by, bw, bh);
+                        ctx.lineWidth = 2.4;
+                        ctx.stroke();
+                        ctx.fill();
+                        ctx.restore();
+                        ctx.fillStyle = Qt.rgba(fg.r, fg.g, fg.b, 0.95);
+                        boltPath(ctx, bx, by, bw, bh);
+                        ctx.lineWidth = 0.6;
+                        ctx.strokeStyle = ctx.fillStyle;
+                        ctx.fill();
                     }
-                }
-                Rectangle {
-                    x: body.width + 1
-                    width: 1.5
-                    height: 4
-                    radius: 0.75
-                    anchors.verticalCenter: body.verticalCenter
-                    color: Qt.rgba(glyph.fg.r, glyph.fg.g, glyph.fg.b, 0.45)
                 }
             }
         }

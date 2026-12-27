@@ -115,6 +115,9 @@ To move to a newer Tahoe release, bump `TAHOE_COMMIT` in the `Containerfile`.
 - [Bazzite](https://github.com/ublue-os/bazzite) by Universal Blue
 - [macOS Tahoe Liquid KDE](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde)
   by Lester Cordero Murillo (GPL-3.0); MangoOS only builds and packages it.
+- The "Spirited Away" wallpaper (light and dark) and the menu bar battery
+  design (`desktop/branding/menubar/battery-design.png`) are original art by
+  MangoOS's author, [cuadra8998](https://github.com/cuadra8998) (GPL-3.0-or-later).
 
 MangoOS is an unofficial fan project, not affiliated with Apple, Universal
 Blue or the Tahoe Liquid KDE project.

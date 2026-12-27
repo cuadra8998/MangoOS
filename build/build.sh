@@ -168,6 +168,7 @@ for widget in /usr/share/mangoos/plasmoids/*/; do
 done
 test -f /usr/share/plasma/plasmoids/org.mangoos.spotlight/metadata.json
 test -f /usr/share/plasma/plasmoids/org.mangoos.privacy/metadata.json
+test -f /usr/share/plasma/plasmoids/org.mangoos.cellular/metadata.json
 # Existing menu bars get the privacy indicators once (Plasma runs each update
 # script once per user); new accounts get them from the layout.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
@@ -175,6 +176,9 @@ install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
 # And existing desktops get the starter widgets (macOS's Calendar, Weather, Photos).
 install -m644 /usr/share/mangoos/layout/updates/mangoos-desktop-widgets.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-desktop-widgets.js
+# And existing menu bars get the cellular bars, just before Wi-Fi.
+install -m644 /usr/share/mangoos/layout/updates/mangoos-cellular.js \
+    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-cellular.js
 # Spotlight's menu-bar button is Tahoe's PanelButton: give it its own copy
 # (Control Center may be installed elsewhere, per user).
 CC_UI="$SRC/src/offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui"

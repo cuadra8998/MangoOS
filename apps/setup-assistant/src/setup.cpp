@@ -349,6 +349,15 @@ void Setup::start()
         return;
     }
     // The helper ends this session; the login manager then logs in the new
-    // account once.
-    QProcess::startDetached(QStringLiteral("pkexec"), {QStringLiteral("/usr/libexec/mangoos-setup-helper"), QStringLiteral("--start")});
+    // account once. Started as this app's child, not detached: pkexec
+    // refuses a process whose parent is gone ("dead parents"), and a
+    // detached one's is.
+    auto *helper = new QProcess(this);
+    connect(helper, &QProcess::finished, this, [helper](int code, QProcess::ExitStatus) {
+        if (code != 0)
+            qWarning().noquote() << "Setup Assistant: couldn't log in to the new account:"
+                                 << QString::fromUtf8(helper->readAllStandardError()).trimmed();
+        helper->deleteLater();
+    });
+    helper->start(QStringLiteral("pkexec"), {QStringLiteral("/usr/libexec/mangoos-setup-helper"), QStringLiteral("--start")});
 }

@@ -17,6 +17,10 @@ qt_add_resources(mangoos-setup-assistant screens PREFIX "/" FILES ${qml_files})
 set(shared_alert ${CMAKE_CURRENT_SOURCE_DIR}/../alert/qml/MacAlert.qml)
 set(shared_caution ${CMAKE_CURRENT_SOURCE_DIR}/../alert/qml/caution.svg)
 set(shared_logo ${CMAKE_CURRENT_SOURCE_DIR}/../../desktop/branding/mangoos-logo.svg)
+# In the image build desktop/ is already installed in /usr/share/mangoos.
+if(NOT EXISTS ${shared_logo})
+    set(shared_logo /usr/share/mangoos/branding/mangoos-logo.svg)
+endif()
 # MangoOS's drive icons, as Pantry shows them on the desktop.
 set(shared_disk_internal ${CMAKE_CURRENT_SOURCE_DIR}/../pantry/qml/icons/disk-internal.svg)
 set(shared_disk_external ${CMAKE_CURRENT_SOURCE_DIR}/../pantry/qml/icons/disk-external.svg)

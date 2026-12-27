@@ -1,0 +1,9 @@
+# MangoOS: Tahoe's Safari-style theme for this user's Firefox (does nothing
+# once it's themed, or when Firefox isn't installed). Started by
+# mangoos-firefox-theme.path; the autostart entry covers each login.
+[Unit]
+Description=MangoOS Firefox theme
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mangoos-firefox-theme

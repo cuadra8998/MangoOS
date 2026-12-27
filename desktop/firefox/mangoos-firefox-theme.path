@@ -1,0 +1,12 @@
+# MangoOS: Firefox gets its theme as soon as it's installed, not only at the
+# next login (on a fresh install Firefox arrives from Flathub during the first
+# session). Flatpak moves each newly installed app into this folder.
+[Unit]
+Description=Theme Firefox once it's installed
+
+[Path]
+PathChanged=/var/lib/flatpak/app
+Unit=mangoos-firefox-theme.service
+
+[Install]
+WantedBy=default.target

@@ -248,6 +248,10 @@ systemctl --global enable mangoos-app-icons.path
 echo "==> Firefox: Tahoe's Safari-style theme for every user (at login)"
 install -m755 /usr/share/mangoos/firefox/mangoos-firefox-theme /usr/libexec/mangoos-firefox-theme
 install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.desktop /etc/xdg/autostart/mangoos-firefox-theme.desktop
+# And as soon as Firefox is installed, mid-session (a user service watching Flatpak's apps).
+install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.path /usr/lib/systemd/user/mangoos-firefox-theme.path
+install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.service /usr/lib/systemd/user/mangoos-firefox-theme.service
+systemctl --global enable mangoos-firefox-theme.path
 
 echo "==> MangoOS first-login setup for new users"
 install -m755 /usr/share/mangoos/mangoos-first-login.sh /usr/libexec/mangoos-first-login

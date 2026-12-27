@@ -1,0 +1,83 @@
+#!/usr/bin/python3 -I
+"""MangoOS: the Toughbook CF-33 rear camera light, as the flash LED camera apps look for
+(/sys/class/leds/camera:white:flash).
+
+The light is a vendor UVC control on the Bison 5986:2132 camera: extension
+unit 3, selector 6, one byte, 0=off 1=on. Only that control is ever written:
+unit 4 on this camera is the vendor register/firmware interface.
+"""
+import ctypes, fcntl, grp, os, signal, struct, sys, time
+
+CAMERA = "/dev/mangoos-rear-camera"  # from 70-mangoos-camera-light.rules
+LED = "camera:white:flash"
+GROUP = "wheel"
+UNIT, SELECTOR = 3, 6
+SET_CUR, GET_MAX, GET_LEN = 0x01, 0x83, 0x85
+
+
+class Query(ctypes.Structure):       # struct uvc_xu_control_query
+    _fields_ = [("unit", ctypes.c_uint8), ("selector", ctypes.c_uint8),
+                ("query", ctypes.c_uint8), ("size", ctypes.c_uint16),
+                ("data", ctypes.c_void_p)]
+
+
+UVCIOC_CTRL_QUERY = (3 << 30) | (ctypes.sizeof(Query) << 16) | (ord("u") << 8) | 0x21
+
+
+def xu(fd, query, data):
+    buf = (ctypes.c_uint8 * len(data))(*data)
+    fcntl.ioctl(fd, UVCIOC_CTRL_QUERY,
+                Query(UNIT, SELECTOR, query, len(data), ctypes.addressof(buf)))
+    return bytes(buf)
+
+
+class Light:
+    fd = None
+
+    def set(self, on):
+        if on and self.fd is None:
+            fd = os.open(CAMERA, os.O_RDWR | os.O_CLOEXEC)
+            try:
+                if xu(fd, GET_LEN, b"\0\0") != b"\1\0" or xu(fd, GET_MAX, b"\0") != b"\1":
+                    raise OSError("camera control does not look like the light")
+                xu(fd, SET_CUR, b"\1")
+            except BaseException:
+                os.close(fd)
+                raise
+            self.fd = fd             # held open so the camera cannot suspend while lit
+        elif not on and self.fd is not None:
+            fd, self.fd = self.fd, None
+            try:
+                xu(fd, SET_CUR, b"\0")
+            finally:
+                os.close(fd)
+
+
+def main():
+    light = Light()
+    if sys.argv[1:] == ["--test"]:
+        light.set(True)
+        try:
+            time.sleep(2)
+        finally:
+            light.set(False)
+        return
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    leds = os.open("/dev/uleds", os.O_RDWR | os.O_CLOEXEC)
+    os.write(leds, struct.pack("64si", LED.encode(), 1))
+    path = f"/sys/class/leds/{LED}/brightness"
+    os.chown(path, 0, grp.getgrnam(GROUP).gr_gid)
+    os.chmod(path, 0o664)
+    print("ready:", path, flush=True)
+    try:
+        while True:
+            value = struct.unpack("i", os.read(leds, 4))[0]
+            try:
+                light.set(value > 0)
+            except OSError as e:     # e.g. camera unplugged: stay up for the next request
+                print("cannot switch light:", e, file=sys.stderr, flush=True)
+    finally:
+        light.set(False)
+
+
+main()

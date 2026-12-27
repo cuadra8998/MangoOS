@@ -1,0 +1,19 @@
+# MangoOS: the CF-33's rear camera light as a flash LED. Started by
+# 70-mangoos-camera-light.rules when the camera appears; only on a CF-33.
+[Unit]
+Description=MangoOS rear camera light
+ConditionFirmware=smbios-field(product_name $= CF-33*)
+
+[Service]
+ExecStartPre=/usr/sbin/modprobe uleds
+ExecStartPre=-/usr/libexec/mangoos-camera-light-apps
+ExecStart=/usr/libexec/mangoos-camera-light
+Restart=on-failure
+RestartSec=5
+# COSMIC Camera's sandbox can't see /usr/lib64, so its library is copied here.
+RuntimeDirectory=mangoos-camera-light
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/flatpak
+PrivateNetwork=yes

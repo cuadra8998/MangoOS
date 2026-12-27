@@ -1,0 +1,4 @@
+# MangoOS: the Toughbook CF-33's rear camera (Bison 5986:2132) has a light,
+# switched by a control of its own that Linux doesn't know. When the camera is
+# there, start the service that makes it a flash LED (it checks the computer).
+ACTION!="remove", SUBSYSTEM=="video4linux", ATTRS{idVendor}=="5986", ATTRS{idProduct}=="2132", ATTR{index}=="0", SYMLINK+="mangoos-rear-camera", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mangoos-camera-light.service"

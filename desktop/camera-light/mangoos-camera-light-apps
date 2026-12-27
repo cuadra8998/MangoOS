@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# MangoOS: let COSMIC Camera (a Flatpak) use the CF-33's rear camera light: it
+# may switch the LED, and libmangoos-back-camera.so tells it which camera is at
+# the back. Run by mangoos-camera-light.service. Adds to the system-wide
+# override; a user's own Flatpak settings still win.
+set -euo pipefail
+run=${RUNTIME_DIRECTORY:-/run/mangoos-camera-light}
+install -m755 /usr/lib64/mangoos/libmangoos-back-camera.so "$run/"
+flatpak override --system \
+    --filesystem=/sys/devices/virtual/misc \
+    --filesystem="$run:ro" \
+    --env=LD_PRELOAD="$run/libmangoos-back-camera.so" \
+    io.github.cosmic_utils.camera

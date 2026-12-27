@@ -217,6 +217,18 @@ install -Dm644 /usr/share/mangoos/startup-chime/startup-chime.wav /usr/share/man
 systemctl enable mangoos-startup-chime.service
 test -L /etc/systemd/system/sysinit.target.wants/mangoos-startup-chime.service
 
+echo "==> Toughbook CF-33: the rear camera's light as a flash for camera apps"
+install -Dm755 /usr/share/mangoos/camera-light/mangoos-camera-light /usr/libexec/mangoos-camera-light
+install -Dm755 /usr/share/mangoos/camera-light/mangoos-camera-light-apps /usr/libexec/mangoos-camera-light-apps
+install -Dm644 /usr/share/mangoos/camera-light/mangoos-camera-light.service /usr/lib/systemd/system/mangoos-camera-light.service
+install -Dm644 /usr/share/mangoos/camera-light/70-mangoos-camera-light.rules /usr/lib/udev/rules.d/70-mangoos-camera-light.rules
+install -d /usr/lib64/mangoos
+g++ -std=c++20 -O2 -Wall -fPIC -shared -static-libgcc -Wl,-z,lazy \
+    /usr/share/mangoos/camera-light/back-camera.cpp -o /usr/lib64/mangoos/libmangoos-back-camera.so
+nm -D --defined-only /usr/lib64/mangoos/libmangoos-back-camera.so | grep _ZNK9libcamera6Camera10propertiesEv
+udevadm verify /usr/lib/udev/rules.d/70-mangoos-camera-light.rules
+test -n "$(find /usr/lib/modules -name 'uleds.ko*')"
+
 echo "==> MangoOS login screen (the lock screen's look at boot)"
 python3 "$HERE/login-greeter.py"
 # Set in the greeter's own unit, not a drop-in: at boot the greeter's

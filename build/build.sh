@@ -174,8 +174,11 @@ test -f /usr/share/plasma/plasmoids/org.mangoos.cellular/metadata.json
 install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-privacy-indicators.js
 # And existing desktops get the starter widgets (macOS's Calendar, Weather, Photos).
+# Installed as "-2": the first name already ran on every account while the
+# widgets weren't readable (so it found none), and Plasma runs a name once.
+# It leaves a desktop that has any of these widgets alone.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-desktop-widgets.js \
-    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-desktop-widgets.js
+    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-desktop-widgets-2.js
 # And existing menu bars get the cellular bars, just before Wi-Fi.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-cellular.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-cellular.js

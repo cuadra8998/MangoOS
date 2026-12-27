@@ -398,10 +398,21 @@ def main() -> None:
             target = DEST / package.name
             shutil.rmtree(target, ignore_errors=True)
             shutil.copytree(package, target)
+            # Readable by everyone: copytree keeps the private temporary
+            # folder's modes (drwx------), and Plasma, running as the
+            # person, then can't see the widget at all.
+            for path in [target, *target.rglob("*")]:
+                if path.is_symlink():
+                    continue
+                path.chmod(0o755 if path.is_dir() else 0o644)
             print("   widget:", package.name)
     for name in ("calendar", "weather", "photos"):  # the new-desktop set (layout)
         if not (DEST / (PREFIX + name) / "metadata.json").is_file():
             sys.exit(f"!! missing widget {name}")
+    private = [p for p in DEST.glob(PREFIX + "*") for p in [p, *p.rglob("*")]
+               if not p.is_symlink() and not (p.stat().st_mode & (0o005 if p.is_dir() else 0o004)) == (0o005 if p.is_dir() else 0o004)]
+    if private:
+        sys.exit(f"!! widgets not readable by everyone: {private[:5]}")
     apple = [p for p in DEST.glob(PREFIX + "*/contents/fonts/*") if APPLE_FONT.match(p.name)]
     if apple:
         sys.exit(f"!! Apple fonts left: {apple}")

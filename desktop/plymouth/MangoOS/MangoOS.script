@@ -1,6 +1,6 @@
 # MangoOS boot screen (Plymouth script).
 #
-# Black, with MangoOS's logo (a cat asleep, hugging a mango) in the middle
+# Black, with MangoOS's logo (a cat and a bunny hugging a mango) in the middle
 # and, as on macOS Tahoe, a thin progress bar near the bottom. The logo is
 # still. As on a Mac, the startup chime comes first: the screen stays black
 # until the chime starts (the mangoos-startup-chime service tells us with

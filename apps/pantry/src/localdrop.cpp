@@ -402,6 +402,19 @@ void LocalDrop::setWatching(bool watching)
     openSockets();
     if (watching) { scan(); m_scanTimer.start(); }
     else m_scanTimer.stop();
+    // A card that can't keep Wi-Fi beside AirDrop has its radio up only while the pane is open.
+    if (wifiOrAirDrop()) multiDropAirDrop();
+}
+
+// The Wi-Fi card does AirDrop or Wi-Fi, not both: Owly runs it in exclusive
+// mode, which takes Wi-Fi down while the radio is up (every Intel card so
+// far, the AX201 too). Then AirDrop's radio comes up only while the AirDrop
+// pane is open, as macOS looks for AirDrop devices while its window is
+// open, so being discoverable never leaves the computer without Wi-Fi.
+bool LocalDrop::wifiOrAirDrop() const
+{
+    const QVariant keeps = m_airdrop.value(QStringLiteral("keepsWifi"));
+    return keeps.isValid() && !keeps.isNull() && !keeps.toBool();
 }
 
 QVariantList LocalDrop::devices() const
@@ -1281,7 +1294,9 @@ void LocalDrop::multiDropConnected(bool on)
                          {QStringLiteral("error"), a.value(QStringLiteral("error")).toString()},
                          {QStringLiteral("installed"), setup.value(QStringLiteral("installed")).toBool()},
                          {QStringLiteral("ready"), setup.value(QStringLiteral("ready")).toBool() || a.value(QStringLiteral("ready")).toBool()},
-                         {QStringLiteral("say"), setup.value(QStringLiteral("say")).toString()}};
+                         {QStringLiteral("say"), setup.value(QStringLiteral("say")).toString()},
+                         // false: the card does AirDrop or Wi-Fi, not both (Owly's exclusive mode).
+                         {QStringLiteral("keepsWifi"), setup.value(QStringLiteral("keeps_wifi")).toVariant()}};
             Q_EMIT airdropChanged();
             multiDropAirDrop();
         });
@@ -1556,7 +1571,7 @@ void LocalDrop::multiDropAirDrop()
     if (!viaMultiDrop()) return;
     const QString state = m_airdrop.value(QStringLiteral("state")).toString();
     const bool on = state == QLatin1String("on") || state == QLatin1String("starting");
-    if (m_mode == QLatin1String("off")) {
+    if (m_mode == QLatin1String("off") || (wifiOrAirDrop() && !m_watching)) {
         if (on) m_md->call("POST", QStringLiteral("/api/airdrop"), {{QStringLiteral("on"), false}});
         return;
     }

@@ -202,6 +202,7 @@ private:
     QString multiDropDevice(const QString &job) const;
     QString multiDropDeviceByName(const QString &name) const;
     void writeMultiDropConfig();
+    bool wifiOrAirDrop() const;
     void multiDropAirDrop();        // AirDrop on or off, as the discoverable setting says
     QVariantMap m_airdrop;
     MultiDropLink *m_md = nullptr;

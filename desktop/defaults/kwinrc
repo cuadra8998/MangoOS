@@ -26,6 +26,8 @@ mangoos_vibrancyEnabled=true
 # Click and hold a window's green button for macOS 26's tiling menu; the
 # script carries out the layouts it offers.
 mangoos_greenbuttonEnabled=true
+# Text Replacements (System Settings > Keyboard), typed out key by key.
+mangoos_textreplaceEnabled=true
 mangoos_appidsEnabled=true
 mangoos_gesturesEnabled=true
 mangoos_tilingEnabled=true

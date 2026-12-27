@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "MangoOS contributors"
+            }
+        ],
+        "Category": "Accessibility",
+        "Description": "macOS's Text Replacements: a keyword you type is replaced, typed out key by key (System Settings > Keyboard > Text Replacements).",
+        "EnabledByDefault": true,
+        "License": "GPL",
+        "Name": "MangoOS Text Replacements"
+    }
+}

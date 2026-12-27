@@ -3,8 +3,10 @@
 // computer has one), Keyboard Shortcuts…, then Text Input with the input
 // sources. Linux additions in macOS's style: what Caps Lock does, and Num
 // Lock at startup. Backed by KWin's keyboard settings (kcminputrc, kxkbrc).
-// Left out: the 🌐 key (PC keyboards have none), Text Replacements and
-// Dictation (nothing system-wide on Linux to back them).
+// Text Replacements… as on macOS (Replace / With, + and −, Done), typed by
+// MangoOS's KWin plugin (effects/mangoos-textreplace) as keystrokes, so it
+// works in boxes that don't take pasting; a switch in the sheet turns it on
+// and off. Left out: the 🌐 key (PC keyboards have none) and Dictation.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -52,6 +54,27 @@ SettingsPage {
     Component.onCompleted: {
         kbd("keyboardBrightnessMax", [], max => { page.kbdMax = Number(max) || 0; kbd("keyboardBrightness", [], v => page.kbdValue = Number(v) || 0); });
         loadCatalog();
+    }
+
+    // ---- Text Replacements (mangoosrc [TextReplacements], read by the KWin plugin) ---------------------
+    function loadReplacements() {
+        try {
+            const list = JSON.parse(host.readConfig("mangoosrc", "TextReplacements", "Items", "[]"));
+            return Array.isArray(list) ? list.filter(r => r && typeof r.replace === "string" && typeof r.with === "string") : [];
+        } catch (e) { return []; }
+    }
+    property var replacements: loadReplacements()
+    property bool replaceOn: host.readConfig("mangoosrc", "TextReplacements", "Enabled", "true") !== "false"
+    // Sorted by Replace, as macOS's table; rows with no keyword aren't kept.
+    function saveReplacements(list) {
+        const kept = list.filter(r => r.replace.trim() !== "")
+                         .sort((x, y) => x.replace.localeCompare(y.replace));
+        host.writeConfig("mangoosrc", "TextReplacements", "Items", JSON.stringify(kept));
+        return kept;
+    }
+    function setReplaceOn(on) {
+        replaceOn = on;
+        host.writeConfig("mangoosrc", "TextReplacements", "Enabled", on ? "true" : "false");
     }
 
     // ---- Caps Lock and Num Lock -------------------------------------------------------------------------
@@ -205,8 +228,237 @@ SettingsPage {
         SettingsRow {
             label: i18n("Input Sources")
             description: page.inputSources.map(s => page.sourceName(s)).join(", ")
-            separator: false
             QQC2.Button { text: i18n("Edit…"); onClicked: sourcesDialog.open() }
+        }
+        SettingsRow {
+            label: ""
+            separator: false
+            QQC2.Button { text: i18n("Text Replacements…"); onClicked: replacementsDialog.open() }
+        }
+    }
+
+    // ---- Text Replacements sheet ----------------------------------------------------------------------
+    // macOS's, measured off its 2× screenshot: a 470 × auto sheet, 20 pt in;
+    // a table in a rounded frame (28 pt header, 24 pt rows, alternating, a
+    // 24 pt + / − bar); a rule, then Done (64 × 24, blue) 20 pt from the edge.
+    // MangoOS adds the switch to its left. Double-click a cell to edit it.
+    QQC2.Popup {
+        id: replacementsDialog
+        parent: QQC2.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: 470
+        padding: 0
+        closePolicy: QQC2.Popup.CloseOnEscape
+        property var rows: []
+        property int selected: -1
+        property int editRow: -1
+        readonly property color ink: Kirigami.Theme.textColor
+        readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
+        onOpened: { rows = page.replacements.slice(); selected = -1; editRow = -1; }
+        onClosed: page.replacements = page.saveReplacements(rows)
+        function commit() { page.replacements = page.saveReplacements(rows); }
+        function setCell(i, key, value) {
+            const r = rows.slice();
+            r[i] = Object.assign({}, r[i], { [key]: value });
+            rows = r;
+        }
+        function select(i) { selected = i; if (editRow !== i) editRow = -1; }
+        QQC2.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.18) }
+        background: Kirigami.ShadowedRectangle {
+            radius: 26
+            color: replacementsDialog.dark ? "#2a2a2c" : "#ffffff"
+            border.width: replacementsDialog.dark ? 1 : 0
+            border.color: Qt.rgba(1, 1, 1, 0.12)
+            shadow.size: 40
+            shadow.yOffset: 12
+            shadow.color: Qt.rgba(0, 0, 0, 0.3)
+        }
+        contentItem: ColumnLayout {
+            spacing: 0
+            // The table in its frame.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 20
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.preferredHeight: 28 + Math.min(table.count, 14) * 24 + 24
+                radius: 10
+                color: replacementsDialog.dark ? Qt.rgba(1, 1, 1, 0.05) : "#f0f0f0"
+                clip: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+                    Item {   // Replace (sorted ascending) | With
+                        Layout.fillWidth: true
+                        implicitHeight: 28
+                        QQC2.Label { x: 8; anchors.verticalCenter: parent.verticalCenter; text: i18n("Replace"); font.pixelSize: 11; font.weight: Font.DemiBold }
+                        Kirigami.Icon { x: parent.width / 2 - 34; anchors.verticalCenter: parent.verticalCenter; source: "arrow-up-symbolic"; implicitWidth: 9; implicitHeight: 9; opacity: 0.55 }
+                        QQC2.Label { x: parent.width / 2 + 8; anchors.verticalCenter: parent.verticalCenter; text: i18n("With"); font.pixelSize: 11 }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: replacementsDialog.ink; opacity: 0.08 }
+                    }
+                    ListView {
+                        id: table
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: replacementsDialog.rows
+                        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                        delegate: Rectangle {
+                            id: rowItem
+                            required property var modelData
+                            required property int index
+                            readonly property bool chosen: replacementsDialog.selected === index
+                            readonly property bool editing: replacementsDialog.editRow === index
+                            readonly property color textColor: chosen && !editing ? Kirigami.Theme.highlightedTextColor : replacementsDialog.ink
+                            function startEditing() { replaceField.forceActiveFocus(); }
+                            width: ListView.view.width
+                            height: 24
+                            color: chosen && !editing ? Kirigami.Theme.highlightColor
+                                 : index % 2 ? (replacementsDialog.dark ? Qt.rgba(1, 1, 1, 0.02) : "#ececec")
+                                             : (replacementsDialog.dark ? Qt.rgba(1, 1, 1, 0.05) : "#f6f6f6")
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: replacementsDialog.select(rowItem.index)
+                                onDoubleClicked: mouse => {
+                                    replacementsDialog.selected = rowItem.index;
+                                    replacementsDialog.editRow = rowItem.index;
+                                    (mouse.x < rowItem.width / 2 ? replaceField : withField).forceActiveFocus();
+                                }
+                            }
+                            // Shown: the text, with … when it doesn't fit (as macOS's table).
+                            QQC2.Label {
+                                visible: !rowItem.editing
+                                x: 10; width: rowItem.width / 2 - 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: rowItem.modelData.replace
+                                elide: Text.ElideRight
+                                font.pixelSize: 13
+                                color: rowItem.textColor
+                            }
+                            QQC2.Label {
+                                visible: !rowItem.editing
+                                x: rowItem.width / 2 + 10; width: rowItem.width / 2 - 20
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: rowItem.modelData["with"]
+                                elide: Text.ElideRight
+                                font.pixelSize: 13
+                                color: rowItem.textColor
+                            }
+                            // Edited: two fields in place.
+                            QQC2.TextField {
+                                id: replaceField
+                                visible: rowItem.editing
+                                x: 4; width: rowItem.width / 2 - 8; height: 22
+                                anchors.verticalCenter: parent.verticalCenter
+                                leftPadding: 6; rightPadding: 6; topPadding: 0; bottomPadding: 0
+                                text: rowItem.modelData.replace
+                                font.pixelSize: 13
+                                background: Rectangle { radius: 3; color: Kirigami.Theme.backgroundColor; border.width: 2; border.color: Kirigami.Theme.highlightColor }
+                                onEditingFinished: replacementsDialog.setCell(rowItem.index, "replace", text)
+                                Keys.onTabPressed: withField.forceActiveFocus()
+                                onAccepted: withField.forceActiveFocus()
+                            }
+                            QQC2.TextField {
+                                id: withField
+                                visible: rowItem.editing
+                                x: rowItem.width / 2 + 4; width: rowItem.width / 2 - 8; height: 22
+                                anchors.verticalCenter: parent.verticalCenter
+                                leftPadding: 6; rightPadding: 6; topPadding: 0; bottomPadding: 0
+                                text: rowItem.modelData["with"]
+                                font.pixelSize: 13
+                                background: Rectangle { radius: 3; color: Kirigami.Theme.backgroundColor; border.width: 2; border.color: Kirigami.Theme.highlightColor }
+                                onEditingFinished: replacementsDialog.setCell(rowItem.index, "with", text)
+                                Keys.onBacktabPressed: replaceField.forceActiveFocus()
+                                onAccepted: { replacementsDialog.setCell(rowItem.index, "with", text); replacementsDialog.editRow = -1; replacementsDialog.commit(); }
+                            }
+                        }
+                    }
+                    Item {   // + and −
+                        Layout.fillWidth: true
+                        implicitHeight: 24
+                        Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: replacementsDialog.ink; opacity: 0.08 }
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 4
+                            QQC2.AbstractButton {
+                                implicitWidth: 24; implicitHeight: 22
+                                contentItem: QQC2.Label { text: "+"; font.pixelSize: 17; font.weight: Font.Light; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                onClicked: {
+                                    replacementsDialog.rows = replacementsDialog.rows.concat([{ replace: "", "with": "" }]);
+                                    const i = replacementsDialog.rows.length - 1;
+                                    replacementsDialog.selected = i;
+                                    replacementsDialog.editRow = i;
+                                    table.positionViewAtEnd();
+                                    Qt.callLater(() => { const d = table.itemAtIndex(i); if (d) d.startEditing(); });
+                                }
+                            }
+                            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: replacementsDialog.ink; opacity: 0.15 }
+                            QQC2.AbstractButton {
+                                implicitWidth: 24; implicitHeight: 22
+                                enabled: replacementsDialog.selected >= 0
+                                opacity: enabled ? 1 : 0.35
+                                contentItem: QQC2.Label { text: "−"; font.pixelSize: 17; font.weight: Font.Light; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                onClicked: {
+                                    const r = replacementsDialog.rows.slice();
+                                    r.splice(replacementsDialog.selected, 1);
+                                    replacementsDialog.rows = r;
+                                    replacementsDialog.selected = -1;
+                                    replacementsDialog.editRow = -1;
+                                    replacementsDialog.commit();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The rule above the sheet's bottom bar.
+            Rectangle { Layout.fillWidth: true; Layout.topMargin: 21; implicitHeight: 1; color: replacementsDialog.ink; opacity: replacementsDialog.dark ? 0.14 : 0.1 }
+            Item {   // the bar's tint, under it (the bar is drawn over it, 64 pt tall)
+                id: barTint
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+                Layout.bottomMargin: -64
+                z: -1
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.margins: 20
+                spacing: 8
+                // macOS tints the bar under the rule.
+                Kirigami.ShadowedRectangle {
+                    parent: barTint
+                    anchors.fill: parent
+                    color: replacementsDialog.dark ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.035)
+                    corners.bottomLeftRadius: 26
+                    corners.bottomRightRadius: 26
+                }
+                MacSwitch {
+                    checked: page.replaceOn
+                    onToggled: page.setReplaceOn(checked)
+                }
+                ColumnLayout {
+                    spacing: 0
+                    Layout.fillWidth: true
+                    QQC2.Label { text: i18n("Replace as you type"); font.pixelSize: 13 }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: i18n("Typed key by key, for boxes that don't allow pasting")
+                        opacity: 0.55
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+                // macOS's default button: accent blue, 64 × 24, fully rounded.
+                QQC2.AbstractButton {
+                    implicitWidth: 64; implicitHeight: 24
+                    onClicked: replacementsDialog.close()
+                    background: Rectangle { radius: height / 2; color: parent.down ? Qt.darker(Kirigami.Theme.highlightColor, 1.15) : Kirigami.Theme.highlightColor }
+                    contentItem: QQC2.Label { text: i18n("Done"); color: "white"; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+            }
         }
     }
 

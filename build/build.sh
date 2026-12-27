@@ -101,6 +101,14 @@ cmake --build /tmp/mangoos-greenbutton-build -j"$(nproc)"
 cmake --install /tmp/mangoos-greenbutton-build
 test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_greenbutton.so
 
+echo "==> Building MangoOS Text Replacements (typed out key by key)"
+cmake -S "$HERE/effects/mangoos-textreplace" -B /tmp/mangoos-textreplace-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/mangoos-textreplace-build -j"$(nproc)"
+/tmp/mangoos-textreplace-build/textreplace-test
+cmake --install /tmp/mangoos-textreplace-build
+test -f /usr/lib64/qt6/plugins/kwin/effects/plugins/mangoos_textreplace.so
+
 # Windows of Flatpak apps that don't name their app show on its Dock icon.
 cmake -S "$HERE/effects/mangoos-appids" -B /tmp/mangoos-appids-build \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr

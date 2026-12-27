@@ -275,6 +275,19 @@ python3 "$HERE/desktop-widgets.py" "$SRC"
 echo "==> MangoOS for new users from the first frame"
 bash "$HERE/new-user-defaults.sh" "$SRC"
 
+echo "==> Icon caches, now that every icon is in"
+# Every file in the image has the same 1970 date, so apps can't tell a cache
+# is out of date: one made before an icon was added hides that icon for good
+# (System Information's, on fresh installs). Rebuilt last, and checked.
+for theme in /usr/share/icons/*/; do
+    [ -f "$theme/index.theme" ] && gtk-update-icon-cache -f -q "$theme" || true
+done
+for icon in /usr/share/icons/hicolor/256x256/apps/org.mangoos.*.png; do
+    name=$(basename "$icon" .png)
+    grep -q -a "$name" /usr/share/icons/hicolor/icon-theme.cache \
+        || { echo "hicolor icon cache is missing $name" >&2; exit 1; }
+done
+
 echo "==> Cleaning up"
 rm -rf "$SRC/build" /tmp/tahoe-home /tmp/tahoe-build /tmp/mangoos-*-build
 chmod -R a+rX "$SRC"   # readable by the desktop-side installer run

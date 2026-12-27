@@ -9,8 +9,14 @@
 //
 // The window theme draws the buttons (Aurorae, close-minimize-maximize on the
 // left: 16 pt buttons 7 pt apart, the first 16 pt in and 8.6 pt down), so the
-// green one is 62-78 pt across and 8.6-24.6 pt down the frame. A window that
-// draws its own title bar has its own buttons and is left alone.
+// green one is 62-78 pt across and 8.6-24.6 pt down the frame.
+//
+// GTK 4 apps (Bazaar and other libadwaita apps) and Firefox draw their own
+// title bars, with Tahoe's traffic lights from its GTK and Firefox themes:
+// there the green one is centred 71 pt in and 24 pt down, maximized or not,
+// and it gets the same click and hold. Other windows that draw their own
+// title bars (Electron apps such as Claude) have their buttons elsewhere and
+// are left alone.
 //
 // Apps that draw their own traffic lights (Pantry, the Finder) ask for the
 // menu themselves when their green light is held: org.kde.KWin
@@ -31,6 +37,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -44,6 +51,8 @@ namespace
 {
 constexpr QRectF greenButton(62, 8.6, 16, 16);
 constexpr QPointF greenCentre(70.4, 16.6);
+constexpr QRectF themedGreenButton(63.2, 16, 16, 16);
+constexpr QPointF themedGreenCentre(71.2, 24);
 constexpr int holdMs = 400;
 
 void callMenu(const QString &method, const QVariantList &args = {})
@@ -52,6 +61,34 @@ void callMenu(const QString &method, const QVariantList &args = {})
                                                QStringLiteral("org.mangoos.TilingMenu"), method);
     call.setArguments(args);
     QDBusConnection::sessionBus().asyncCall(call);
+}
+
+// A window drawing Tahoe's traffic lights itself: a GTK 4 app or Firefox.
+bool drawsThemedLights(const Window *window)
+{
+    static QHash<pid_t, bool> known;
+    const QString cls = window->resourceClass();
+    if (cls == QLatin1String("org.mozilla.firefox") || cls == QLatin1String("firefox"))
+        return true;
+    const pid_t pid = window->pid();
+    if (pid <= 0)
+        return false;
+    auto it = known.constFind(pid);
+    if (it != known.constEnd())
+        return *it;
+    bool gtk4 = false;
+    QFile maps(QStringLiteral("/proc/%1/maps").arg(pid));
+    if (maps.open(QIODevice::ReadOnly))
+        gtk4 = maps.readAll().contains("/libgtk-4.so");
+    if (known.size() > 256)
+        known.clear(); // pids are reused: keep the record small and fresh
+    known.insert(pid, gtk4);
+    return gtk4;
+}
+
+QPointF centreFor(const Window *window)
+{
+    return window->isDecorated() ? greenCentre : themedGreenCentre;
 }
 
 bool isMenu(const Window *window)
@@ -70,7 +107,7 @@ public:
         m_hold.setInterval(holdMs);
         QObject::connect(&m_hold, &QTimer::timeout, [this] {
             if (m_pressed)
-                openMenu(m_pressed, m_pressed->frameGeometry().topLeft() + greenCentre);
+                openMenu(m_pressed, m_pressed->frameGeometry().topLeft() + centreFor(m_pressed));
         });
     }
 
@@ -145,10 +182,12 @@ private:
     static Window *greenButtonAt(const QPointF &pos)
     {
         Window *window = input()->findToplevel(pos);
-        if (!window || !window->isNormalWindow() || !window->isDecorated() || window->isFullScreen())
+        if (!window || !window->isNormalWindow() || window->isFullScreen())
             return nullptr;
         const QPointF local = pos - window->frameGeometry().topLeft();
-        return greenButton.contains(local) ? window : nullptr;
+        if (window->isDecorated())
+            return greenButton.contains(local) ? window : nullptr;
+        return themedGreenButton.contains(local) && drawsThemedLights(window) ? window : nullptr;
     }
 
     void openMenu(Window *window, const QPointF &centre)

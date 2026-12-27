@@ -306,6 +306,36 @@ if [ -x /usr/libexec/mangoos-appearance ] && { grep -qs '^AccentColor=' "$_kv/kd
 fi
 unset _kv
 
+# Apps that draw their own window buttons (Bazaar and other GTK apps,
+# Firefox) get the traffic lights from Tahoe's GTK and Firefox themes, which
+# Tahoe applies only from per-user copies. Make them for new accounts, again
+# when an image update changes Tahoe's theme code, and for a Firefox profile
+# made since. In the background: logins stay quick.
+_ac="${XDG_STATE_HOME:-$HOME/.local/state}/mangoos/app-controls"
+_tsrc=/usr/share/mac-tahoe-liquid-kde-src/src/scripts
+if [ -x /usr/libexec/mangoos-appearance ] && [ -d "$_tsrc" ]; then
+    _sum=$(cat "$_tsrc"/steps/gtk.py "$_tsrc"/steps/firefox.py "$_tsrc"/window_controls.py \
+        "$_tsrc"/theme_switch.py 2>/dev/null | cksum)
+    # The profile each Firefox install opens (as Tahoe's step picks them).
+    _ff=
+    for _r in "$HOME"/.mozilla/firefox \
+              "$HOME"/.var/app/org.mozilla.firefox/.mozilla/firefox \
+              "$HOME"/.var/app/org.mozilla.firefox/config/mozilla/firefox \
+              "${XDG_CONFIG_HOME:-$HOME/.config}"/mozilla/firefox; do
+        [ -f "$_r/profiles.ini" ] || continue
+        for _p in $(sed -n '/^\[Install/,/^\[/s/^Default=//p' "$_r/profiles.ini"); do
+            case "$_p" in /*) ;; *) _p="$_r/$_p" ;; esac
+            [ -d "$_p" ] && [ ! -d "$_p/chrome/MacTahoeLiquidKde" ] && _ff=1
+        done
+    done
+    if [ "$(cat "$_ac" 2>/dev/null)" != "$_sum" ] || [ -n "$_ff" ]; then
+        mkdir -p "$(dirname "$_ac")"
+        (setsid sh -c '/usr/libexec/mangoos-appearance app-controls >/dev/null 2>&1 && echo "$1" > "$2"' \
+            sh "$_sum" "$_ac" &)
+    fi
+fi
+unset _ac _tsrc _sum _ff _r _p
+
 # Pointer colours (Accessibility > Display): the recoloured pointer is a
 # per-user copy of the image's theme. Remake it when the image ships a new
 # one, and put it back if Tahoe's light/dark switch set the stock pointer.

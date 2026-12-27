@@ -26,6 +26,28 @@ PATCHES = [
      '        "dock_visibility": ("autohide", "none", "dodgewindows"),\n'
      '        "window_controls": ("flat", "glassy"),\n'
      '        "shadows": ("none", "soft", "medium", "hard"),\n    }\n'),
+    # kde-gtk-config now writes GTK 4's gtk.css as two imports (colors and
+    # window geometry); Tahoe recognised only the colors one, took the file
+    # for the user's own CSS and left libadwaita apps (Bazaar) without its
+    # window buttons.
+    ("scripts/theme_switch.py", "GTK 4: KDE's two-import gtk.css is replaceable",
+     "    import_line = \"@import 'colors.css';\"\n    if text == import_line:\n        return True\n",
+     "    import_line = \"@import 'colors.css';\"\n"
+     "    # MangoOS: newer kde-gtk-config also imports its window geometry.\n"
+     "    text = \"\\n\".join(line for line in text.splitlines()\n"
+     "                     if line.strip() != \"@import 'kde_window_geometry.css';\").strip()\n"
+     "    if text == import_line:\n        return True\n"),
+    # libadwaita gives each window button's picture a 30 px box, so Bazaar
+    # and other libadwaita apps had their traffic lights spread far apart.
+    # Keep the pictures at their 16 px, as KWin's buttons are spaced.
+    ("scripts/steps/gtk.py", "GTK 4: traffic lights spaced as KWin's",
+     "                compatible = gtk4_compatible_css(source) + sidebar_css\n",
+     "                compatible = gtk4_compatible_css(source) + sidebar_css\n"
+     "                # MangoOS: libadwaita boxes the button pictures at 30 px.\n"
+     "                compatible = compatible.replace(\n"
+     "                    \"headerbar windowcontrols button > image {\\n  padding: 0;\\n\",\n"
+     "                    \"headerbar windowcontrols button > image {\\n  min-width: 0;\\n\"\n"
+     "                    \"  min-height: 0;\\n  padding: 0;\\n\")\n"),
     # Golden Gate's glossy traffic lights are MangoOS's default window buttons
     # (Settings > Appearance > Window buttons: Glassy). A Flat choice saved in
     # Settings still wins; this is only the fallback when nothing is saved.

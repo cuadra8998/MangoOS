@@ -14,6 +14,8 @@ its own settings app, applied with Tahoe's own code so both stay in step.
   mangoos-appearance icons-changed             mangoos-app-icons made new app icons
   mangoos-appearance glass clear|tinted|official|water
   mangoos-appearance controls flat|glassy      window buttons
+  mangoos-appearance app-controls              give GTK apps and Firefox the chosen
+                                               window buttons again
   mangoos-appearance buttons left|right        which side they are on
   mangoos-appearance shadows none|soft|medium|hard
   mangoos-appearance transparency on|off      Liquid Glass blur
@@ -436,6 +438,23 @@ def set_controls(style: str) -> None:
     family = "MacGoldenGate" if style == "glassy" else "MacTahoe"
     kwrite("kwinrc", "org.kde.kdecoration2", "theme", f"__aurorae__svg__{family}LiquidKde-{mode().title()}")
     reconfigure_kwin()
+    set_app_controls()
+
+
+def set_app_controls() -> None:
+    """Apps that draw their own window buttons get the chosen ones too: GTK
+    apps (Bazaar) from Tahoe's GTK theme, and Firefox from Tahoe's Firefox
+    theme. (Electron apps with a hidden title bar, such as Claude, draw
+    Electron's own buttons and follow no theme.) Tahoe's own steps do it: its GTK theme
+    is built in ~/.themes with the chosen buttons (the image's copy in
+    /usr/share/themes can't follow the choice, and Tahoe applies a GTK theme
+    only from ~/.themes), Firefox's theme is refreshed in each profile, and
+    the GTK theme for the current appearance is switched on."""
+    from steps import firefox, gtk
+    import theme_switch
+    gtk.install()
+    firefox.install()
+    theme_switch._apply_local_extras(mode())
 
 
 def set_shadows(level: str) -> None:
@@ -486,6 +505,9 @@ def main(argv: list[str]) -> int:
         build_tinted(remembered("color", "blue"))
         theme_switch.flush_icon_caches()
         theme_switch.refresh_icons_live()
+        return 0
+    if argv == ["app-controls"]:
+        set_app_controls()
         return 0
     if len(argv) != 2:
         sys.exit(__doc__)

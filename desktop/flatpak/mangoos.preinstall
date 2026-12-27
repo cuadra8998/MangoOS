@@ -5,3 +5,39 @@
 # OpenBubbles: iMessage on MangoOS (Messages in the Dock)
 [Flatpak Preinstall app.openbubbles.OpenBubbles]
 Branch=stable
+
+# Bazzite's KDE apps (its installer/kde_flatpaks list, which Bazzite's own
+# ISO puts in and a MangoOS install, from Recovery, doesn't run). Several
+# are in the Dock: Firefox (Safari), Gwenview (Photos), Haruna (TV).
+[Flatpak Preinstall org.mozilla.firefox]
+Branch=stable
+
+[Flatpak Preinstall org.kde.gwenview]
+Branch=stable
+
+[Flatpak Preinstall org.kde.okular]
+Branch=stable
+
+[Flatpak Preinstall org.kde.kcalc]
+Branch=stable
+
+[Flatpak Preinstall org.kde.haruna]
+Branch=stable
+
+[Flatpak Preinstall io.github.DenysMb.Kontainer]
+Branch=stable
+
+[Flatpak Preinstall com.github.tchx84.Flatseal]
+Branch=stable
+
+[Flatpak Preinstall com.github.Matoking.protontricks]
+Branch=stable
+
+[Flatpak Preinstall io.github.flattool.Warehouse]
+Branch=stable
+
+[Flatpak Preinstall com.vysp3r.ProtonPlus]
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Firmware]
+Branch=stable

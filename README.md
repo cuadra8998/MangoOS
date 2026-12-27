@@ -102,6 +102,16 @@ podman save --format oci-archive -o mangoos.ociarchive localhost/mangoos:latest
 rpm-ostree rebase ostree-unverified-image:oci-archive:$PWD/mangoos.ociarchive
 ```
 
+## Installer ISO
+
+`sudo iso/make-iso.sh` makes MangoOS's installer ISO on your own computer
+(about 50 GB free in `/var/tmp` needed) from the published image; add
+`ghcr.io/cuadra8998/mangoos-nvidia:latest` for the NVIDIA one. The USB stick
+boots into MangoOS Recovery, installs MangoOS from the copy it carries (no
+network needed), and the computer then starts Setup and the desktop. The
+ISO is made with [Titanoboa](https://github.com/ublue-os/titanoboa)
+(Apache-2.0, `iso/titanoboa/`).
+
 ## Updates
 
 GitHub Actions rebuilds the image every day from the latest Bazzite

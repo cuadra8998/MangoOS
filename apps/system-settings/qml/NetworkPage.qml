@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Network, as on macOS Tahoe: the services in use (Wi-Fi, Ethernet), VPN
+// Network, as on macOS Tahoe: the services in use (Wi-Fi, Ethernet, WWAN), VPN
 // and Firewall, then Other Services (adapters that aren't connected), with
 // a status dot each: green connected, yellow on but not connected, red not
 // connected, grey inactive. Backed by NetworkManager (nmcli) and firewalld.
+// A WWAN card (mobile broadband) gets a WWAN row whenever one is detected
+// (ModemManager or the kernel), even before NetworkManager has a device or
+// a profile for it; it opens WwanPage (APN profiles, roaming, SIM...).
 // Left out from the ⋯ menu: Set Service Order, Virtual Interfaces and
 // Locations (NetworkManager has no equivalents to switch between).
 import QtQuick
@@ -18,7 +21,9 @@ SettingsPage {
     property bool firewallOn: false
     property int vpnCount: 0
     property int vpnActive: 0
+    property bool wwanCard: false   // ModemManager or the kernel's WWAN subsystem sees a card
     function reload() {
+        host.runAsync("sh", ["-c", "mmcli -L 2>/dev/null | grep -q /Modem/ || ls /sys/class/wwan/ 2>/dev/null | grep -q ."], code => wwanCard = code === 0);
         host.runAsync("nmcli", ["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], (code, out) => {
             host.runAsync("nmcli", ["-t", "-f", "UUID,TYPE,DEVICE,ACTIVE", "connection", "show"], (c2, conns) => {
                 const saved = conns.split("\n").filter(l => l).map(l => l.split(":"));
@@ -31,6 +36,11 @@ SettingsPage {
                     const any = active || saved.find(s => s[2] === f[0]) || saved.find(s => f[1] === "ethernet" && s[1] === "802-3-ethernet");
                     return { device: f[0], type: f[1], state: f[2], connection: f[3], uuid: any ? any[0] : "" };
                 }).filter(s => ["wifi", "ethernet", "bridge", "bond", "vlan", "gsm", "modem", "bt", "tun"].includes(s.type));
+                // One WWAN row: NetworkManager's modem device, or the card alone.
+                const modems = services.filter(s => s.type === "gsm" || s.type === "modem");
+                services = services.filter(s => s.type !== "gsm" && s.type !== "modem")
+                    .concat(modems.length ? [modems.find(s => s.state.startsWith("connected")) || modems[0]]
+                          : wwanCard ? [{ device: "", type: "gsm", state: "disconnected", connection: "", uuid: "" }] : []);
             });
         });
         host.runAsync("systemctl", ["is-active", "firewalld"], (code, out) => firewallOn = out.trim() === "active");
@@ -43,11 +53,11 @@ SettingsPage {
     readonly property var otherServices: services.filter(s => !s.state.startsWith("connected"))
     function serviceName(s) {
         return s.type === "wifi" ? i18n("Wi-Fi") : s.type === "ethernet" ? i18n("Ethernet") + (services.filter(x => x.type === "ethernet").length > 1 ? " (" + s.device + ")" : "")
-             : s.type === "bt" ? i18n("Bluetooth PAN") : s.type === "gsm" || s.type === "modem" ? i18n("Mobile Broadband") : s.device;
+             : s.type === "bt" ? i18n("Bluetooth PAN") : s.type === "gsm" || s.type === "modem" ? i18n("WWAN") : s.device;
     }
     function serviceIcon(s) {
         return s.type === "wifi" ? "network-wireless-symbolic" : s.type === "bt" ? "network-bluetooth-symbolic"
-             : s.type === "gsm" || s.type === "modem" ? "network-mobile-symbolic" : "network-wired-symbolic";
+             : s.type === "gsm" || s.type === "modem" ? "network-mobile-100-symbolic" : "network-wired-symbolic";
     }
     function status(s) {
         if (s.state.startsWith("connected")) return { text: i18n("Connected"), dot: "#34c759" };
@@ -57,6 +67,7 @@ SettingsPage {
     }
     function open(s) {
         if (s.type === "wifi") applicationWindow().openPage("wifi");
+        else if (s.type === "gsm" || s.type === "modem") applicationWindow().openSubpage("WwanPage.qml", i18n("WWAN"), {});
         else applicationWindow().openSubpage("NetworkServicePage.qml", serviceName(s), { uuid: s.uuid, device: s.device, kind: "ethernet" });
     }
 

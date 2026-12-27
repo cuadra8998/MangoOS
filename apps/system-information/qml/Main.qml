@@ -52,7 +52,8 @@ QQC2.ApplicationWindow {
             ["sata", "SATA"], ["spi", "SPI"], ["storage", "Storage"], ["thunderbolt", "Thunderbolt/USB4"],
             ["usb", "USB"] ] },
         { id: "network", title: "Network", kids: [
-            ["firewall", "Firewall"], ["locations", "Locations"], ["volumes", "Volumes"], ["wifi", "Wi-Fi"] ] },
+            ["firewall", "Firewall"], ["locations", "Locations"], ["volumes", "Volumes"], ["wwan", "WWAN"],
+            ["wifi", "Wi-Fi"] ] },
         { id: "software", title: "Software", kids: [
             ["accessibility", "Accessibility"], ["applications", "Applications"], ["developer", "Developer"],
             ["disabledsoftware", "Disabled Software"], ["extensions", "Extensions"], ["fonts", "Fonts"],

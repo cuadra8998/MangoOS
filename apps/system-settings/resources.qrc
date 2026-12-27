@@ -42,6 +42,7 @@
     <file>qml/BluetoothPage.qml</file>
     <file>qml/NetworkPage.qml</file>
     <file>qml/NetworkServicePage.qml</file>
+    <file>qml/WwanPage.qml</file>
     <file>qml/FirewallPage.qml</file>
     <file>qml/VpnPage.qml</file>
     <file>qml/LinuxPage.qml</file>

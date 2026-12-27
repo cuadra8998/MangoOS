@@ -665,6 +665,76 @@ def wifi():
     return out
 
 
+def wwan():
+    """macOS's WWAN report: each mobile broadband card under "WWAN Information:"
+    with its USB (or PCI) identity, from ModemManager and the kernel."""
+    cards = []
+    listing = json.loads(run("mmcli", "-L", "-J") or "{}").get("modem-list") or []
+    seen = set()
+    for path in listing:
+        g = json.loads(run("mmcli", "-m", path.rsplit("/", 1)[-1], "-J") or "{}").get("modem", {})
+        gen, gpp = g.get("generic", {}), g.get("3gpp", {})
+        sysdev = gen.get("device", "")
+        seen.add(os.path.realpath(sysdev) if sysdev else "")
+        cards.append(wwan_card(sysdev, gen, gpp))
+    # Cards the kernel's WWAN subsystem knows that ModemManager doesn't (yet).
+    for port in glob.glob("/sys/class/wwan/*"):
+        dev = os.path.realpath(port + "/device")
+        while dev != "/" and not (os.path.exists(dev + "/idVendor") or os.path.exists(dev + "/vendor")):
+            dev = os.path.dirname(dev)
+        if dev != "/" and dev not in seen:
+            seen.add(dev)
+            cards.append(wwan_card(dev, {}, {}))
+    return [group("WWAN Information:", cards, bold=True)] if cards else []
+
+
+def wwan_card(sysdev, gen, gpp):
+    usb = os.path.exists(sysdev + "/idVendor")
+    hexid = lambda v: "0x" + format(int(v, 16), "04x") if v else ""
+    if usb:
+        vendor, product = read(sysdev + "/idVendor"), read(sysdev + "/idProduct")
+        name = " ".join(x for x in (read(sysdev + "/manufacturer"), read(sysdev + "/product")) if x)
+        version = str(int(read(sysdev + "/bcdDevice") or "0", 16))
+        # macOS's locationID: the bus in the top byte, then a digit for each
+        # port on the way to the card; @ its address on the bus.
+        m = re.fullmatch(r"(\d+)-([\d.]+)", os.path.basename(sysdev))
+        location = ""
+        if m:
+            ports = "".join(format(int(x), "x") for x in m.group(2).split("."))
+            location = "0x" + (format(int(m.group(1)), "02x") + ports).ljust(8, "0")[:8] + " @ " + read(sysdev + "/devnum")
+    else:
+        vendor, product = read(sysdev + "/vendor")[2:], read(sysdev + "/device")[2:]
+        name, version, location = "", read(sysdev + "/revision"), ""
+        if version:
+            version = str(int(version, 16))
+    name = name or " ".join(x for x in (gen.get("manufacturer"), gen.get("model")) if x and x != "--") or "WWAN Card"
+    sim = gen.get("sim", "--")
+    unlock = gen.get("unlock-required", "--")
+    if not gen:
+        lock = "Unknown"
+    elif sim in ("", "--") or gen.get("state-failed-reason") == "sim-missing":
+        lock = "NO SIM"
+    elif unlock in ("sim-pin", "sim-pin2"):
+        lock = "PIN REQUIRED"
+    elif unlock in ("sim-puk", "sim-puk2"):
+        lock = "PUK REQUIRED"
+    else:
+        lock = "UNLOCKED"
+    caps = " ".join(gen.get("current-capabilities") or gen.get("supported-capabilities") or []).lower()
+    kind = "CDMA" if "cdma" in caps and not any(t in caps for t in ("gsm", "lte", "5gnr")) else "GSM"
+    known = lambda v: v if v and v != "--" else "Unknown"
+    return group(name.replace(" ", "_") + ":", [
+        line("Device Version Number", version) if version else None,
+        line("idProduct", hexid(product)) if product else None,
+        line("idVendor", hexid(vendor)) if vendor else None,
+        line("locationID", location) if location else None,
+        line("LOCK_STATE", lock),
+        line("Modem Software", known(gen.get("revision"))),
+        line("Network Name", known(gpp.get("operator-name"))),
+        line("WWAN_TYPE", kind),
+    ])
+
+
 # ---- Software -----------------------------------------------------------------------------------
 def software():
     osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read("/etc/os-release"), re.M))
@@ -894,7 +964,7 @@ SECTIONS = {
     "nvme": nvme, "pci": pci, "power": power, "printers": printers, "sata": sata,
     "storage": storage, "thunderbolt": thunderbolt, "usb": usb,
     "network": lambda: locations(), "firewall": firewall, "locations": locations, "volumes": volumes,
-    "wifi": wifi,
+    "wifi": wifi, "wwan": wwan,
     "software": software, "accessibility": accessibility, "applications": applications,
     "developer": developer, "extensions": extensions, "fonts": fonts, "frameworks": frameworks,
     "installations": installations, "language": language, "logs": logs,

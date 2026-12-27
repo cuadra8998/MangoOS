@@ -1,0 +1,92 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS's USB stick: turns the MangoOS image into the live system the ISO
+# boots (run by iso/Containerfile, as root, in the image build). Follows
+# Titanoboa's example for Bazzite (https://github.com/ublue-os/titanoboa,
+# examples/bazzite), but boots into MangoOS Recovery instead of a desktop
+# and carries a copy of MangoOS for Recovery's installer (no network
+# needed): /payload is that copy, made by make-iso.sh.
+set -exo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+: "${INSTALL_IMAGE:?}"
+
+mkdir -p "$(realpath /root)"
+
+# The USB stick's own tools: live boot, Disk Utility, the ISO's EFI boot.
+# MangoOS pins its packages; the USB stick may update what these need.
+dnf -y versionlock clear || :
+dnf -y install dracut-live grub2-efi-x64-cdboot xorriso isomd5sum partitionmanager
+
+# Boot from the ISO's squashfs.
+kernel=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%P\n' | head -1)
+DRACUT_NO_XATTR=1 dracut -v --force --zstd --reproducible --no-hostonly \
+    --add "dmsquash-live dmsquash-live-autooverlay" \
+    "/usr/lib/modules/${kernel}/initramfs.img" "${kernel}"
+
+# The copy of MangoOS that Recovery installs, in the system's container
+# storage, and its name (mangoos-install-helper reads it).
+skopeo copy oci:/payload:mangoos "containers-storage:${INSTALL_IMAGE}"
+echo "${INSTALL_IMAGE}" > /usr/share/mangoos/install-image
+
+# Recovery's session: its user (no password), logged in at once, every boot.
+install -m755 "$HERE/mangoos-recovery-session" /usr/libexec/mangoos-recovery-session
+install -m755 "$HERE/mangoos-recovery" /usr/libexec/mangoos-recovery
+install -m644 "$HERE/mangoos-recovery.desktop" /usr/share/wayland-sessions/mangoos-recovery.desktop
+install -m644 "$HERE/49-mangoos-recovery.rules" /usr/share/polkit-1/rules.d/49-mangoos-recovery.rules
+cat > /usr/lib/sysusers.d/mangoos-recovery.conf <<'EOF'
+u mangoos-recovery - "MangoOS Recovery" /var/lib/mangoos-recovery /bin/bash
+m mangoos-recovery wheel
+EOF
+cat > /usr/lib/tmpfiles.d/mangoos-recovery.conf <<'EOF'
+d /var/lib/mangoos-recovery 0700 mangoos-recovery mangoos-recovery -
+EOF
+mkdir -p /etc/plasmalogin.conf.d
+cat > /etc/plasmalogin.conf.d/95-mangoos-recovery.conf <<'EOF'
+# MangoOS's USB stick: straight into Recovery.
+[Autologin]
+User=mangoos-recovery
+Session=mangoos-recovery.desktop
+Relogin=true
+EOF
+
+# Not on the USB stick: Setup (it would start, as there are no accounts),
+# updates, and Bazzite's and Universal Blue's first-boot services.
+systemctl mask mangoos-setup-check.service
+for s in uupd.timer rpm-ostreed-automatic.timer rpm-ostree-countme.timer rpm-ostree-countme.service \
+         bazzite-hardware-setup.service bootloader-update.service ublue-system-setup.service \
+         ublue-guest-user.service ublue-os-media-automount.service check-sb-key.service \
+         tailscaled.service brew-setup.service brew-update.timer brew-upgrade.timer; do
+    systemctl disable "$s" 2>/dev/null || :
+done
+for s in ublue-flatpak-manager.service ublue-user-setup.service podman-auto-update.timer; do
+    systemctl --global disable "$s" 2>/dev/null || :
+done
+
+# A live system's / sits on a small tmpfs; bootc needs room in /var/tmp.
+rm -rf /var/tmp && mkdir -p /var/tmp
+cat > /etc/systemd/system/var-tmp.mount <<'EOF'
+[Unit]
+Description=Larger tmpfs for /var/tmp on MangoOS's USB stick
+
+[Mount]
+What=tmpfs
+Where=/var/tmp
+Type=tmpfs
+Options=size=50%%,nr_inodes=1m
+
+[Install]
+WantedBy=local-fs.target
+EOF
+systemctl enable var-tmp.mount
+
+rm -f /etc/localtime
+systemd-firstboot --timezone UTC
+
+# The ISO's EFI boot (Titanoboa looks in /boot/efi) and its menu.
+mkdir -p /boot/efi
+cp -av /usr/lib/efi/*/*/EFI /boot/efi/
+cp -v /boot/efi/EFI/fedora/grubx64.efi /boot/efi/EFI/BOOT/fbx64.efi
+mkdir -p /usr/lib/bootc-image-builder
+cp "$HERE/iso.yaml" /usr/lib/bootc-image-builder/iso.yaml
+
+dnf clean all

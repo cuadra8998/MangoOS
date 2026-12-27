@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS's USB stick (the live system Titanoboa makes the ISO from): MangoOS
+# itself, booting into MangoOS Recovery (Install MangoOS, Disk Utility,
+# Firefox, Terminal) instead of a desktop, carrying a copy of MangoOS to
+# install from without a network. Built by make-iso.sh, not by CI.
+ARG BASE_IMAGE=ghcr.io/cuadra8998/mangoos:latest
+FROM ${BASE_IMAGE}
+ARG BASE_IMAGE
+COPY live/ /tmp/mangoos-live/
+RUN --mount=type=bind,source=payload,target=/payload,ro \
+    INSTALL_IMAGE="${BASE_IMAGE}" bash /tmp/mangoos-live/build.sh && rm -rf /tmp/mangoos-live

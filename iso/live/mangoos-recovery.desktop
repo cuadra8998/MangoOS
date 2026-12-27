@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MangoOS Recovery
+Comment=Install MangoOS (the USB stick)
+Exec=/usr/libexec/mangoos-recovery-session
+DesktopNames=KDE
+NoDisplay=true

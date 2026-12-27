@@ -1,2 +1,5 @@
 build.log
 *.ociarchive
+
+# The installer ISO (iso/make-iso.sh)
+iso/output/

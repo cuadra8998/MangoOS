@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// MangoOS Recovery, on the USB stick only: the person at the computer is
+// its administrator (installing, Disk Utility, Terminal), with no password,
+// as on any live system. Never on an installed MangoOS.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "mangoos-recovery" && subject.local && subject.active)
+        return polkit.Result.YES;
+});

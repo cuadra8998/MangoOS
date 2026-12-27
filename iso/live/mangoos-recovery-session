@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# MangoOS Recovery's session (the USB stick only): the login manager logs
+# the mangoos-recovery user in to this; KWin draws the screen and Recovery
+# fills it. Quitting Recovery starts it again (Relogin); it has Restart and
+# Shut Down.
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+export QT_QPA_PLATFORM=wayland
+set -- kwin_wayland --no-lockscreen --exit-with-session /usr/libexec/mangoos-recovery
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+    exec dbus-run-session -- "$@"
+fi
+exec "$@"

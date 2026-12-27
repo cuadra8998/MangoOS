@@ -1,0 +1,11 @@
+label: "MANGOOS"
+grub2:
+  default: 0
+  timeout: 5
+  entries:
+    - name: "Install MangoOS"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=MANGOOS enforcing=0 rd.live.image"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "Install MangoOS (basic graphics)"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=MANGOOS enforcing=0 rd.live.image nomodeset"
+      initrd: "/images/pxeboot/initrd.img"

@@ -66,6 +66,9 @@ Q_SIGNALS:
 private:
     void simulate();
     void addTestDisks();
+    void logComputer();
+    void writeFirefoxProfile(const QString &dir, const QString &page);
+    QString m_installErrors;
 
     bool m_test;
     bool m_tpm = false;

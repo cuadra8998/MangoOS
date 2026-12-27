@@ -3,5 +3,6 @@
         <file>qml/MacAlert.qml</file>
         <file>qml/caution.svg</file>
         <file>qml/NotResponding.qml</file>
+        <file>qml/WifiPassword.qml</file>
     </qresource>
 </RCC>

@@ -42,7 +42,8 @@ Window {
         Theme.dark = true;
         // --shot Page/state...: open a screen in a given state (for overlays).
         if (shotPage !== "") page = shotPage.split("#")[0].split("/")[0];
-        // --test PAGE#about / #log / #menu:N / #wifi / #battery: open it (for checks).
+        // --test PAGE#about / #log / #menu:N / #wifi / #battery / #wifipassword /
+        // #wifienterprise: open it (for checks).
         if (shotPage.indexOf("#") >= 0) shotAction.start();
         recovery.loadDisks();
     }
@@ -59,6 +60,8 @@ Window {
             if (what === "about") showAbout();
             else if (what === "log") menuBar.action("log");
             else if (what.startsWith("menu:")) menuBar.show(parseInt(what.slice(5)));
+            else if (what === "wifipassword") network.simulate("Home Network", "wpa", false);
+            else if (what === "wifienterprise") network.simulate("Office", "enterprise", true);
             else menuBar.openExtra(what);
         }
     }
@@ -147,5 +150,11 @@ Window {
             else if (what === "restore") win.page = "Restore";
             else recovery.launch(what, win.choices.language);
         }
+    }
+
+    // A Wi-Fi network that needs a password asks here (src/networkagent.cpp).
+    WifiPasswordAlert {
+        z: 100
+        backdrop: screen
     }
 }

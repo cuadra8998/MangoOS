@@ -26,6 +26,8 @@ Item {
     // [{text, primary: bool, destructive: bool (red: erasing, deleting),
     //   group: bool (a gap before it)}]
     property var buttons: []
+    // Text fields and such, under the message (Recovery's Wi-Fi password).
+    property alias fields: fieldSlot.data
     property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
     readonly property color ink: dark ? "#ffffff" : "#000000"
     readonly property color accent: Kirigami.Theme.highlightColor
@@ -138,6 +140,13 @@ Item {
             font.pixelSize: 13
             lineHeightMode: Text.FixedHeight
             lineHeight: 16
+        }
+        // Fields (a password, say), when an alert asks for some: none by default.
+        Item { width: 1; height: fieldSlot.children.length > 0 ? 12 : 0 }
+        Column {
+            id: fieldSlot
+            width: parent.width
+            spacing: 8
         }
         Item { width: 1; height: alert.checkText !== "" ? 16 : 0 }
         // macOS's checkbox: a 14-point rounded square, the accent when on.

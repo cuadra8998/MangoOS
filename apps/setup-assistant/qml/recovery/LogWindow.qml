@@ -21,7 +21,8 @@ Window {
     color: "#1e1e1f"
 
     // "errors", "progress" (errors and progress) or "all".
-    property string filter: "errors"
+    // Opens on everything, so every step Recovery and the installer took is there.
+    property string filter: "all"
     readonly property var filters: [
         { id: "errors", text: qsTr("Show Errors Only"), shortcut: "Ctrl+1" },
         { id: "progress", text: qsTr("Show Errors and Progress"), shortcut: "Ctrl+2" },

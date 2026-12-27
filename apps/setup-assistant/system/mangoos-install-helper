@@ -216,11 +216,42 @@ def image_name():
         fail("This USB stick has no copy of MangoOS to install.")
 
 
+def log(text):
+    """A line for Recovery's Installer Log."""
+    print(f"log {text}", flush=True)
+
+
+_source = None
+
+
 def source_ref(image):
-    """Where bootc reads MangoOS from: the stick's OCI folder, else its storage."""
+    """Where bootc reads MangoOS from. Online, the newest MangoOS, from where
+    its updates come (GitHub's registry), so a new install starts up to date;
+    asked before any disk is touched. Offline (or if the registry doesn't
+    answer), the copy on this USB stick: its OCI folder, else its storage."""
+    global _source
+    if _source:
+        return _source
+    log(f"Checking for the newest MangoOS at {image}")
+    try:
+        r = subprocess.run(["skopeo", "inspect", "--retry-times", "1", f"docker://{image}"],
+                           capture_output=True, text=True, timeout=45)
+        if r.returncode == 0:
+            info = json.loads(r.stdout)
+            log(f"Online: installing the newest MangoOS from {image} "
+                f"(built {info.get('Created', '?')}, {info.get('Digest', '?')})")
+            _source = f"docker://{image}"
+            return _source
+        log("No answer from the registry: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+        log(f"No answer from the registry: {e}")
     if os.path.isfile(os.path.join(INSTALL_OCI, "index.json")):
-        return f"oci:{INSTALL_OCI}:mangoos"
-    return f"containers-storage:{image}"
+        log(f"Offline: installing the copy of MangoOS on this USB stick ({INSTALL_OCI})")
+        _source = f"oci:{INSTALL_OCI}:mangoos"
+    else:
+        log("Offline: installing the copy of MangoOS in this USB stick's storage")
+        _source = f"containers-storage:{image}"
+    return _source
 
 
 def install(device, encrypt):
@@ -230,6 +261,7 @@ def install(device, encrypt):
     if encrypt and not tpm():
         fail("This computer has no security chip (TPM) to unlock an encrypted disk.")
     image = image_name()
+    log(f"Erasing {device} and installing MangoOS with the automatic layout" + (", encrypted (TPM)" if encrypt else ""))
     cmd = ["bootc", "install", "to-disk", "--wipe",
            "--source-imgref", source_ref(image),
            "--target-imgref", image]
@@ -240,6 +272,7 @@ def install(device, encrypt):
 
 
 def step(command, what):
+    log(f"{what}: {' '.join(command)}")
     r = subprocess.run(command, capture_output=True, text=True)
     for line in (r.stdout + r.stderr).splitlines():
         print(f"log {line}", flush=True)
@@ -254,7 +287,9 @@ def install_volume(device):
     if not volume:
         fail(f"MangoOS can't be installed on {device}.")
     image = image_name()
+    log(f"Installing MangoOS on {device} ({volume['fstype']}), keeping the disk's layout")
     print("progress 0.01 Preparing the disk", flush=True)
+    source_ref(image)   # before anything is formatted
     # Formatted again with the file system and name chosen in Disk Utility.
     for part in [volume["device"]] + ([volume["boot"]] if volume["boot"] else []):
         info = next(p for d in lsblk() for p in d.get("children") or [] if p["path"] == part)
@@ -291,14 +326,19 @@ def install_alongside(device):
         fail(f"{device} has no free space for MangoOS. Make some in Disk Utility first.")
     esp = esp_of(next(d for d in lsblk() if d["path"] == device))
     image = image_name()
+    log(f"Installing MangoOS in the free space on {device}, sharing {esp['path']} for starting up")
     print("progress 0.01 Preparing the disk", flush=True)
+    source_ref(image)   # before anything is changed
     start, sectors = free_space(device)
+    log(f"Free space: {sectors} sectors from sector {start}")
+    log(f"Making the MangoOS volume: sfdisk --append {device}")
     before = {p["path"] for d in lsblk() if d["path"] == device for p in d.get("children") or []}
     r = subprocess.run(["sfdisk", "--append", "--no-reread", device],
                        input=f"start={start}, size={sectors}, type={LINUX_TYPE}, name=MangoOS\n",
                        capture_output=True, text=True)
     for line in (r.stdout + r.stderr).splitlines():
         print(f"log {line}", flush=True)
+    log(f"sfdisk exited with {r.returncode}")
     if r.returncode != 0:
         fail("Making the MangoOS volume failed:\n" + r.stderr.strip()[-400:])
     step(["partx", "--add", device], "Reading the new volume")
@@ -312,8 +352,11 @@ def install_alongside(device):
 
 def run_bootc(cmd):
     print("progress 0.01 Preparing the disk", flush=True)
+    log("Running: " + " ".join(cmd))
+    # bootc's own account of each step, for the Installer Log.
+    env = dict(os.environ, RUST_LOG=os.environ.get("RUST_LOG", "info"))
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
+                         stdin=subprocess.DEVNULL, start_new_session=True, env=env)
     cancelled = threading.Event()
 
     def listen():
@@ -337,7 +380,9 @@ def run_bootc(cmd):
         if 0.12 <= reached < 0.9:
             reached = min(0.88, max(reached, 0.12 + (time.monotonic() - start) / 600 * 0.76))
         print(f"progress {reached:.3f} {stage}", flush=True)
-    if p.wait() != 0:
+    code = p.wait()
+    log(f"bootc exited with {code}")
+    if code != 0:
         if cancelled.is_set():
             fail("cancelled")
         fail("Installing failed:\n" + "\n".join(tail[-6:]))

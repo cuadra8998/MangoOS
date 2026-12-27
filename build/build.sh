@@ -159,7 +159,7 @@ systemctl enable mangoos-setup-check.service
 test -x /usr/libexec/mangoos-tiling-menu && test -f /usr/share/dbus-1/services/org.mangoos.TilingMenu.service
 test -f /usr/share/kwin/scripts/mangoos_tiling/contents/code/main.js
 
-echo "==> MangoOS alerts: macOS 26's Shut Down / Restart / Log Out and Not Responding"
+echo "==> MangoOS alerts: macOS 26's Shut Down / Restart / Log Out, Not Responding, Wi-Fi password"
 # KWin starts kwin_killer_helper when a window stops answering: MangoOS's
 # macOS alert answers instead (KDE's is kept beside it).
 test -x /usr/libexec/mangoos-not-responding && test -f /usr/share/mangoos/alert/MacAlert.qml
@@ -170,6 +170,10 @@ ln -sf mangoos-not-responding /usr/libexec/kwin_killer_helper
 # The logout prompt is the desktop shell's logout screen.
 install -m644 /usr/share/mangoos/logout/Logout.qml /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
 grep -q MacAlert /usr/share/plasma/shells/org.kde.plasma.desktop/contents/logout/Logout.qml
+# Wi-Fi passwords in MangoOS's prompt, not Plasma's KDE window: started with
+# Plasma, after its network module, so NetworkManager asks it first.
+test -x /usr/libexec/mangoos-wifi-agent
+grep -qx 'Exec=/usr/libexec/mangoos-wifi-agent' /etc/xdg/autostart/org.mangoos.WifiAgent.desktop
 
 echo "==> Installing MangoOS's Plasma widgets system-wide"
 for widget in /usr/share/mangoos/plasmoids/*/; do

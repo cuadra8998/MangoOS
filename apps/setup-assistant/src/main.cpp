@@ -15,6 +15,7 @@
 //   mangoos-setup-assistant --frames DIR
 //                                      run as --test, saving a frame every 100 ms
 //                                      for 5 s (to check the animations)
+#include "networkagent.h"
 #include "recovery.h"
 #include "setup.h"
 
@@ -56,9 +57,16 @@ int main(int argc, char *argv[])
     const bool windowed = args.isSet(test) || args.isSet(shot) || args.isSet(frames);
     Setup setup(windowed);
     Recovery recovery(args.isSet(test) || args.isSet(shot));
+    // Recovery's Wi-Fi passwords (only on the USB stick: in --test the
+    // system's own agent answers).
+    NetworkAgent network;
+    QObject::connect(&network, &NetworkAgent::logLine, &recovery, &Recovery::addLog);
+    if (args.isSet(recoveryMode) && !windowed)
+        network.start();
     QQmlApplicationEngine engine;   // after them: it goes first at exit
     engine.rootContext()->setContextProperty(QStringLiteral("setup"), &setup);
     engine.rootContext()->setContextProperty(QStringLiteral("recovery"), &recovery);
+    engine.rootContext()->setContextProperty(QStringLiteral("network"), &network);
     engine.rootContext()->setContextProperty(QStringLiteral("windowed"), windowed);
     engine.rootContext()->setContextProperty(QStringLiteral("shotPage"), args.value(shot));
     engine.rootContext()->setContextProperty(QStringLiteral("startDark"), args.isSet(dark));
@@ -76,6 +84,11 @@ int main(int argc, char *argv[])
         // Let the screen settle (pictures load, animations end), then save it.
         QTimer::singleShot(2500, &app, [window, file] {
             window->grabWindow().save(file);
+            // Other windows open then (Recovery's log): FILE-1.png and on.
+            int n = 0;
+            for (QWindow *w : QGuiApplication::topLevelWindows())
+                if (auto *q = qobject_cast<QQuickWindow *>(w); q && q != window && q->isVisible())
+                    q->grabWindow().save(QString(file).replace(QStringLiteral(".png"), QStringLiteral("-%1.png").arg(++n)));
             QApplication::quit();
         });
     }

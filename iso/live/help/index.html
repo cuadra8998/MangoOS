@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- MangoOS Recovery's welcome page: what Firefox opens on the USB stick.
+     How to install MangoOS, the firmware (BIOS/UEFI) settings it needs,
+     and what to do when an installation fails. Works offline. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to MangoOS</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --soft: #6e6e73;
+    --line: rgba(0,0,0,0.08); --accent: #0071e3; --warn: #b25000; --warnbg: #fff4e5;
+    --code: #f0f0f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --soft: #a1a1a6;
+            --line: rgba(255,255,255,0.1); --accent: #2997ff; --warn: #ffb340; --warnbg: #2b2112;
+            --code: #2c2c2e; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.5 Inter, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 22px; align-items: center;
+        padding: 0 28px; height: 52px; background: color-mix(in srgb, var(--bg) 80%, transparent);
+        backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); font-size: 13px; }
+  nav b { font-size: 15px; margin-right: auto; }
+  nav a { color: var(--ink); text-decoration: none; opacity: 0.8; }
+  nav a:hover { opacity: 1; color: var(--accent); }
+  header { text-align: center; padding: 72px 24px 40px; }
+  header h1 { font-size: 56px; line-height: 1.07; letter-spacing: -0.015em; margin: 0 0 12px; font-weight: 700; }
+  header p { font-size: 21px; color: var(--soft); max-width: 640px; margin: 0 auto; }
+  main { max-width: 860px; margin: 0 auto; padding: 0 24px 80px; }
+  section { background: var(--card); border-radius: 18px; padding: 32px 36px; margin: 20px 0;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  h2 { font-size: 32px; letter-spacing: -0.01em; margin: 0 0 8px; }
+  h2 + p.lead { color: var(--soft); margin-top: 0; font-size: 19px; }
+  h3 { font-size: 19px; margin: 28px 0 6px; }
+  p, li { margin: 6px 0; }
+  ul, ol { padding-left: 22px; }
+  a { color: var(--accent); }
+  code, kbd { font: 14px/1.4 "JetBrains Mono", ui-monospace, monospace; background: var(--code);
+              padding: 2px 6px; border-radius: 6px; }
+  kbd { border: 1px solid var(--line); }
+  pre { background: var(--code); padding: 12px 16px; border-radius: 10px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 18px; }
+  .tile { border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .tile h3 { margin-top: 0; }
+  .note { background: var(--warnbg); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
+  .note b { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  details { border-top: 1px solid var(--line); padding: 12px 0; }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; }
+  details > :not(summary) { margin-left: 2px; }
+  footer { text-align: center; color: var(--soft); font-size: 13px; padding: 20px; }
+</style>
+</head>
+<body>
+<nav>
+  <b>MangoOS Recovery</b>
+  <a href="#install">Install</a>
+  <a href="#before">Before You Start</a>
+  <a href="#firmware">BIOS &amp; UEFI</a>
+  <a href="#windows">Windows</a>
+  <a href="#trouble">Troubleshooting</a>
+  <a href="#after">After Installing</a>
+</nav>
+
+<header>
+  <h1>Welcome to MangoOS.</h1>
+  <p>This USB stick has everything needed to install MangoOS, with no internet connection.
+     Here's how to install it, how to set up your computer for it, and what to do if something goes wrong.</p>
+</header>
+
+<main>
+
+<section id="install">
+  <h2>Installing MangoOS</h2>
+  <p class="lead">Close Firefox to go back to Recovery, then choose <b>Install MangoOS</b>.</p>
+  <ol>
+    <li>Choose <b>Install MangoOS</b> and click <b>Continue</b>.</li>
+    <li>Agree to the license.</li>
+    <li>Choose where to install it (see the three ways below), then click <b>Install</b>.</li>
+    <li>Wait until it's done. Copying MangoOS takes most of the time, often 10 to 30 minutes.
+        Keep the computer plugged in and don't remove the USB stick.</li>
+    <li>Restart, remove the USB stick, and Setup Assistant starts: choose your language, region, account and more.</li>
+  </ol>
+  <div class="grid">
+    <div class="tile">
+      <h3>Erase a disk</h3>
+      <p>The disk is erased and MangoOS gets all of it, set up automatically. Everything on that disk is lost.</p>
+    </div>
+    <div class="tile">
+      <h3>Alongside Windows</h3>
+      <p>MangoOS goes in the disk's <b>free space</b>; Windows and your files stay. Make free space first
+        (see <a href="#windows">Windows</a>).</p>
+    </div>
+    <div class="tile">
+      <h3>On a volume you made</h3>
+      <p>Make a volume in <b>Disk Utility</b> (Recovery's Utilities), at least 20 GB, formatted btrfs, ext4 or xfs.
+        Only that volume is erased; the rest of the disk stays as it is.</p>
+    </div>
+  </div>
+  <p style="margin-top:18px">MangoOS needs a 64-bit computer that starts in UEFI mode, 8 GB of memory or more,
+    and at least 20 GB of space (64 GB or more is better for apps and games).</p>
+  <div class="note"><b>NVIDIA graphics?</b> Use the MangoOS for NVIDIA USB stick (its name ends in
+    <code>-nvidia</code>). It includes NVIDIA's driver; the regular one may show a black screen after installing.</div>
+</section>
+
+<section id="before">
+  <h2>Before You Start</h2>
+  <ul>
+    <li><b>Back up your files.</b> Erasing a disk can't be undone, and any change to a disk carries some risk.</li>
+    <li><b>Plug in the power.</b> A laptop that runs out of power while installing can be left unable to start.</li>
+    <li><b>Use a good USB stick</b> in a port on the computer itself (not a hub). If the computer has both,
+      a USB 3 port is faster; if the stick isn't seen, try another port.</li>
+    <li><b>Wi-Fi is optional.</b> MangoOS is copied from this USB stick. Join a network from the Wi-Fi menu at the
+      top right only if you want Firefox online.</li>
+  </ul>
+</section>
+
+<section id="firmware">
+  <h2>BIOS &amp; UEFI Settings</h2>
+  <p class="lead">Your computer's firmware (often still called the BIOS) decides what it starts from.
+    A few of its settings matter for MangoOS.</p>
+
+  <h3>Opening the firmware settings and the boot menu</h3>
+  <p>Turn the computer on and press the key repeatedly right away. The <b>boot menu</b> lets you pick the USB
+    stick once; the <b>setup</b> key opens all the settings.</p>
+  <table>
+    <tr><th>Maker</th><th>Boot menu</th><th>Firmware setup</th></tr>
+    <tr><td>Dell</td><td><kbd>F12</kbd></td><td><kbd>F2</kbd></td></tr>
+    <tr><td>HP</td><td><kbd>F9</kbd> (or <kbd>Esc</kbd>, then <kbd>F9</kbd>)</td><td><kbd>F10</kbd></td></tr>
+    <tr><td>Lenovo</td><td><kbd>F12</kbd> (some: the small Novo button)</td><td><kbd>F1</kbd> or <kbd>F2</kbd></td></tr>
+    <tr><td>ASUS</td><td><kbd>F8</kbd> or <kbd>Esc</kbd></td><td><kbd>F2</kbd> or <kbd>Del</kbd></td></tr>
+    <tr><td>Acer</td><td><kbd>F12</kbd> (may need turning on in setup)</td><td><kbd>F2</kbd></td></tr>
+    <tr><td>MSI</td><td><kbd>F11</kbd></td><td><kbd>Del</kbd></td></tr>
+    <tr><td>Gigabyte</td><td><kbd>F12</kbd></td><td><kbd>Del</kbd></td></tr>
+    <tr><td>Framework</td><td><kbd>F12</kbd></td><td><kbd>F2</kbd></td></tr>
+    <tr><td>Microsoft Surface</td><td colspan="2">Hold <b>Volume Down</b> while turning it on to start from USB;
+      hold <b>Volume Up</b> for the firmware settings.</td></tr>
+  </table>
+  <p>From Windows: <b>Settings &gt; System &gt; Recovery &gt; Advanced startup &gt; Restart now</b>, then
+    <b>Troubleshoot &gt; Advanced options &gt; UEFI Firmware Settings</b>.</p>
+
+  <h3>The settings MangoOS needs</h3>
+  <table>
+    <tr><th>Setting</th><th>Set it to</th><th>Why</th></tr>
+    <tr><td>Boot mode (UEFI / Legacy / CSM)</td><td><b>UEFI</b>, with CSM or Legacy off</td>
+        <td>MangoOS only starts in UEFI mode.</td></tr>
+    <tr><td>Secure Boot</td><td><b>Off</b></td>
+        <td>MangoOS's graphics and kernel drivers are signed with Universal Blue's key, which the firmware doesn't
+          know yet. You can turn it back on after installing (see <a href="#after">After Installing</a>).</td></tr>
+    <tr><td>SATA / storage mode</td><td><b>AHCI</b> (not RAID, Intel RST or VMD)</td>
+        <td>In RAID, RST or VMD mode the disk may not show up at all. If Windows is on the computer, read the
+          note below first.</td></tr>
+    <tr><td>Fast Boot</td><td><b>Off</b></td><td>With it on, the firmware may skip USB sticks.</td></tr>
+    <tr><td>USB boot</td><td><b>On</b></td><td>So the USB stick can be started from.</td></tr>
+    <tr><td>TPM (Intel PTT, AMD fTPM)</td><td><b>On</b></td><td>Needed to encrypt the disk unlocked by the computer.</td></tr>
+  </table>
+  <div class="note"><b>Windows and AHCI:</b> switching from RAID/RST/VMD to AHCI can stop Windows from starting.
+    To switch safely: in Windows, open <b>Command Prompt as administrator</b> and run
+    <code>bcdedit /set {current} safeboot minimal</code>, restart into the firmware and choose AHCI, let Windows
+    start in Safe Mode, then run <code>bcdedit /deletevalue {current} safeboot</code> and restart.</div>
+</section>
+
+<section id="windows">
+  <h2>Keeping Windows</h2>
+  <p class="lead">To install MangoOS alongside Windows, prepare Windows first.</p>
+  <ol>
+    <li><b>Save your BitLocker recovery key</b> (Settings &gt; Privacy &amp; security &gt; Device encryption, or
+      <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>). Firmware changes can make Windows ask for it.</li>
+    <li><b>Turn off Fast Startup</b>: Control Panel &gt; Power Options &gt; Choose what the power buttons do &gt;
+      Change settings that are currently unavailable &gt; clear <b>Turn on fast startup</b>.</li>
+    <li><b>Make free space</b>: right-click Start &gt; <b>Disk Management</b>, right-click the Windows (C:) volume &gt;
+      <b>Shrink Volume</b>. Leave the new space unallocated.</li>
+    <li>Start from this USB stick and choose <b>Install MangoOS</b> &gt; the disk's free space.</li>
+  </ol>
+  <p>To start Windows afterwards, choose <b>Windows Boot Manager</b> in the boot menu, or set the order in the firmware settings.</p>
+</section>
+
+<section id="trouble">
+  <h2>Troubleshooting</h2>
+  <p class="lead">First stop for any problem: the Installer Log.</p>
+  <h3>Reading the Installer Log</h3>
+  <ol>
+    <li>In Recovery, choose <b>Window &gt; Installer Log</b> (or Recovery Log).</li>
+    <li>From the pop-up menu, choose <b>Show All Logs</b> to see every step, or <b>Show Errors Only</b> for what went wrong.</li>
+    <li>Click <b>Save</b> to keep it, for example on the USB stick, to look at later or attach to a report.</li>
+  </ol>
+
+  <details><summary>The computer doesn't start from the USB stick</summary>
+    <ul>
+      <li>Use the boot menu key (see <a href="#firmware">BIOS &amp; UEFI</a>) and pick the entry that starts with <b>UEFI</b>.</li>
+      <li>Turn <b>Secure Boot off</b> and <b>Fast Boot off</b>.</li>
+      <li>Try another USB port, ideally one on the computer itself.</li>
+      <li>Write the USB stick again (Fedora Media Writer, balenaEtcher or <code>dd</code>), and check the ISO's
+        SHA-256 checksum matches the one published with it.</li>
+    </ul>
+  </details>
+  <details><summary>My disk isn't listed</summary>
+    <ul>
+      <li>Set the storage mode to <b>AHCI</b> (see the note on Windows above). Intel RST and VMD hide NVMe disks.</li>
+      <li>A disk that's too small (under 20 GB) or is the USB stick itself isn't offered.</li>
+      <li>To use part of a disk, make free space or a volume in <b>Disk Utility</b> first.</li>
+    </ul>
+  </details>
+  <details><summary>Installing stopped or failed</summary>
+    <ul>
+      <li>Open the Installer Log, choose Show Errors Only, and look at the last lines.</li>
+      <li><b>"No space left"</b>: choose a bigger disk or volume.</li>
+      <li><b>Input/output errors</b>: the USB stick or the disk may be failing. Write the USB stick again or try another one.</li>
+      <li><b>The disk is in use</b>: restart from the USB stick and try again without opening Disk Utility first.</li>
+      <li>Try again; if it fails the same way, erasing the whole disk avoids problems with an existing layout.</li>
+    </ul>
+  </details>
+  <details><summary>After installing, the computer doesn't start MangoOS</summary>
+    <ul>
+      <li>Remove the USB stick, open the boot menu, and pick the new entry (it may be named <b>Fedora</b>, <b>MangoOS</b>
+        or after the disk). Set it first in the firmware's boot order.</li>
+      <li>If you turned Secure Boot back on, turn it off again, or enroll MangoOS's key first (see below).</li>
+      <li>A black screen with NVIDIA graphics: install from the MangoOS for NVIDIA USB stick.</li>
+    </ul>
+  </details>
+  <details><summary>Windows doesn't show up any more</summary>
+    <p>It's still there. Open the boot menu and choose <b>Windows Boot Manager</b>, or move it up in the firmware's boot order.</p>
+  </details>
+  <details><summary>Wi-Fi doesn't connect in Recovery</summary>
+    <ul>
+      <li>Choose the network in the Wi-Fi menu at the top right and enter its password when asked.</li>
+      <li>Networks that need a sign-in page open it in Firefox.</li>
+      <li>You don't need Wi-Fi to install: MangoOS is on the USB stick.</li>
+    </ul>
+  </details>
+  <details><summary>Getting help</summary>
+    <p>Report a problem at <a href="https://github.com/cuadra8998/MangoOS/issues">github.com/cuadra8998/MangoOS/issues</a>.
+      Say which computer it is, which way you installed, and attach the saved Installer Log.</p>
+  </details>
+</section>
+
+<section id="after">
+  <h2>After Installing</h2>
+  <ul>
+    <li><b>Setup Assistant</b> starts on the first boot: language, region, Wi-Fi, your account and more.</li>
+    <li><b>Updates</b> come from MangoOS's online image, in the background; System Settings &gt; General &gt;
+      Software Update shows them. In Terminal: <code>sudo bootc upgrade</code>, then restart.</li>
+    <li><b>Apps</b>: Firefox, Photos and others install on the first boot when you're online.</li>
+    <li><b>Turning Secure Boot back on</b>: in Terminal, run <code>ujust enroll-secure-boot-key</code> and restart.
+      A blue screen appears: choose <b>Enroll MOK</b>, <b>Continue</b>, <b>Yes</b>, enter the password
+      <code>universalblue</code>, and choose Reboot. Then turn Secure Boot on in the firmware settings.</li>
+  </ul>
+</section>
+
+</main>
+<footer>MangoOS Recovery · This page works without an internet connection.</footer>
+</body>
+</html>

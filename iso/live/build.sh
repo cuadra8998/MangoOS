@@ -12,10 +12,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mkdir -p "$(realpath /root)"
 
-# The USB stick's own tools: live boot, Disk Utility, the ISO's EFI boot.
+# The USB stick's own tools: live boot, Disk Utility, Firefox (as a package:
+# Flatpak apps come on an installed MangoOS's first boot), the ISO's EFI boot.
 # MangoOS pins its packages; the USB stick may update what these need.
 dnf -y versionlock clear || :
-dnf -y install dracut-live grub2-efi-x64-cdboot xorriso isomd5sum partitionmanager
+dnf -y install dracut-live grub2-efi-x64-cdboot xorriso isomd5sum partitionmanager firefox
 
 # Boot from the ISO's squashfs.
 kernel=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%P\n' | head -1)
@@ -31,6 +32,10 @@ cp -a /payload/. /usr/share/mangoos/install-oci/
 echo "${INSTALL_IMAGE}" > /usr/share/mangoos/install-image
 # Recovery's installer as in this checkout (it may be newer than the image's).
 install -m755 "$HERE/mangoos-install-helper" /usr/libexec/mangoos-install-helper
+
+# Firefox's welcome page in Recovery: how to install, firmware settings,
+# troubleshooting (works offline).
+install -Dm644 "$HERE/help/index.html" /usr/share/mangoos/recovery-help/index.html
 
 # Recovery's session: its user (no password), logged in at once, every boot.
 install -m755 "$HERE/mangoos-recovery-session" /usr/libexec/mangoos-recovery-session

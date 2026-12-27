@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Wi-Fi Passwords
+Comment=Asks for Wi-Fi passwords in MangoOS's own prompt
+Exec=/usr/libexec/mangoos-wifi-agent
+Icon=wifi-radar
+NoDisplay=true
+OnlyShowIn=KDE;
+# After Plasma's network module (kded), so NetworkManager asks this first.
+X-KDE-autostart-phase=2
+X-KDE-StartupNotify=false

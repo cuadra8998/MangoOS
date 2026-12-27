@@ -2,7 +2,10 @@
 #include "recovery.h"
 
 #include <cmath>
+#include <cstdio>
 #include <QDateTime>
+#include <QDir>
+#include <QStandardPaths>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -30,10 +33,61 @@ Recovery::Recovery(bool test, QObject *parent)
     , m_test(test)
 {
     addLog(QStringLiteral("info"), QStringLiteral("Recovery started"));
+    logComputer();
+}
+
+// What a report about a failed install needs: the computer, how it
+// started, and the MangoOS on this USB stick.
+static QString readFirstLine(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readLine()).trimmed() : QString();
+}
+
+void Recovery::logComputer()
+{
+    const QString vendor = readFirstLine(QStringLiteral("/sys/class/dmi/id/sys_vendor"));
+    const QString product = readFirstLine(QStringLiteral("/sys/class/dmi/id/product_name"));
+    const QString version = readFirstLine(QStringLiteral("/sys/class/dmi/id/product_version"));
+    if (!vendor.isEmpty() || !product.isEmpty())
+        addLog(QStringLiteral("info"), QStringLiteral("Computer: %1 %2 %3").arg(vendor, product, version).trimmed());
+    const QString bios = readFirstLine(QStringLiteral("/sys/class/dmi/id/bios_version"));
+    if (!bios.isEmpty())
+        addLog(QStringLiteral("info"), QStringLiteral("Firmware: %1 %2").arg(readFirstLine(QStringLiteral("/sys/class/dmi/id/bios_vendor")), bios));
+    const bool uefi = QFile::exists(QStringLiteral("/sys/firmware/efi"));
+    addLog(uefi ? QStringLiteral("info") : QStringLiteral("error"),
+           uefi ? QStringLiteral("Started in UEFI mode") : QStringLiteral("Started in legacy (BIOS/CSM) mode: MangoOS needs UEFI"));
+    // Secure Boot: the last byte of the SecureBoot EFI variable.
+    QFile sb(QStringLiteral("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"));
+    if (sb.open(QIODevice::ReadOnly)) {
+        const QByteArray b = sb.readAll();
+        addLog(QStringLiteral("info"), QStringLiteral("Secure Boot: %1").arg(!b.isEmpty() && b.back() == 1 ? QStringLiteral("on") : QStringLiteral("off")));
+    }
+    QFile mem(QStringLiteral("/proc/meminfo"));
+    if (mem.open(QIODevice::ReadOnly)) {
+        const QString total = QString::fromUtf8(mem.readLine()).simplified();   // "MemTotal: N kB"
+        const double kb = total.section(QLatin1Char(' '), 1, 1).toDouble();
+        addLog(QStringLiteral("info"), QStringLiteral("Memory: %1").arg(sizeText(kb * 1024)));
+    }
+    addLog(QStringLiteral("info"), QStringLiteral("Kernel: %1").arg(readFirstLine(QStringLiteral("/proc/sys/kernel/osrelease"))));
+    QFile os(QStringLiteral("/usr/lib/os-release"));
+    if (os.open(QIODevice::ReadOnly)) {
+        QStringList parts;
+        for (const QByteArray &line : os.readAll().split('\n'))
+            if (line.startsWith("PRETTY_NAME=") || line.startsWith("IMAGE_VERSION="))
+                parts << QString::fromUtf8(line).section(QLatin1Char('='), 1).remove(QLatin1Char('"'));
+        if (!parts.isEmpty())
+            addLog(QStringLiteral("info"), QStringLiteral("This USB stick: %1").arg(parts.join(QLatin1Char(' '))));
+    }
+    const QString image = readFirstLine(QStringLiteral("/usr/share/mangoos/install-image"));
+    if (!image.isEmpty())
+        addLog(QStringLiteral("info"), QStringLiteral("Installs: %1 (the newest when online, else the copy on this USB stick)").arg(image));
 }
 
 void Recovery::addLog(const QString &level, const QString &text)
 {
+    // Also in the system journal (journalctl), for a look from a Terminal.
+    std::fprintf(stderr, "Recovery: %s %s\n", qPrintable(level), qPrintable(text));
     m_log.append(QVariantMap{{QStringLiteral("time"), QDateTime::currentDateTime().toString(QStringLiteral("MMM d HH:mm:ss"))},
                              {QStringLiteral("level"), level},
                              {QStringLiteral("text"), text}});
@@ -83,9 +137,12 @@ void Recovery::addTestDisks()
 
 void Recovery::loadDisks()
 {
+    addLog(QStringLiteral("info"), QStringLiteral("Looking for disks and volumes"));
     auto *p = new QProcess(this);
     connect(p, &QProcess::finished, this, [this, p] {
         const QJsonObject o = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
+        for (const QString &l : QString::fromUtf8(p->readAllStandardError()).split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+            addLog(QStringLiteral("error"), QStringLiteral("Looking for disks: %1").arg(l.trimmed()));
         m_disks = o.value(QStringLiteral("disks")).toArray().toVariantList();
         m_volumes = o.value(QStringLiteral("volumes")).toArray().toVariantList();
         m_tpm = o.value(QStringLiteral("tpm")).toBool();
@@ -143,8 +200,13 @@ void Recovery::install(const QString &kind, const QString &device)
                 addLog(text.contains(QLatin1String("error"), Qt::CaseInsensitive) ? QStringLiteral("error") : QStringLiteral("info"), text);
                 continue;
             }
-            if (!line.startsWith(QLatin1String("progress ")))
+            if (line == QLatin1String("done"))
                 continue;
+            if (!line.startsWith(QLatin1String("progress "))) {
+                if (!line.isEmpty())
+                    addLog(QStringLiteral("info"), line);
+                continue;
+            }
             const double f = line.section(QLatin1Char(' '), 1, 1).toDouble();
             const QString stage = line.section(QLatin1Char(' '), 2);
             if (m_log.isEmpty() || m_log.last().toMap().value(QStringLiteral("text")) != stage)
@@ -158,11 +220,25 @@ void Recovery::install(const QString &kind, const QString &device)
             Q_EMIT progress(f, stage, left);
         }
     });
+    // Its errors as they come, not only at the end.
+    connect(m_install, &QProcess::readyReadStandardError, this, [this] {
+        const QString chunk = QString::fromUtf8(m_install->readAllStandardError());
+        m_installErrors += chunk;
+        for (const QString &l : chunk.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+            addLog(QStringLiteral("error"), l.trimmed());
+    });
+    connect(m_install, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            addLog(QStringLiteral("error"), QStringLiteral("The installer couldn't start (pkexec %1)").arg(Helper));
+    });
     connect(m_install, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        const QString err = QString::fromUtf8(m_install->readAllStandardError()).trimmed();
-        if (!err.isEmpty())
-            for (const QString &l : err.split(QLatin1Char('\n')))
-                addLog(QStringLiteral("error"), l);
+        const QString rest = QString::fromUtf8(m_install->readAllStandardError());
+        for (const QString &l : rest.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+            addLog(QStringLiteral("error"), l.trimmed());
+        const QString err = (m_installErrors + rest).trimmed();
+        m_installErrors.clear();
+        addLog(code == 0 ? QStringLiteral("info") : QStringLiteral("error"),
+               QStringLiteral("The installer exited with %1%2").arg(code).arg(status == QProcess::CrashExit ? QStringLiteral(" (crashed)") : QString()));
         addLog(code == 0 ? QStringLiteral("progress") : QStringLiteral("error"),
                code == 0 ? QStringLiteral("Installation complete") : QStringLiteral("Installation stopped"));
         m_install->deleteLater();
@@ -179,6 +255,7 @@ void Recovery::install(const QString &kind, const QString &device)
     else if (kind == QLatin1String("alongside"))
         args << QStringLiteral("--alongside");
     args << device;
+    addLog(QStringLiteral("info"), QStringLiteral("Running: pkexec %1").arg(args.join(QLatin1Char(' '))));
     m_install->start(QStringLiteral("pkexec"), args);
     Q_EMIT installingChanged();
 }
@@ -220,13 +297,53 @@ void Recovery::cancel()
     m_install->write("cancel\n");
 }
 
+// A Firefox profile for Recovery: starts on the welcome page, without
+// Firefox's welcome tour, "default browser" question, or telemetry.
+void Recovery::writeFirefoxProfile(const QString &dir, const QString &page)
+{
+    QDir().mkpath(dir);
+    QFile f(dir + QStringLiteral("/user.js"));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        addLog(QStringLiteral("error"), QStringLiteral("Firefox: can't write its settings in %1").arg(dir));
+        return;
+    }
+    const QStringList prefs{
+        QStringLiteral("user_pref(\"browser.startup.homepage\", \"%1\");").arg(page),
+        QStringLiteral("user_pref(\"browser.startup.page\", 1);"),
+        QStringLiteral("user_pref(\"browser.aboutwelcome.enabled\", false);"),
+        QStringLiteral("user_pref(\"browser.shell.checkDefaultBrowser\", false);"),
+        QStringLiteral("user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");"),
+        QStringLiteral("user_pref(\"startup.homepage_welcome_url\", \"\");"),
+        QStringLiteral("user_pref(\"startup.homepage_welcome_url.additional\", \"\");"),
+        QStringLiteral("user_pref(\"datareporting.policy.dataSubmissionEnabled\", false);"),
+        QStringLiteral("user_pref(\"datareporting.healthreport.uploadEnabled\", false);"),
+        QStringLiteral("user_pref(\"toolkit.telemetry.reportingpolicy.firstRun\", false);"),
+        QStringLiteral("user_pref(\"trailhead.firstrun.didSeeAboutWelcome\", true);"),
+        QStringLiteral("user_pref(\"browser.tabs.firefox-view\", false);"),
+    };
+    f.write(prefs.join(QLatin1Char('\n')).toUtf8() + "\n");
+}
+
 void Recovery::launch(const QString &what, const QString &language)
 {
     QString program;
     QStringList args;
     if (what == QLatin1String("firefox")) {
-        program = QStringLiteral("flatpak");
-        args = {QStringLiteral("run"), QStringLiteral("org.mozilla.firefox")};
+        // On the USB stick's welcome page (iso/live/help), in a profile of
+        // its own with Firefox's first-run screens off. The USB stick has
+        // Firefox as a package (no Flatpak apps there); the Flatpak, if
+        // that's all there is.
+        const QString page = QStringLiteral("file:///usr/share/mangoos/recovery-help/index.html");
+        const QString profile = QDir::homePath() + QStringLiteral("/.cache/mangoos-recovery-firefox");
+        if (!m_test)   // (a test run leaves the real home alone)
+            writeFirefoxProfile(profile, page);
+        if (!QStandardPaths::findExecutable(QStringLiteral("firefox")).isEmpty()) {
+            program = QStringLiteral("firefox");
+            args = {QStringLiteral("--no-remote"), QStringLiteral("--profile"), profile, page};
+        } else {
+            program = QStringLiteral("flatpak");
+            args = {QStringLiteral("run"), QStringLiteral("org.mozilla.firefox"), page};
+        }
     } else if (what == QLatin1String("diskutility")) {
         program = QStringLiteral("partitionmanager");
     } else if (what == QLatin1String("terminal")) {
@@ -234,7 +351,9 @@ void Recovery::launch(const QString &what, const QString &language)
     } else {
         return;
     }
-    addLog(QStringLiteral("info"), QStringLiteral("Opening %1").arg(program));
+    addLog(QStringLiteral("progress"), QStringLiteral("Opening %1").arg(what == QLatin1String("firefox") ? QStringLiteral("Firefox")
+                                       : what == QLatin1String("diskutility") ? QStringLiteral("Disk Utility") : QStringLiteral("Terminal")));
+    addLog(QStringLiteral("info"), QStringLiteral("Running: %1 %2").arg(program, args.join(QLatin1Char(' '))).trimmed());
     if (m_test) {
         qInfo() << "Recovery (test): would open" << program << args << "in" << language;
         return;
@@ -248,10 +367,23 @@ void Recovery::launch(const QString &what, const QString &language)
     p->setProcessEnvironment(env);
     p->setProgram(program);
     p->setArguments(args);
-    p->setStandardOutputFile(QProcess::nullDevice());
-    p->setStandardErrorFile(QProcess::nullDevice());
+    // What it says on the way, in the log (all of it), and how it ended.
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    connect(p, &QProcess::readyReadStandardOutput, this, [this, p, program] {
+        while (p->canReadLine()) {
+            const QString line = QString::fromUtf8(p->readLine()).trimmed();
+            if (!line.isEmpty())
+                addLog(QStringLiteral("info"), QStringLiteral("%1: %2").arg(program, line));
+        }
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, program](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart)
+            addLog(QStringLiteral("error"), QStringLiteral("%1 couldn't be opened: it isn't on this USB stick").arg(program));
+    });
     // Disks and volumes as Disk Utility left them, once it closes.
-    connect(p, &QProcess::finished, this, [this, p, what] {
+    connect(p, &QProcess::finished, this, [this, p, what, program](int code, QProcess::ExitStatus status) {
+        addLog(code == 0 && status == QProcess::NormalExit ? QStringLiteral("info") : QStringLiteral("error"),
+               QStringLiteral("%1 closed (exit %2%3)").arg(program).arg(code).arg(status == QProcess::CrashExit ? QStringLiteral(", crashed") : QString()));
         if (what == QLatin1String("diskutility"))
             loadDisks();
         p->deleteLater();

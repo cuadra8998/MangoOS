@@ -18,6 +18,7 @@ Item {
     property string checkText         // a checkbox, if set
     property bool checked: false
     property Item backdrop            // what the glass shows, blurred
+    property alias fields: panel.fields   // text fields under the text, if any
     signal chosen(int index)
     anchors.fill: parent
     visible: false

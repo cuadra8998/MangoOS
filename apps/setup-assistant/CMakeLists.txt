@@ -6,9 +6,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 DBus)
 
-add_executable(mangoos-setup-assistant src/main.cpp src/setup.cpp src/setup.h src/recovery.cpp src/recovery.h)
+add_executable(mangoos-setup-assistant src/main.cpp src/setup.cpp src/setup.h src/recovery.cpp src/recovery.h src/networkagent.cpp src/networkagent.h)
 # Every screen, part and symbol under qml/, served from qrc:/qml/.
 file(GLOB_RECURSE qml_files CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} qml/*)
 qt_add_resources(mangoos-setup-assistant screens PREFIX "/" FILES ${qml_files})
@@ -61,7 +61,7 @@ add_custom_command(OUTPUT ${shader_out}
     DEPENDS shaders/tubeglass.frag VERBATIM)
 set_source_files_properties(${shader_out} PROPERTIES QT_RESOURCE_ALIAS shaders/tubeglass.frag.qsb)
 qt_add_resources(mangoos-setup-assistant shaders PREFIX "/" FILES ${shader_out})
-target_link_libraries(mangoos-setup-assistant PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(mangoos-setup-assistant PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 
 include(GNUInstallDirs)
 install(TARGETS mangoos-setup-assistant RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})

@@ -67,6 +67,16 @@ if [[ -f "$CHOICES" ]]; then
     case "$(choice appearance)" in light|dark|auto) look=$(choice appearance) ;; esac
 fi
 
+# Icons: Tahoe's "regular" style, the same in light and dark as macOS's
+# default icons, as on MangoOS's own desktops (it has MangoOS's icons,
+# Pantry's mango too).
+# With no style saved the switcher picks Tahoe's older sets, which don't.
+TAHOE_STATE="$STATE/mac-tahoe-liquid-kde"
+if [[ ! -s "$TAHOE_STATE/personalization.json" ]]; then
+    mkdir -p "$TAHOE_STATE"
+    printf '{"icons": "regular", "icon_appearance": "auto"}\n' > "$TAHOE_STATE/personalization.json"
+fi
+
 echo "-> Theme switcher ($look; auto follows the time of day)"
 mac-tahoe-theme-switch "$look" install || echo "   theme switcher reported a problem"
 

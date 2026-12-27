@@ -19,6 +19,8 @@ mangoos_genieEnabled=true
 mangoos_openEnabled=true
 # macOS 26's volume and brightness HUD comes and goes as on the Mac.
 mangoos_hudEnabled=true
+# ...but not while Control Center is open: its sliders show the change.
+mangoos_quiethudEnabled=true
 # ...and its symbols and dots add light to the glass, as macOS's vibrancy does.
 mangoos_vibrancyEnabled=true
 # Click and hold a window's green button for macOS 26's tiling menu; the

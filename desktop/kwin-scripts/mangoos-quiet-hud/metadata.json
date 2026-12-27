@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "MangoOS" } ],
+        "Category": "Window Management",
+        "Description": "As on macOS 26, no volume or brightness HUD while Control Center is open: its sliders show the change",
+        "EnabledByDefault": true,
+        "Id": "mangoos_quiethud",
+        "License": "GPL-3.0",
+        "Name": "MangoOS Quiet HUD",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

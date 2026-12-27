@@ -416,6 +416,15 @@ PATCHES = [
     ("offline/kwin-effects/acrylic-glass/src/presets.json", "About This Mac glass",
      "      \"about\": {\n        \"BlurStrength\": 15.65,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 81.56,\n        \"SurfaceTransparencyLight\": 0\n      }",
      "      \"about\": {\n        \"BlurStrength\": 15,\n        \"Brightness\": 0.95,\n        \"GradientBottomColor\": \"#ffffff\",\n        \"GradientCenterColor\": \"#ffffff\",\n        \"GradientCenterPosition\": 0.3,\n        \"GradientTopColor\": \"#ffffff\",\n        \"HighlightWidth\": 20,\n        \"MagnifyGlassStrength\": 0.024,\n        \"RefractionWidth\": 45,\n        \"Saturation\": 1.7,\n        \"RgbDriftStrength\": 7.5,\n        \"SurfaceTransparencyDark\": 97,\n        \"SurfaceTransparencyLight\": 91\n      }"),
+    # A fully transparent window gets no glass: the glass fades with the
+    # effects' own opacity (data.opacity()) only, so a window made invisible
+    # with its window opacity (the HUD while Control Center is open: the
+    # mangoos_quiethud KWin script) still showed a pane of glass.
+    ("offline/kwin-effects/acrylic-glass/src/effect.cpp", "no glass for a transparent window",
+     '    if (!shouldBlur(w, mask, data)) {\n        return;\n    }\n\n    if (data.opacity() == 1.0 && opaqueClientCoversFrame(w, mask)) {',
+     '    if (!shouldBlur(w, mask, data)) {\n        return;\n    }\n\n'
+     '    if (w->opacity() <= 0.0) { // MangoOS: a fully transparent window has no glass\n        return;\n    }\n\n'
+     '    if (data.opacity() == 1.0 && opaqueClientCoversFrame(w, mask)) {'),
     # The volume and brightness HUD (desktop/osd/Osd.qml: plasmashell's
     # on-screen display, a layer-shell surface, so it has no caption) gets
     # its own glass: macOS 26's HUD is clear, deeply tinted glass with a

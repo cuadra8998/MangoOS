@@ -82,6 +82,10 @@ echo "==> Installing the MangoOS HUD effect (the volume/brightness HUD comes and
 install -d /usr/share/kwin/effects/mangoos_hud/contents/code
 install -m 644 "$HERE/effects/mangoos-hud/metadata.json" /usr/share/kwin/effects/mangoos_hud/
 install -m 644 "$HERE/effects/mangoos-hud/contents/code/main.js" /usr/share/kwin/effects/mangoos_hud/contents/code/
+# ...and no HUD while Control Center is open (its sliders show the change).
+install -d /usr/share/kwin/scripts/mangoos_quiethud/contents/code
+install -m 644 /usr/share/mangoos/kwin-scripts/mangoos-quiet-hud/metadata.json /usr/share/kwin/scripts/mangoos_quiethud/
+install -m 644 /usr/share/mangoos/kwin-scripts/mangoos-quiet-hud/contents/code/main.js /usr/share/kwin/scripts/mangoos_quiethud/contents/code/
 
 echo "==> Building the MangoOS Vibrancy effect (the HUD's symbols add light to the glass)"
 cmake -S "$HERE/effects/mangoos-vibrancy" -B /tmp/mangoos-vibrancy-build \

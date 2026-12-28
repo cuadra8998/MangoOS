@@ -5,9 +5,9 @@
 The greeter's own screens are compiled into it, but it builds them from
 Breeze's shared login components (clock, user list, the screen layout).
 This makes a copy of those components for the greeter alone - with
-MangoOS's clock and the macOS layout (date and large time at the top, the
-user low on the screen, "Enter Password" in a pill that appears as you
-type) - and points the greeter at it. The lock screen keeps using the
+MangoOS's clock and the macOS layout (date and large time at the top, and
+the lock screen's own picture, name and password field low on the screen,
+MangoLoginUser.qml) - and points the greeter at it. The lock screen keeps using the
 originals (it has its own patch, lockscreen-patch.py).
 
 Usage: login-greeter.py [OUT] [OURS]   (defaults: the image's paths)
@@ -38,7 +38,9 @@ for lib in BREEZE.glob("*.so"):
     (DEST / lib.name).symlink_to(lib)
 
 shutil.copy(OURS / "login/Clock.qml", DEST / "Clock.qml")
-for name in ("MangoClock.qml", "MangoStatus.qml", "MangoBattery.qml", "MangoCellular.qml", "MangoWifi.qml"):
+shutil.copy(OURS / "login/MangoLoginUser.qml", DEST / "MangoLoginUser.qml")
+for name in ("MangoClock.qml", "MangoStatus.qml", "MangoBattery.qml", "MangoCellular.qml", "MangoWifi.qml",
+             "MangoPasswordField.qml"):
     shutil.copy(OURS / "lockscreen" / name, DEST / name)
 
 
@@ -86,41 +88,22 @@ text = text[:end] + '''
         property: "faceSize"
         value: Kirigami.Units.gridUnit * 3.6
     }
+    // The picture, name and password field are MangoOS's, the lock
+    // screen's own (MangoLoginUser.qml, made in mangoScreen()); Plasma
+    // Login's stay underneath, unseen, and do the logging in.
     function mangoStyle() {
-        const item = userListView.currentItem;
-        if (item)
-            for (const child of item.children)
-                if (child.text !== undefined && child.font !== undefined) {
-                    child.font.weight = Font.DemiBold;
-                    child.color = "white";
-                }
-        // The password field: "Enter Password" centred in it; its pill and
-        // the arrow only once you start typing.
         const field = mangoFind(root, i => i.echoMode === TextInput.Password);
         if (!field || field === root.mangoField) return;
         root.mangoField = field;
-        field.horizontalAlignment = TextInput.AlignHCenter;
-        field.placeholderText = "";
-        Qt.createQmlObject(`import QtQuick
-            import org.kde.plasma.components as PlasmaComponents3
-            import org.kde.kirigami as Kirigami
-            PlasmaComponents3.Label {
-                anchors.centerIn: parent
-                visible: parent.text.length === 0
-                text: i18nd("plasma_login", "Enter Password")
-                color: Qt.rgba(1, 1, 1, 0.85)
-                font.weight: Font.DemiBold
-                font.pointSize: Kirigami.Theme.smallFont.pointSize + 1
-            }`, field);
-        // The "show password" eye only once there is something to show.
-        const eye = field.rightActions;
-        field.rightActions = Qt.binding(() => field.text.length > 0 ? eye : []);
-        if (field.background)
-            field.background.opacity = Qt.binding(() => field.text.length > 0 ? 1 : 0);
-        for (const sibling of field.parent.children)
-            if (sibling !== field && sibling.icon !== undefined && sibling.clicked !== undefined)
-                sibling.opacity = Qt.binding(() => field.text.length > 0 ? 1 : 0);
+        userListView.opacity = 0;
+        // The field's column (the field, the message above it).
+        let column = field;
+        while (column.parent && column.parent !== root && column.parent.parent !== root)
+            column = column.parent;
+        column.opacity = 0;
+        if (root.mangoUser) root.mangoUser.breezeField = field;
     }
+    property Item mangoUser: null
     function mangoFind(item, test) {
         for (const child of item.children) {
             if (test(child)) return child;
@@ -160,6 +143,18 @@ text = text[:end] + '''
             s.anchors.rightMargin = Math.round(30 * unit);
         } else {
             console.warn("MangoOS login: status:", comp.errorString());
+        }
+        const userComp = Qt.createComponent(Qt.resolvedUrl("MangoLoginUser.qml"));
+        if (userComp.status === Component.Ready) {
+            root.mangoUser = userComp.createObject(top, {
+                objectName: "mangoUser",
+                screen: root,
+                breezeField: root.mangoField,
+                z: 50,
+            });
+            root.mangoUser.anchors.fill = top;
+        } else {
+            console.warn("MangoOS login: user:", userComp.errorString());
         }
         const footer = mangoFind(top, i => String(i).startsWith("Footer"));
         if (footer) footer.visible = false;

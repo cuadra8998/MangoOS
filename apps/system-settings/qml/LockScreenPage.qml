@@ -93,7 +93,7 @@ SettingsPage {
     readonly property var lnf: ["Greeter", "LnF", "General"]
     property bool largeClock: read("kscreenlockerrc", lnf, "alwaysShowClock", "true") !== "false"
     property int clockStyle: Math.max(0, Math.min(5, Number(read("kscreenlockerrc", lnf, "clockStyle", "0"))))
-    property int clockWeight: Number(read("kscreenlockerrc", lnf, "clockWeight", "900"))
+    property int clockWeight: Number(read("kscreenlockerrc", lnf, "clockWeight", "700"))
     property bool showUser: read("kscreenlockerrc", lnf, "showUserNameAndPhoto", "true") !== "false"
     property bool showMessage: read("kscreenlockerrc", lnf, "showLockMessage", "false") === "true"
     property string message: read("kscreenlockerrc", lnf, "lockMessage", "")

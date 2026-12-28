@@ -2,21 +2,29 @@
     MangoOS lock screen: macOS 26's, built on Plasma's lock screen (which
     keeps doing the unlocking: kscreenlocker's authenticator, PAM).
 
-    As on macOS 26 (measured at 2306 x 1500):
+    As on macOS 26 and 27 "Golden Gate" (measured at 2306 x 1500; the
+    picture, name and password field re-measured from macOS 27's, 2026-12-27):
       - the wallpaper, clear (no blur, no dimming);
       - the date (~3.6% of the height) and the Liquid Glass clock (digits
         ~10% tall) centred near the top, the clock's middle at ~19%;
       - top right: the keyboard layout, the battery and Wi-Fi (MangoStatus.qml);
-      - low in the middle: the picture (~5% across, centred at ~85%), the
-        name in bold under it, and "FingerID or Enter Password" (or "Enter
-        Password") in small see-through text;
-      - typing (or a click) turns that line into the password pill, with an
-        arrow once there's something to send; a wrong password shakes it
-        and empties it, with no message, as on macOS;
-      - a fingerprint that doesn't match says so for a moment, and shakes.
-    FingerID works whenever the screen is on: the fingerprint is tried
-    alongside the password (kde-fingerprint), and can be turned off in
-    System Settings > FingerID & Password.
+      - low in the middle: the picture (72 across, centred at 1223), the
+        name in bold under it, and the password field (251 x 51), always
+        there and ready to type in: frosted glass (the wallpaper behind it
+        blurred, as About This Mac's glass), "Enter Password" in it, a "?" beside it, and an arrow once
+        there's something to send; a wrong password shakes it and empties
+        it, with no message, as on macOS;
+      - under the field: "FingerID or Enter Password" (the login screen,
+        after a cold boot, says "Your password is required to log in"
+        there instead); messages (Caps Lock, a fingerprint that doesn't
+        match) show there for a moment;
+      - a finger on the reader shows a small fingerprint at the top middle
+        (MangoFingerprint.qml): its ridges light up, white when it unlocks,
+        red with a shake when it doesn't match.
+    FingerID works whenever the lock screen is up, with no click or key
+    needed: the fingerprint is tried alongside the password
+    (kde-fingerprint), and can be turned off in System Settings > FingerID
+    & Password.
 
     Replaces Plasma's LockScreenUi.qml (build/lockscreen-patch.py); keeps
     the lock screen's settings (config.xml): the clock style and weight,
@@ -57,12 +65,33 @@ Item {
     property bool showPrompt: false
     property bool passwordInputVisible: true
     property string pendingPassword
+    // A password was sent (so a success is the password's, not the finger's).
+    property bool passwordSent: false
+    // The fingerprint reader rests after an overheating or a waking error.
+    property bool fingerprintResting: false
+    // The field's text box (MangoPasswordField.qml).
+    readonly property TextInput passwordBox: field.input
+    // The password, kept in step across screens (Plasma's PasswordSync).
+    Binding {
+        target: PasswordSync
+        property: "password"
+        value: lockScreenUi.passwordBox ? lockScreenUi.passwordBox.text : ""
+    }
+    Component.onCompleted: passwordBox.text = Qt.binding(() => PasswordSync.password)
 
     // Scales off the screen's height, as macOS's lock screen does.
     readonly property real unit: height / 1500
 
     readonly property bool fingerprint: (authenticator.authenticatorTypes & ScreenLocker.Authenticator.Fingerprint) !== 0
-    // A message to show in place of the hint for a moment (caps lock is
+    // The wallpaper (kscreenlocker puts it beside this, under it), which
+    // the password field blurs.
+    readonly property Item wallpaper: {
+        const kids = lockScreenUi.parent ? lockScreenUi.parent.children : [];
+        for (let i = 0; i < kids.length; i++)
+            if (String(kids[i]).startsWith("WallpaperItem")) return kids[i];
+        return null;
+    }
+    // A message to show under the field for a moment (caps lock is
     // shown while it's on).
     property string flash: ""
 
@@ -78,9 +107,17 @@ Item {
     Connections {
         target: authenticator
         function onFailed(kind) {
-            if (kind != 0) // the fingerprint (noninteractive): see onNoninteractiveError
+            if (kind != 0) { // the fingerprint gave up
+                // (The reader's own trouble isn't a finger that didn't match.)
+                if (Date.now() - lockScreenUi.readerTroubleAt < 2000) return;
+                fingerGlyph.fail();
+                lockScreenUi.flash = i18n("Try Again");
+                flashTimer.restart();
+                shake.restart();
                 return;
+            }
             // macOS: no message; the pill shakes and empties.
+            lockScreenUi.passwordSent = false;
             root.clearPassword();
             authenticator.startAuthenticating();
             shake.restart();
@@ -93,27 +130,59 @@ Item {
                 noPassword.visible = true;
                 return;
             }
+            // The finger: the glyph lights up white first, then it unlocks.
+            if (!lockScreenUi.passwordSent && passwordBox.text.length === 0) {
+                fingerGlyph.succeed();
+                quitTimer.start();
+                return;
+            }
             Qt.quit();
         }
         function onInfoMessageChanged() { if (lockScreenUi.showPrompt) lockScreenUi.handleMessage(authenticator.infoMessage); }
         function onErrorMessageChanged() { lockScreenUi.handleMessage(authenticator.errorMessage); }
         function onPromptForSecretChanged() { passwordBox.forceActiveFocus(); }
-        function onNoninteractiveError(kind, which) {
-            if (kind & ScreenLocker.Authenticator.Fingerprint) {
-                lockScreenUi.flash = which.errorMessage || i18n("Try Again");
-                flashTimer.restart();
-                shake.restart();
-            }
+        // pam_fprintd's notes: a finger that wasn't read well ("Swipe was
+        // too short", "not centred") means a finger was there: the glyph
+        // shows it. The reader's own troubles (too hot, just woken) aren't
+        // shown; it rests and tries again by itself.
+        function onNoninteractiveInfo(kind, which) {
+            if (kind & ScreenLocker.Authenticator.Fingerprint)
+                lockScreenUi.fingerNote(which.infoMessage);
         }
-        function onPamTimeoutChanged() {
-            if (!authenticator.pamTimeout && lockScreenUi.pendingPassword.length > 0) {
+        function onNoninteractiveError(kind, which) {
+            if (kind & ScreenLocker.Authenticator.Fingerprint)
+                lockScreenUi.fingerNote(which.errorMessage);
+        }
+        function onInPasswordDelayChanged() {
+            if (!authenticator.inPasswordDelay && lockScreenUi.pendingPassword.length > 0) {
                 authenticator.respond(lockScreenUi.pendingPassword);
                 lockScreenUi.pendingPassword = "";
                 passwordBox.enabled = true;
             }
         }
     }
-    Timer { id: flashTimer; interval: 2200; onTriggered: lockScreenUi.flash = "" }
+    property double readerTroubleAt: 0
+    function fingerNote(msg) {
+        msg = String(msg || "");
+        if (/overheat|suspend|busy|disconnect|claim|error/i.test(msg)) {
+            lockScreenUi.readerTroubleAt = Date.now();
+            // 60 s after overheating (libfprint cools it down), 3 s otherwise.
+            restTimer.interval = /overheat/i.test(msg) ? 60000 : 3000;
+            lockScreenUi.fingerprintResting = true;
+            restTimer.restart();
+        } else if (/match/i.test(msg)) {
+            // A finger that isn't one of yours: red, a shake, "Try Again".
+            fingerGlyph.fail();
+            lockScreenUi.flash = i18n("Try Again");
+            flashTimer.restart();
+            shake.restart();
+        } else if (/swipe|centr|center|again|short|fast|remove/i.test(msg)) {
+            fingerGlyph.touch();
+        }
+    }
+    Timer { id: restTimer; onTriggered: lockScreenUi.fingerprintResting = false }
+    Timer { id: quitTimer; interval: 520; onTriggered: Qt.quit() }
+    Timer { id: flashTimer; interval: 2200; onTriggered: { lockScreenUi.flash = ""; interval = 2200; } }
     // Messages (a PAM notice, say) show in place of the hint for a while.
     Connections {
         target: root
@@ -141,7 +210,8 @@ Item {
     function send() {
         const password = passwordBox.text;
         if (password.length === 0) return;
-        if (authenticator.pamTimeout) {
+        lockScreenUi.passwordSent = true;
+        if (authenticator.inPasswordDelay) {
             lockScreenUi.pendingPassword = password;
             passwordBox.enabled = false;
         } else {
@@ -193,12 +263,16 @@ Item {
             }
         }
 
-        // macOS: Touch ID works whenever the screen is on, so the lock screen
-        // keeps authenticating (the fingerprint alongside the password)
-        // while its screen is the active one.
+        // macOS: Touch ID works whenever the lock screen is up, without a
+        // click or a key first, so the lock screen keeps authenticating (the
+        // fingerprint alongside the password) on every screen, active or
+        // not. kscreenlocker doesn't restart the fingerprint after a try, so
+        // this does; every 2.5 s, since three failures within 2 s of each
+        // other (the reader just woken from sleep) would turn it off for
+        // the rest of the lock.
         Timer {
-            interval: 1000
-            running: !authenticator.unlocked && activeScreenMonitor.active
+            interval: 2500
+            running: !authenticator.unlocked && !lockScreenUi.fingerprintResting && !quitTimer.running
             repeat: true
             triggeredOnStart: true
             onTriggered: authenticator.startAuthenticating()
@@ -207,12 +281,7 @@ Item {
             id: activeScreenMonitor
             lockscreenState: ScreenLocker.LockscreenState
             window: lockScreenRoot.Window.window
-            onActiveChanged: {
-                if (!active) {
-                    lockScreenRoot.uiVisible = false;
-                    authenticator.stopAuthenticating();
-                }
-            }
+            onActiveChanged: if (!active) lockScreenRoot.uiVisible = false
         }
         Keys.onEscapePressed: {
             // kscreenlocker turns the screen off on Escape.
@@ -242,10 +311,10 @@ Item {
             id: clock
             visible: config.alwaysShowClock
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(104 * lockScreenUi.unit)
+            y: Math.round(135 * lockScreenUi.unit)
             clockStyle: config.clockStyle
             clockWeight: config.clockWeight
-            timeSize: Math.round(225 * lockScreenUi.unit)
+            timeSize: Math.round(213 * lockScreenUi.unit)
         }
 
         // Now Playing, under the clock, as macOS shows it.
@@ -283,12 +352,24 @@ Item {
             font.weight: Font.DemiBold
         }
 
+        // ---- The finger on the reader: a small fingerprint at the top middle ------------------
+        MangoFingerprint {
+            id: fingerGlyph
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(14 * lockScreenUi.unit)
+            size: Math.max(26, Math.round(46 * lockScreenUi.unit))
+        }
+
         // ---- The person, and the password -----------------------------------------------------
+        // macOS 27 (in 1500-tall units): the picture 72 across, centred at
+        // 1223; the name's capitals from 1291; the field 251 x 51, centred
+        // at 1361; the "?" 34 across, 16 to the right of the field;
+        // messages from 1398.
         Column {
             id: user
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(1243 * lockScreenUi.unit)
-            spacing: Math.round(14 * lockScreenUi.unit)
+            y: Math.round(1187 * lockScreenUi.unit)
+            spacing: 0
             transform: Translate { id: shakeShift }
 
             SequentialAnimation {
@@ -302,9 +383,10 @@ Item {
 
             // The picture.
             Item {
+                id: pictureBox
                 visible: config.showUserNameAndPhoto !== false
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.max(48, Math.round(74 * lockScreenUi.unit))
+                width: Math.max(44, Math.round(73 * lockScreenUi.unit))
                 height: width
                 // Without a picture: macOS's grey disc with a silhouette.
                 Rectangle {
@@ -341,7 +423,6 @@ Item {
                     }
                     layer.enabled: true
                     layer.effect: DropShadow { radius: 14; samples: 29; color: Qt.rgba(0, 0, 0, 0.22); verticalOffset: 2 }
-                    TapHandler { onTapped: { lockScreenRoot.uiVisible = true; passwordBox.forceActiveFocus(); } }
                 }
                 // An account without a password: click to unlock.
                 Rectangle {
@@ -355,119 +436,67 @@ Item {
                 }
             }
 
+            Item { width: 1; height: Math.round(25 * lockScreenUi.unit); visible: pictureBox.visible }
+
             // The name.
             Text {
                 visible: config.showUserNameAndPhoto !== false
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: kscreenlocker_userName
                 color: "white"
-                font.family: "Inter"
+                font.family: "Inter Display"
                 font.pixelSize: Math.max(13, Math.round(25 * lockScreenUi.unit))
                 font.weight: Font.Bold
                 layer.enabled: true
                 layer.effect: DropShadow { radius: 10; samples: 21; color: Qt.rgba(0, 0, 0, 0.25); verticalOffset: 1 }
             }
 
-            // The hint, or the password pill.
-            Item {
+            Item { width: 1; height: Math.round(19 * lockScreenUi.unit) }
+
+            // macOS 27's password field (MangoPasswordField.qml, shared with
+            // the login screen).
+            MangoPasswordField {
+                id: field
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: pill.width
-                height: pill.height
-
-                Text {
-                    id: hint
-                    anchors.centerIn: parent
-                    visible: !pill.shown
-                    text: lockScreenUi.flash !== "" ? lockScreenUi.flash
-                        : capsLockState.locked && lockScreenRoot.uiVisible ? i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on")
-                        : root.notification !== "" ? root.notification
-                        : !lockScreenUi.passwordInputVisible ? i18n("Waiting for authentication…")
-                        : lockScreenUi.fingerprint ? i18n("FingerID or Enter Password")
-                        : i18n("Enter Password")
-                    color: Qt.rgba(1, 1, 1, 0.62)
-                    font.family: "Inter"
-                    font.pixelSize: Math.max(11, Math.round(20 * lockScreenUi.unit))
-                    font.weight: Font.DemiBold
+                visible: lockScreenUi.passwordInputVisible
+                unit: lockScreenUi.unit
+                wallpaper: lockScreenUi.wallpaper
+                moved: [user.y, shakeShift.x, lockScreenUi.width, lockScreenUi.height]
+                onSend: lockScreenUi.send()
+                onTyped: { lockScreenRoot.uiVisible = true; fadeoutTimer.restart(); }
+                onHelp: {
+                    lockScreenUi.flash = i18n("If you forgot your password, you can reset it in MangoOS Recovery.");
+                    flashTimer.interval = 6000;
+                    flashTimer.restart();
                 }
+            }
 
-                // macOS 26's password pill: frosted glass, the dots centred,
-                // the arrow inside on the right once there's something typed.
-                Rectangle {
-                    id: pill
-                    readonly property bool shown: lockScreenUi.passwordInputVisible
-                                                  && (lockScreenRoot.uiVisible || passwordBox.text.length > 0)
-                    anchors.centerIn: parent
-                    width: Math.max(170, Math.round(300 * lockScreenUi.unit))
-                    height: Math.max(26, Math.round(44 * lockScreenUi.unit))
-                    radius: height / 2
-                    color: Qt.rgba(1, 1, 1, 0.18)
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.28)
-                    opacity: shown ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 160 } }
+            Item { width: 1; height: Math.round(12 * lockScreenUi.unit) }
 
-                    TextInput {
-                        id: passwordBox
-                        anchors.fill: parent
-                        anchors.leftMargin: parent.height * 0.6
-                        anchors.rightMargin: parent.height * 1.1
-                        verticalAlignment: TextInput.AlignVCenter
-                        horizontalAlignment: TextInput.AlignHCenter
-                        echoMode: TextInput.Password
-                        passwordCharacter: "●"
-                        color: "white"
-                        selectionColor: Qt.rgba(1, 1, 1, 0.35)
-                        font.family: "Inter"
-                        font.pixelSize: Math.max(11, Math.round(18 * lockScreenUi.unit))
-                        font.letterSpacing: Math.round(2 * lockScreenUi.unit)
-                        focus: true
-                        // Stays focused even while the pill is hidden: the
-                        // first key wakes it, as on macOS.
-                        cursorVisible: text.length > 0 && pill.shown
-                        cursorDelegate: Rectangle { width: 1.5; color: "white"; visible: passwordBox.cursorVisible }
-                        text: PasswordSync.password
-                        onAccepted: lockScreenUi.send()
-                        Keys.onPressed: event => { lockScreenRoot.uiVisible = true; fadeoutTimer.restart(); event.accepted = false; }
-                        Binding {
-                            target: PasswordSync
-                            property: "password"
-                            value: passwordBox.text
-                        }
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        visible: passwordBox.text.length === 0
-                        text: i18n("Enter Password")
-                        color: Qt.rgba(1, 1, 1, 0.55)
-                        font.family: "Inter"
-                        font.pixelSize: Math.max(11, Math.round(19 * lockScreenUi.unit))
-                        font.weight: Font.Medium
-                    }
-                    // The arrow: a white disc with a dark arrow, inside the pill.
-                    AbstractButton {
-                        id: goButton
-                        anchors.right: parent.right
-                        anchors.rightMargin: Math.round(parent.height * 0.14)
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.height * 0.72
-                        height: width
-                        opacity: passwordBox.text.length > 0 ? 1 : 0
-                        visible: opacity > 0
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
-                        Accessible.name: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button accessible only", "Unlock")
-                        focusPolicy: Qt.NoFocus
-                        onClicked: lockScreenUi.send()
-                        background: Rectangle { radius: width / 2; color: Qt.rgba(1, 1, 1, goButton.down ? 0.6 : 0.85) }
-                        contentItem: Kirigami.Icon {
-                            source: "go-next-symbolic"
-                            color: Qt.rgba(0, 0, 0, 0.75)
-                            isMask: true
-                            implicitWidth: goButton.width * 0.6
-                            implicitHeight: implicitWidth
-                        }
-                    }
-                }
+            // Messages, under the field: Caps Lock, a finger that didn't
+            // match, a note from PAM, the "?".
+            Text {
+                id: hint
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.round(275 * lockScreenUi.unit)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: lockScreenUi.flash !== "" ? lockScreenUi.flash
+                    : capsLockState.locked ? i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on")
+                    : root.notification !== "" ? root.notification
+                    : !lockScreenUi.passwordInputVisible ? i18n("Waiting for authentication…")
+                    // macOS: "Your password is required to log in" only after
+                    // a cold boot (the login screen); once logged in (sleep,
+                    // locking), the finger works too.
+                    : lockScreenUi.fingerprint ? i18n("FingerID or Enter Password")
+                    : ""
+                color: Qt.rgba(1, 1, 1, 0.9)
+                font.family: "Inter"
+                font.pixelSize: Math.max(11, Math.round(19 * lockScreenUi.unit))
+                font.weight: Font.DemiBold
+                lineHeight: 0.92
+                layer.enabled: true
+                layer.effect: DropShadow { radius: 8; samples: 17; color: Qt.rgba(0, 0, 0, 0.3); verticalOffset: 1 }
             }
 
             // Several ways to unlock (password, smart card...): pick one.

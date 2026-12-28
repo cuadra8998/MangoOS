@@ -25,7 +25,7 @@ def patch(path, edits):
 # The lock screen itself is MangoOS's (desktop/lockscreen/LockScreenUi.qml),
 # in place of Plasma's: macOS 26's layout, built on the same authenticator
 # (kscreenlocker does the unlocking). Plasma's MainBlock.qml goes unused.
-for name in ("LockScreenUi.qml", "MangoClock.qml", "MangoWifi.qml", "MangoStatus.qml", "MangoBattery.qml", "MangoCellular.qml"):
+for name in ("LockScreenUi.qml", "MangoClock.qml", "MangoWifi.qml", "MangoStatus.qml", "MangoBattery.qml", "MangoCellular.qml", "MangoFingerprint.qml", "MangoPasswordField.qml"):
     shutil.copy(OURS / name, LOCK / name)
 patch(LOCK / "config.xml", [
     ("clock settings", '''    <entry name="showMediaControls" type="Bool">''', '''    <!-- MangoOS: the lock screen clock (System Settings > Wallpaper > Clock Appearance). -->
@@ -33,7 +33,7 @@ patch(LOCK / "config.xml", [
       <default>0</default>
     </entry>
     <entry name="clockWeight" type="Int">
-      <default>900</default>
+      <default>700</default>
     </entry>
     <!-- MangoOS: System Settings > Lock Screen. -->
     <entry name="showUserNameAndPhoto" type="Bool">
@@ -48,7 +48,8 @@ patch(LOCK / "config.xml", [
     <entry name="showMediaControls" type="Bool">'''),
 ])
 qmldir = LOCK / "qmldir"
-if "MangoClock" not in qmldir.read_text():
-    with qmldir.open("a") as f:
-        f.write("MangoClock 1.0 MangoClock.qml\n")
+for name in ("MangoClock", "MangoFingerprint", "MangoPasswordField"):
+    if name not in qmldir.read_text():
+        with qmldir.open("a") as f:
+            f.write(f"{name} 1.0 {name}.qml\n")
 print("==> MangoOS lock screen applied")

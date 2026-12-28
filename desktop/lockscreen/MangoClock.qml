@@ -10,12 +10,12 @@ import Qt5Compat.GraphicalEffects
 Column {
     id: clock
     property int clockStyle: 0
-    property int clockWeight: 900
+    property int clockWeight: 700
     property int timeSize: 150
     // The styles: font family, drawn as glass, or as an outline.
     readonly property var styles: [
         // Nunito's ss01: a plain "1" (no foot), as SF Pro Rounded draws it.
-        { family: "Nunito", glass: true, outline: false, spacing: -2, features: { "ss01": 1 } },
+        { family: "Nunito", glass: true, outline: false, spacing: -0.05, features: { "ss01": 1 } },
         { family: "Cantarell", glass: false, outline: false, spacing: -2 },
         { family: "Noto Serif", glass: false, outline: false, spacing: -2 },
         { family: "Inter", glass: false, outline: false, spacing: -6 },
@@ -25,7 +25,7 @@ Column {
     readonly property var style: styles[Math.max(0, Math.min(styles.length - 1, clockStyle))]
     property date now: new Date()
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: clock.now = new Date() }
-    spacing: -Math.round(timeSize * 0.12)
+    spacing: -Math.round(timeSize * 0.201)
 
     // 12-hour where the locale is (Qt writes US time as "h:mm Ap"), without
     // the AM/PM, as macOS's lock screen shows it.
@@ -41,7 +41,8 @@ Column {
         text: Qt.formatDate(clock.now, "ddd MMM d")
         color: Qt.rgba(1, 1, 1, 0.86)
         font.family: "Inter"
-        font.pixelSize: Math.round(clock.timeSize * 0.24)
+        font.pixelSize: Math.round(clock.timeSize * 0.19)
+        font.letterSpacing: -clock.timeSize * 0.006
         font.weight: Font.DemiBold
         layer.enabled: true
         layer.effect: DropShadow { radius: 12; samples: 25; color: Qt.rgba(0, 0, 0, 0.18); verticalOffset: 1 }
@@ -49,6 +50,8 @@ Column {
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
+        // (The spacing also follows the last digit: centre the digits themselves.)
+        anchors.horizontalCenterOffset: -digits.font.letterSpacing / 2
         width: digits.implicitWidth
         height: digits.implicitHeight
 
@@ -64,7 +67,8 @@ Column {
             font.family: clock.style.family
             font.pixelSize: clock.timeSize
             font.weight: clock.clockWeight
-            font.letterSpacing: clock.style.spacing
+            // (A spacing over -1 is a share of the size.)
+            font.letterSpacing: clock.style.spacing > -1 ? clock.style.spacing * clock.timeSize : clock.style.spacing
             font.features: clock.style.features || ({})
         }
 

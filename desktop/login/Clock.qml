@@ -15,10 +15,11 @@ Item {
 
     MangoClock {
         id: clock
-        timeSize: Math.round((root.Window.height || 1080) * 0.16)
+        // The lock screen's size and place (LockScreenUi.qml), in 1500-tall units.
+        timeSize: Math.round((root.Window.height || 1080) * 213 / 1500)
     }
-    // To 7% from the top of the screen, as on the lock screen.
-    transform: Translate { y: Math.round((root.Window.height || 1080) * 0.07) - root.y }
+    // Where the lock screen puts it: 135 units from the top.
+    transform: Translate { y: Math.round((root.Window.height || 1080) * 135 / 1500) - root.y }
 
     Component.onCompleted: {
         // The login screen draws a shadow copy where it placed the clock;

@@ -88,6 +88,33 @@ SettingsPage {
         const total = Math.max(2, d.total || 4);
         const out = String(d.output || "");
         if (d.module === "system") {
+            // Installed from the USB stick, MangoOS updates through bootc:
+            // uupd reports how far along the system image is (0-100) and
+            // the stage, and passes on bootc's own progress (its bytes and
+            // steps). Rebased from Bazzite, it updates through rpm-ostree,
+            // whose "[3/10] Fetching" lines are read instead.
+            let bootc = null;
+            if (out.startsWith("{")) { try { bootc = JSON.parse(out); } catch (e) {} }
+            if (bootc && bootc.type) {
+                // As uupd weighs them: downloading 0-80, importing 80-90,
+                // deploying 90-100.
+                const stages = { pulling: [0, 80], importing: [80, 10], staging: [90, 10] };
+                const st = stages[bootc.task];
+                let part = -1;
+                if (st && bootc.type === "ProgressBytes" && bootc.bytesTotal > 0)
+                    part = st[0] + st[1] * Math.min(1, bootc.bytes / bootc.bytesTotal);
+                else if (st && bootc.type === "ProgressSteps" && bootc.stepsTotal > 0)
+                    part = st[0] + st[1] * Math.min(1, bootc.steps / bootc.stepsTotal);
+                if (part >= 0) {
+                    page.stage = bootc.task === "pulling" ? i18n("Downloading MangoOS %1…", page.newVersion)
+                                                          : i18n("Preparing MangoOS %1…", page.newVersion);
+                    page.progress = Math.max(page.progress, page.systemShare * part / 100);
+                }
+            } else if (d.status === "running" && typeof d.step_progress === "number" && d.description) {
+                page.stage = d.description === "Downloading" ? i18n("Downloading MangoOS %1…", page.newVersion)
+                                                             : i18n("Preparing MangoOS %1…", page.newVersion);
+                page.progress = Math.max(page.progress, page.systemShare * Math.min(100, d.step_progress) / 100);
+            }
             const fetched = /^\[(\d+)\/(\d+)\] Fetching/.exec(out);
             if (fetched) {
                 page.stage = i18n("Downloading MangoOS %1…", page.newVersion);

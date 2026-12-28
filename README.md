@@ -121,6 +121,14 @@ automatic updates keep working once you are rebased onto the published image.
 
 To move to a newer Tahoe release, bump `TAHOE_COMMIT` in the `Containerfile`.
 
+## Planned
+
+- **Mac apps (coming soon).** Running macOS apps on MangoOS through
+  [Darling](https://github.com/darlinghq/darling), the open-source macOS
+  compatibility layer for Linux (like Wine is for Windows apps; no Apple
+  software needed). Darling's support for windowed apps is still in early
+  development, so this will arrive once enough everyday apps run well.
+
 ## Credits
 
 - [Bazzite](https://github.com/ublue-os/bazzite) by Universal Blue

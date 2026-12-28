@@ -129,6 +129,14 @@ To move to a newer Tahoe release, bump `TAHOE_COMMIT` in the `Containerfile`.
   software needed). Darling's support for windowed apps is still in early
   development, so this will arrive once enough everyday apps run well.
 
+  Until then, an option you can set up yourself:
+  [WSML](https://github.com/akitaonrails/WSM-Linux) runs real macOS in a
+  virtual machine and shows each Mac app in its own window on the desktop,
+  with graphics acceleration. It is early software and heavy (16 GB of RAM
+  at least, about 80 GB of disk), it downloads macOS from Apple during setup,
+  and Apple's licence only allows macOS on Apple hardware, so whether to use
+  it is your call. It isn't part of MangoOS.
+
 ## Credits
 
 - [Bazzite](https://github.com/ublue-os/bazzite) by Universal Blue

@@ -2,6 +2,8 @@
 
 **The mac look, better gaming.**
 
+<p align="center"><img src=".github/assets/readme-terminal.png" width="640" alt="The MangoOS logo as 16-bit pixel art in a terminal window, beside fastfetch-style system info"></p>
+
 <img width="1920" height="1200" alt="Screenshot_20261227_145924" src="https://github.com/user-attachments/assets/d8ad3220-e747-46cf-b70b-72f3e4d26ca3" />
 
 MangoOS is [Bazzite](https://bazzite.gg) with the

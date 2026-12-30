@@ -2,5 +2,6 @@
     <qresource prefix="/">
         <file>qml/TilingMenu.qml</file>
         <file>qml/LayoutIcon.qml</file>
+        <file>qml/TouchLights.qml</file>
     </qresource>
 </RCC>

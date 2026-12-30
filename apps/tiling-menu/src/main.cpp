@@ -11,6 +11,13 @@
 //   release()       the button was let go off the green button: the layout
 //                   under the pointer, if any, is chosen
 //   hide()
+// and, for touch (qml/TouchLights.qml, macOS 27's larger traffic lights):
+//   showLights(json)  {x, y} the green light's centre (desktop coordinates),
+//                     output, theme (the window theme's folder)
+//   pressLight(json)  {index, dx, dy}: the light under a finger, and the
+//                     finger's offset from its centre (points)
+//   releaseLight()
+//   hideLights()
 // A chosen item runs the script's shortcut "MangoOS Tiling: <item>".
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -74,6 +81,16 @@ public Q_SLOTS:
     Q_SCRIPTABLE void leaveButton() { Q_EMIT buttonLeft(); }
     Q_SCRIPTABLE void release() { Q_EMIT released(); }
     Q_SCRIPTABLE void hide() { Q_EMIT hidden(); }
+    Q_SCRIPTABLE void showLights(const QString &json)
+    {
+        Q_EMIT lightsShown(QJsonDocument::fromJson(json.toUtf8()).toVariant().toMap());
+    }
+    Q_SCRIPTABLE void hideLights() { Q_EMIT lightsHidden(); }
+    Q_SCRIPTABLE void pressLight(const QString &json)
+    {
+        Q_EMIT lightPressed(QJsonDocument::fromJson(json.toUtf8()).toVariant().toMap());
+    }
+    Q_SCRIPTABLE void releaseLight() { Q_EMIT lightReleased(); }
 
 public:
 
@@ -124,6 +141,10 @@ Q_SIGNALS:
     void buttonLeft();
     void released();
     void hidden();
+    void lightsShown(const QVariantMap &data);
+    void lightsHidden();
+    void lightPressed(const QVariantMap &data);
+    void lightReleased();
 };
 
 int main(int argc, char **argv)
@@ -138,6 +159,7 @@ int main(int argc, char **argv)
     engine.load(QUrl(QStringLiteral("qrc:/qml/TilingMenu.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;
+    engine.load(QUrl(QStringLiteral("qrc:/qml/TouchLights.qml")));
 
     auto bus = QDBusConnection::sessionBus();
     bus.registerObject(QStringLiteral("/TilingMenu"), &menu, QDBusConnection::ExportScriptableSlots);

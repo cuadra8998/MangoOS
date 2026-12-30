@@ -22,28 +22,31 @@
 // menu themselves when their green light is held: org.kde.KWin
 // /MangoOS/GreenButton hold(x, y), the light's centre in their window.
 //
-// Touch (macOS 27's touchscreen Macs): a finger on the traffic lights makes
-// all three grow, each in place, while it stays down, so they're easier to
-// hit; they shrink back once it lifts. The tap itself goes on to the buttons
-// as before. Apple gives no size or timing ("a little bit larger"): 1.25x,
-// over 160 ms (2026-12-30).
+// Touch (macOS 27's touchscreen Macs, measured frame by frame from 1080p
+// hands-on video): a finger on the traffic lights doesn't press them; it
+// brings up larger ones, with their symbols, on a capsule of About This Mac's
+// glass. A light under a finger swells and is pulled towards it; let go on
+// it, it closes, minimizes or zooms, and anywhere else, nothing. They go back
+// 0.55 s after the finger lifts, or at once on a touch or click elsewhere.
+// The tiling-menu helper draws them (qml/TouchLights.qml); this takes the
+// touches and acts (2026-12-30).
 //
-// This is an effect only to be loaded the way KWin loads its plugins; apart
-// from the touched lights it draws nothing. It watches the pointer with an input filter, which runs
+// This is an effect only to be loaded the way KWin loads its plugins; it
+// draws nothing. It watches the pointer with an input filter, which runs
 // before the window decoration sees the button.
 #include <effect/effect.h>
 #include <effect/effecthandler.h>
 #include <core/output.h>
-#include <core/region.h>
-#include <core/renderviewport.h>
 #include <input.h>
 #include <input_event.h>
 #include <window.h>
 #include <workspace.h>
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QDBusConnection>
-#include <QElapsedTimer>
-#include <QRegion>
+#include <QLineF>
+#include <QStandardPaths>
 #include <cmath>
 #include <functional>
 #include <QDBusMessage>
@@ -70,8 +73,11 @@ constexpr int holdMs = 400;
 // 23 pt apart, or Tahoe's GTK and Firefox ones.
 constexpr qreal lightGap = 23;
 constexpr qreal lightRadius = 8;
-constexpr qreal touchScale = 1.25;
-constexpr int touchMs = 160;
+// The larger lights: their diameter and spacing, and the capsule's padding.
+constexpr qreal bigLight = 32;
+constexpr qreal bigGap = 42;
+constexpr qreal capsulePad = 9;
+constexpr int stayMs = 550;
 
 void callMenu(const QString &method, const QVariantList &args = {})
 {
@@ -133,6 +139,8 @@ public:
     {
         if (event->button != Qt::LeftButton)
             return false;
+        if (event->state == PointerButtonState::Pressed && pointerPressHook)
+            pointerPressHook();
         if (event->state == PointerButtonState::Pressed) {
             Window *window = greenButtonAt(event->position);
             if (Window *under = input()->findToplevel(event->position))
@@ -176,34 +184,30 @@ public:
         return true;
     }
 
-    // A finger on the traffic lights: they grow while it's down.
+    // Touch on the traffic lights: the effect (TouchLights) decides.
+    std::function<bool(qint32, const QPointF &)> touchDownHook;
+    std::function<bool(qint32, const QPointF &)> touchMotionHook;
+    std::function<bool(qint32)> touchUpHook;
+    std::function<void()> touchCancelHook;
+    std::function<void()> pointerPressHook;
     bool touchDown(TouchDownEvent *event) override
     {
-        if (m_touchId >= 0)
-            return false;
-        if (Window *window = lightsAt(event->pos)) {
-            m_touchId = event->id;
-            if (onTouch) onTouch(window);
-        }
-        return false;
+        return touchDownHook && touchDownHook(event->id, event->pos);
+    }
+    bool touchMotion(TouchMotionEvent *event) override
+    {
+        return touchMotionHook && touchMotionHook(event->id, event->pos);
     }
     bool touchUp(TouchUpEvent *event) override
     {
-        if (event->id == m_touchId) {
-            m_touchId = -1;
-            if (onTouch) onTouch(nullptr);
-        }
-        return false;
+        return touchUpHook && touchUpHook(event->id);
     }
     bool touchCancel() override
     {
-        if (m_touchId >= 0) {
-            m_touchId = -1;
-            if (onTouch) onTouch(nullptr);
-        }
+        if (touchCancelHook)
+            touchCancelHook();
         return false;
     }
-    std::function<void(Window *)> onTouch;
 
     bool pointerMotion(PointerMotionEvent *event) override
     {
@@ -225,14 +229,13 @@ public:
             openMenu(window, window->frameGeometry().topLeft() + centre);
     }
 
-    // The lights' three centres in the window's frame.
-    static QList<QPointF> lightCentres(const Window *window)
+    // The lights' three centres in the window's frame, at rest or larger.
+    static QList<QPointF> lightCentres(const Window *window, qreal gap = lightGap)
     {
         const QPointF green = centreFor(window);
-        return {green - QPointF(2 * lightGap, 0), green - QPointF(lightGap, 0), green};
+        return {green - QPointF(2 * gap, 0), green - QPointF(gap, 0), green};
     }
 
-private:
     static Window *lightsAt(const QPointF &pos)
     {
         Window *window = input()->findToplevel(pos);
@@ -247,6 +250,8 @@ private:
                            centres.last() + QPointF(lightRadius + 6, lightRadius + 6));
         return strip.contains(local) ? window : nullptr;
     }
+
+private:
 
     static Window *greenButtonAt(const QPointF &pos)
     {
@@ -289,7 +294,6 @@ private:
     QRectF m_buttonRect;
     bool m_menuOpen = false;
     bool m_overButton = false;
-    qint32 m_touchId = -1;
 };
 
 class GreenButtonEffect : public Effect
@@ -300,17 +304,22 @@ public:
     GreenButtonEffect()
     {
         input()->installInputEventFilter(&m_filter);
-        m_filter.onTouch = [this](Window *window) {
-            if (window) {
-                m_touched = window;
-                m_growing = true;
-            } else {
-                m_growing = false;
-            }
-            m_clock.restart();
-            m_from = m_progress;
-            repaintLights();
+        m_filter.touchDownHook = [this](qint32 id, const QPointF &pos) { return touchDown(id, pos); };
+        m_filter.touchMotionHook = [this](qint32 id, const QPointF &pos) {
+            if (id != m_touchId)
+                return false;
+            m_lastPos = pos;
+            if (m_pressed < 0)
+                m_pressed = bigLightAt(pos);   // a finger slid onto one
+            press();
+            return true;
         };
+        m_filter.touchUpHook = [this](qint32 id) { return touchUp(id); };
+        m_filter.touchCancelHook = [this] { m_touchId = -1; close(); };
+        m_filter.pointerPressHook = [this] { if (m_open) close(); };
+        m_stay.setSingleShot(true);
+        m_stay.setInterval(stayMs);
+        QObject::connect(&m_stay, &QTimer::timeout, this, [this] { close(); });
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/MangoOS/GreenButton"), this, QDBusConnection::ExportScriptableSlots);
     }
     ~GreenButtonEffect() override
@@ -324,55 +333,7 @@ public:
     }
     bool isActive() const override
     {
-        return m_touched && (m_growing || m_progress > 0);
-    }
-
-    void prePaintScreen(ScreenPrePaintData &data) override
-    {
-        if (m_touched) {
-            const qreal t = std::min<qreal>(1, m_clock.elapsed() / qreal(touchMs));
-            const qreal target = m_growing ? 1 : 0;
-            m_progress = m_from + (target - m_from) * (1 - std::pow(1 - t, 3));   // ease out
-            if (t >= 1)
-                m_progress = target;
-        }
-        effects->prePaintScreen(data);
-    }
-
-    void postPaintScreen() override
-    {
-        if (m_touched && (m_growing ? m_progress < 1 : m_progress > 0))
-            repaintLights();
-        else if (m_touched && !m_growing && m_progress <= 0)
-            m_touched = nullptr;
-        effects->postPaintScreen();
-    }
-
-    bool paintWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w, int mask,
-                     const Region &deviceRegion, WindowPaintData &data) override
-    {
-        if (!effects->paintWindow(renderTarget, viewport, w, mask, deviceRegion, data))
-            return false;
-        if (!m_touched || m_progress <= 0 || w != m_touched->effectWindow())
-            return true;
-        // Each light again, larger, over itself: the window drawn scaled about
-        // the light's centre, and only inside the larger light's circle.
-        const qreal s = 1 + (touchScale - 1) * m_progress;
-        const QPointF origin = m_touched->frameGeometry().topLeft();
-        for (const QPointF &c : GreenButtonFilter::lightCentres(m_touched)) {
-            WindowPaintData light = data;
-            light.setXScale(data.xScale() * s);
-            light.setYScale(data.yScale() * s);
-            light.setXTranslation(data.xTranslation() + c.x() * (1 - s));
-            light.setYTranslation(data.yTranslation() + c.y() * (1 - s));
-            const qreal r = lightRadius * s + 0.5;
-            const RectF disc = viewport.mapToDeviceCoordinates(RectF(QRectF(origin + c - QPointF(r, r), QSizeF(2 * r, 2 * r))));
-            const QRect device = QRectF(disc.x(), disc.y(), disc.width(), disc.height()).toAlignedRect();
-            const Region clip(QRegion(device, QRegion::Ellipse));
-            if (!effects->drawWindow(renderTarget, viewport, w, mask | PAINT_WINDOW_TRANSFORMED, clip, light))
-                return false;
-        }
-        return true;
+        return false;
     }
 
 public Q_SLOTS:
@@ -382,22 +343,137 @@ public Q_SLOTS:
     }
 
 private:
-    void repaintLights()
+    // The larger lights' capsule, in the frame.
+    static QRectF capsuleRect(const Window *window)
     {
-        if (!m_touched)
+        const auto c = GreenButtonFilter::lightCentres(window, bigGap);
+        const qreal r = bigLight / 2 + capsulePad;
+        return QRectF(c.first() - QPointF(r, r), c.last() + QPointF(r, r));
+    }
+
+    // Which larger light is at pos (0 close, 1 minimize, 2 zoom), -1 none.
+    int bigLightAt(const QPointF &pos) const
+    {
+        if (!m_window)
+            return -1;
+        const QPointF local = pos - m_window->frameGeometry().topLeft();
+        const auto c = GreenButtonFilter::lightCentres(m_window, bigGap);
+        for (int i = 0; i < 3; ++i)
+            if (QLineF(local, c[i]).length() <= bigLight / 2 + 4)
+                return i;
+        return -1;
+    }
+
+    bool onCapsule(const QPointF &pos) const
+    {
+        return m_window && capsuleRect(m_window).contains(pos - m_window->frameGeometry().topLeft());
+    }
+
+    bool touchDown(qint32 id, const QPointF &pos)
+    {
+        if (m_touchId >= 0)
+            return false;
+        if (m_open && onCapsule(pos)) {
+            m_touchId = id;
+            m_pressed = bigLightAt(pos);
+            m_lastPos = pos;
+            m_stay.stop();
+            press();
+            return true;
+        }
+        if (m_open)
+            close();
+        if (Window *window = GreenButtonFilter::lightsAt(pos)) {
+            open(window);
+            m_touchId = id;
+            m_pressed = -1;   // this touch only brings them up
+            m_lastPos = pos;
+            return true;
+        }
+        return false;
+    }
+
+    bool touchUp(qint32 id)
+    {
+        if (id != m_touchId)
+            return false;
+        m_touchId = -1;
+        Window *window = m_window;
+        if (window && m_pressed >= 0 && bigLightAt(m_lastPos) == m_pressed) {
+            const int which = m_pressed;
+            close();
+            workspace()->activateWindow(window);
+            if (which == 0 && window->isCloseable())
+                window->closeWindow();
+            else if (which == 1 && window->isMinimizable())
+                window->setMinimized(true);
+            else if (which == 2) {
+                const bool full = window->maximizeMode() == MaximizeFull;
+                window->setMaximize(!full, !full);
+            }
+            return true;
+        }
+        if (m_pressed >= 0)
+            callMenu(QStringLiteral("releaseLight"));
+        m_pressed = -1;
+        m_stay.start();
+        return true;
+    }
+
+    // The light under the finger swells and is pulled towards it.
+    void press()
+    {
+        if (!m_window || m_pressed < 0)
             return;
-        const auto centres = GreenButtonFilter::lightCentres(m_touched);
-        const qreal r = lightRadius * touchScale + 2;
-        const QPointF origin = m_touched->frameGeometry().topLeft();
-        effects->addRepaint(RectF(QRectF(origin + centres.first() - QPointF(r, r), origin + centres.last() + QPointF(r, r))));
+        const auto c = GreenButtonFilter::lightCentres(m_window, bigGap);
+        const QPointF d = m_lastPos - m_window->frameGeometry().topLeft() - c[m_pressed];
+        const QJsonObject info{{QStringLiteral("index"), m_pressed},
+                               {QStringLiteral("dx"), d.x()},
+                               {QStringLiteral("dy"), d.y()}};
+        callMenu(QStringLiteral("pressLight"), {QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact))});
+    }
+
+    void open(Window *window)
+    {
+        m_window = window;
+        m_open = true;
+        const QPointF green = window->frameGeometry().topLeft() + centreFor(window);
+        const QString dir = themeDir();
+        const QJsonObject info{{QStringLiteral("x"), green.x()},
+                               {QStringLiteral("y"), green.y()},
+                               {QStringLiteral("output"), window->output()->name()},
+                               {QStringLiteral("theme"), dir}};
+        callMenu(QStringLiteral("showLights"), {QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact))});
+    }
+
+    void close()
+    {
+        m_stay.stop();
+        if (!m_open)
+            return;
+        m_open = false;
+        callMenu(QStringLiteral("hideLights"));
+    }
+
+    // The window theme's folder (Aurorae), for its button pictures.
+    static QString themeDir()
+    {
+        const KConfigGroup deco(KSharedConfig::openConfig(QStringLiteral("kwinrc")), QStringLiteral("org.kde.kdecoration2"));
+        QString name = deco.readEntry("theme", QString()).remove(QStringLiteral("__aurorae__svg__"));
+        if (name.isEmpty())
+            name = QStringLiteral("MacGoldenGateLiquidKde-Dark");
+        const QString found = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                     QStringLiteral("aurorae/themes/%1/close.svg").arg(name));
+        return found.isEmpty() ? QString() : found.left(found.size() - int(qstrlen("close.svg")));
     }
 
     GreenButtonFilter m_filter;
-    QPointer<Window> m_touched;
-    bool m_growing = false;
-    qreal m_progress = 0;
-    qreal m_from = 0;
-    QElapsedTimer m_clock;
+    QPointer<Window> m_window;
+    bool m_open = false;
+    QTimer m_stay;
+    qint32 m_touchId = -1;
+    int m_pressed = -1;
+    QPointF m_lastPos;
 };
 
 KWIN_EFFECT_FACTORY_SUPPORTED(GreenButtonEffect, "metadata.json", return GreenButtonEffect::supported();)

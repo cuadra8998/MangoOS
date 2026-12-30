@@ -12,8 +12,8 @@ include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 # KWin's own link interface names Widgets, DBus and the rest.
 find_package(Qt6 6.6 CONFIG REQUIRED COMPONENTS Core Gui DBus Widgets OpenGL Network Xml UiTools Quick)
-find_package(KF6 REQUIRED COMPONENTS CoreAddons)
+find_package(KF6 REQUIRED COMPONENTS CoreAddons Config)
 find_package(KWin REQUIRED COMPONENTS kwin)
 add_library(mangoos_greenbutton MODULE greenbutton.cpp)
-target_link_libraries(mangoos_greenbutton PRIVATE KWin::kwin Qt6::Core Qt6::Gui Qt6::DBus KF6::CoreAddons)
+target_link_libraries(mangoos_greenbutton PRIVATE KWin::kwin Qt6::Core Qt6::Gui Qt6::DBus KF6::CoreAddons KF6::ConfigCore)
 install(TARGETS mangoos_greenbutton DESTINATION ${KDE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins) # where KWin looks

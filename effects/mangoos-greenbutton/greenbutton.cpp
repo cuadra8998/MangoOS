@@ -45,6 +45,8 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusContext>
 #include <QLineF>
 #include <QStandardPaths>
 #include <cmath>
@@ -110,8 +112,22 @@ bool drawsThemedLights(const Window *window)
     return gtk4;
 }
 
+// Where MangoOS's own apps (Settings, System Information, Pantry), which draw
+// their lights in their sidebar, have their green light: they say, over DBus
+// (lights(x, y)), by process.
+QHash<pid_t, QPointF> &appLights()
+{
+    static QHash<pid_t, QPointF> lights;
+    return lights;
+}
+
 QPointF centreFor(const Window *window)
 {
+    if (!window->isDecorated()) {
+        const auto it = appLights().constFind(window->pid());
+        if (it != appLights().constEnd())
+            return *it;
+    }
     return window->isDecorated() ? greenCentre : themedGreenCentre;
 }
 
@@ -241,7 +257,7 @@ public:
         Window *window = input()->findToplevel(pos);
         if (!window || !window->isNormalWindow() || window->isFullScreen())
             return nullptr;
-        if (!window->isDecorated() && !drawsThemedLights(window))
+        if (!window->isDecorated() && !appLights().contains(window->pid()) && !drawsThemedLights(window))
             return nullptr;
         const QPointF local = pos - window->frameGeometry().topLeft();
         const auto centres = lightCentres(window);
@@ -296,7 +312,7 @@ private:
     bool m_overButton = false;
 };
 
-class GreenButtonEffect : public Effect
+class GreenButtonEffect : public Effect, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.mangoos.GreenButton")
@@ -342,11 +358,31 @@ public Q_SLOTS:
         m_filter.holdFromApp(QPointF(x, y));
     }
 
-private:
-    // The larger lights' capsule, in the frame.
-    static QRectF capsuleRect(const Window *window)
+    // A MangoOS app's green light, its centre in its windows.
+    Q_SCRIPTABLE void lights(double x, double y)
     {
-        const auto c = GreenButtonFilter::lightCentres(window, bigGap);
+        if (!calledFromDBus())
+            return;
+        const auto pid = connection().interface()->servicePid(message().service());
+        if (pid.isValid() && pid.value() > 0)
+            appLights().insert(pid_t(pid.value()), QPointF(x, y));
+    }
+
+private:
+    // The larger lights' centres in the frame: out to the left of the green
+    // one, moved onto the screen if that's past its edge (a window at the
+    // screen's left edge).
+    QList<QPointF> bigCentres() const
+    {
+        auto c = GreenButtonFilter::lightCentres(m_window, bigGap);
+        for (QPointF &p : c)
+            p += m_shift;
+        return c;
+    }
+
+    QRectF capsuleRect() const
+    {
+        const auto c = bigCentres();
         const qreal r = bigLight / 2 + capsulePad;
         return QRectF(c.first() - QPointF(r, r), c.last() + QPointF(r, r));
     }
@@ -357,7 +393,7 @@ private:
         if (!m_window)
             return -1;
         const QPointF local = pos - m_window->frameGeometry().topLeft();
-        const auto c = GreenButtonFilter::lightCentres(m_window, bigGap);
+        const auto c = bigCentres();
         for (int i = 0; i < 3; ++i)
             if (QLineF(local, c[i]).length() <= bigLight / 2 + 4)
                 return i;
@@ -366,7 +402,7 @@ private:
 
     bool onCapsule(const QPointF &pos) const
     {
-        return m_window && capsuleRect(m_window).contains(pos - m_window->frameGeometry().topLeft());
+        return m_window && capsuleRect().contains(pos - m_window->frameGeometry().topLeft());
     }
 
     bool touchDown(qint32 id, const QPointF &pos)
@@ -425,7 +461,7 @@ private:
     {
         if (!m_window || m_pressed < 0)
             return;
-        const auto c = GreenButtonFilter::lightCentres(m_window, bigGap);
+        const auto c = bigCentres();
         const QPointF d = m_lastPos - m_window->frameGeometry().topLeft() - c[m_pressed];
         const QJsonObject info{{QStringLiteral("index"), m_pressed},
                                {QStringLiteral("dx"), d.x()},
@@ -437,7 +473,13 @@ private:
     {
         m_window = window;
         m_open = true;
-        const QPointF green = window->frameGeometry().topLeft() + centreFor(window);
+        m_shift = QPointF();
+        const RectF out = window->output()->geometryF();
+        const QRectF screen = QRectF(out.x(), out.y(), out.width(), out.height()).adjusted(4, 4, -4, -4);
+        const QRectF capsule = capsuleRect().translated(window->frameGeometry().topLeft());
+        m_shift.setX(std::max<qreal>(0, screen.left() - capsule.left()) - std::max<qreal>(0, capsule.right() - screen.right()));
+        m_shift.setY(std::max<qreal>(0, screen.top() - capsule.top()));
+        const QPointF green = window->frameGeometry().topLeft() + centreFor(window) + m_shift;
         const QString dir = themeDir();
         const QJsonObject info{{QStringLiteral("x"), green.x()},
                                {QStringLiteral("y"), green.y()},
@@ -473,6 +515,7 @@ private:
     QTimer m_stay;
     qint32 m_touchId = -1;
     int m_pressed = -1;
+    QPointF m_shift;
     QPointF m_lastPos;
 };
 

@@ -8,6 +8,8 @@
 //    window's: closeSvg, minimizeSvg and maximizeSvg are that theme's button
 //    files ("" if the theme has none: the app keeps its flat circles). They
 //    follow a change of theme at once.
+//  - KWin's green-button plugin is told where they are (place), so a finger
+//    on them brings up macOS 27's larger lights.
 //  - Held, the green light asks KWin's green-button plugin
 //    (effects/mangoos-greenbutton) for macOS 26's tiling menu: hold(x, y),
 //    the light's centre in the window.
@@ -19,6 +21,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QPointF>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -53,6 +56,19 @@ public:
     QString closeSvg() const { return button(QStringLiteral("close")); }
     QString minimizeSvg() const { return button(QStringLiteral("minimize")); }
     QString maximizeSvg() const { return button(QStringLiteral("maximize")); }
+
+    // Where the green light's centre is in the window, for KWin's larger
+    // lights on touch: lights(x, y).
+    Q_INVOKABLE void place(qreal x, qreal y)
+    {
+        if (QPointF(x, y) == m_placed)
+            return;
+        m_placed = QPointF(x, y);
+        auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/MangoOS/GreenButton"),
+                                                   QStringLiteral("org.mangoos.GreenButton"), QStringLiteral("lights"));
+        call << double(x) << double(y);
+        QDBusConnection::sessionBus().send(call);
+    }
 
     Q_INVOKABLE void hold(qreal x, qreal y) const
     {
@@ -116,6 +132,7 @@ private:
         return {};
     }
 
+    QPointF m_placed{-1, -1};
     QString m_kwinrc;
     QString m_defaults;
     QString m_themeDir;

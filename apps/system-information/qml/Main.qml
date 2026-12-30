@@ -246,6 +246,15 @@ QQC2.ApplicationWindow {
         x: 9; y: 9
         spacing: 9
         HoverHandler { id: lightsHover }
+        // Tell KWin where the green light is, for the larger lights on touch.
+        function reportLights() {
+            const p = mapToItem(null, 2 * 23 + 7, 7);
+            windowButtons.place(p.x, p.y);
+        }
+        Component.onCompleted: Qt.callLater(reportLights)
+        onXChanged: reportLights()
+        onYChanged: reportLights()
+        Connections { target: window; function onActiveChanged() { lights.reportLights(); } }
         Repeater {
             model: [
                 { color: "#ff5f57", glyph: "×", svg: windowButtons.closeSvg, action: () => window.close() },

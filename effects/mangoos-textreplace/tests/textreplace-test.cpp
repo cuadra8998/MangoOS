@@ -134,6 +134,16 @@ int main(int argc, char **argv)
     strokes = kfr.replace(Match{QStringLiteral("f"), frText});
     CHECK(replay(fr, strokes) == QStringLiteral("\b") + frText);
 
+    // The saved list: JSON both ways, and the list QSettings left behind.
+    const Items saved{{QStringLiteral("brb"), QStringLiteral("be right back, \"soon\"")}, {QStringLiteral("omw"), QStringLiteral("on my way")}};
+    CHECK(itemsFromJson(itemsToJson(saved)) == saved);
+    CHECK(itemsFromJson(QStringLiteral("[{replace:x, with:y}]")).isEmpty());
+    const Items repaired = itemsFromMangled(QStringLiteral("[{replace:spongebob, with:hello, hello hello}, {replace:exb, with:ExtraBIT}]"));
+    CHECK(repaired.size() == 2);
+    CHECK(repaired.value(0) == std::make_pair(QStringLiteral("spongebob"), QStringLiteral("hello, hello hello")));
+    CHECK(repaired.value(1) == std::make_pair(QStringLiteral("exb"), QStringLiteral("ExtraBIT")));
+    CHECK(itemsFromMangled(QStringLiteral("[{replace:one, with:only}]")).size() == 1);
+
     xkb_keymap_unref(us);
     xkb_keymap_unref(de);
     xkb_keymap_unref(fr);

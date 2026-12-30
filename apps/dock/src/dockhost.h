@@ -79,6 +79,7 @@ private:
     QFileSystemWatcher m_appearanceWatcher;
     QString m_settingsPath;
     QString m_trashDir;
+    QString m_trashState;   // KIO's trashrc: [Status] Empty, for every Trash
     bool m_trashFull = false;
     int m_iconRevision = 0;
     QHash<QString, double> m_squircleCache;

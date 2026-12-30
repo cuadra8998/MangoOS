@@ -1,0 +1,13 @@
+[Unit]
+Description=MangoOS: Firefox's default settings (smoother drawing, less background work)
+# Firefox's Flatpak reads system-wide defaults from its systemconfig
+# extension, beside Bazzite's own (01-bazzite-global.js). Copied at every
+# boot, so an updated image brings its changes.
+ConditionPathExists=/usr/share/mangoos/firefox/02-mangoos.js
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -Dm644 /usr/share/mangoos/firefox/02-mangoos.js /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/defaults/pref/02-mangoos.js
+
+[Install]
+WantedBy=multi-user.target

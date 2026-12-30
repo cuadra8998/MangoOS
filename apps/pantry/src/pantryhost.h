@@ -34,6 +34,9 @@ public:
     Q_INVOKABLE int startDrag(const QStringList &urls, const QVariant &image);
     Q_INVOKABLE void openWith(const QUrl &url) const;
     Q_INVOKABLE void trash(const QList<QUrl> &urls) const;
+    // The Trash's own: back where they came from, or gone for good.
+    Q_INVOKABLE void putBack(const QList<QUrl> &urls) const;
+    Q_INVOKABLE void deleteImmediately(const QList<QUrl> &urls) const;
     // Returns the new folder's name (e.g. "untitled folder 2").
     Q_INVOKABLE QString newFolder(const QUrl &dir, const QString &name) const;
     Q_INVOKABLE void rename(const QUrl &url, const QString &name) const;

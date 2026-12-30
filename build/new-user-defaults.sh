@@ -72,5 +72,12 @@ for widget in org.kde.mac.tahoe.liquid.globalmenu org.kde.mac-tahoe-liquid-kde.n
         || { echo "!! missing widget $widget" >&2; exit 1; }
 done
 
+echo "==> New accounts start with the Tahoe Kvantum theme"
+# The MacTahoe widget style draws through Kvantum, which reads its theme only
+# from the account's own settings: without it, square boxed buttons until
+# the appearance is first changed (2026-12-30).
+mkdir -p /etc/skel/.config/Kvantum
+printf '[General]\ntheme=mac-tahoe-liquid-kde\n' > /etc/skel/.config/Kvantum/kvantum.kvconfig
+
 echo "==> No Bazzite Portal or announcements on first login"
 rm -f /etc/skel/.config/autostart/bazzite-portal.desktop /etc/xdg/autostart/bazzite-announcement.desktop

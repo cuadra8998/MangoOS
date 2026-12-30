@@ -16,7 +16,11 @@ mkdir -p "$(realpath /root)"
 # Flatpak apps come on an installed MangoOS's first boot), the ISO's EFI boot.
 # MangoOS pins its packages; the USB stick may update what these need.
 dnf -y versionlock clear || :
-dnf -y install dracut-live grub2-efi-x64-cdboot xorriso isomd5sum partitionmanager firefox
+# Firefox needs mozilla-openh264 to match Bazzite's openh264, which comes
+# from negativo17's repository (shipped, switched off): switched on for this.
+repos=()
+[[ -f /etc/yum.repos.d/negativo17-fedora-multimedia.repo ]] && repos=(--enablerepo=fedora-multimedia)
+dnf -y install "${repos[@]}" dracut-live grub2-efi-x64-cdboot xorriso isomd5sum partitionmanager firefox
 
 # Boot from the ISO's squashfs.
 kernel=$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%P\n' | head -1)

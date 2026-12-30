@@ -10,8 +10,11 @@
 // it works in boxes that don't allow pasting (remote desktops, some web forms
 // and work apps). The switch in that sheet turns it on and off.
 //
-// The list is mangoosrc [TextReplacements]: Items (JSON, [{replace, with}])
-// and Enabled. A keyword counts when it's typed as a word of its own (after
+// The list is mangoos-textreplacementsrc [TextReplacements]: Items (JSON,
+// [{replace, with}]) and Enabled. It has a file of its own: in mangoosrc,
+// where it used to be, the Dock and Pantry (Qt's QSettings) took the JSON's
+// quotes out whenever they saved, and the list read as empty after a
+// restart. moveOldList() brings an old list over, repaired (2026-12-30). A keyword counts when it's typed as a word of its own (after
 // the start of what's being typed, or a space or punctuation), matched
 // exactly, case included (textreplace_logic.h).
 //
@@ -187,9 +190,10 @@ class TextReplaceEffect : public Effect, public InputEventSpy
     Q_OBJECT
 public:
     TextReplaceEffect()
-        : m_config(KSharedConfig::openConfig(QStringLiteral("mangoosrc"), KConfig::SimpleConfig))
+        : m_config(KSharedConfig::openConfig(QStringLiteral("mangoos-textreplacementsrc"), KConfig::SimpleConfig))
         , m_watcher(KConfigWatcher::create(m_config))
     {
+        moveOldList();
         connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
             if (group.name() == QLatin1String("TextReplacements"))
                 readConfig();
@@ -383,6 +387,15 @@ private Q_SLOTS:
     // shows highlighted the way the app highlights text.
     void select(const MangoTextReplace::Match &match)
     {
+        // The box as it is: Firefox (and other GTK apps) never say where a
+        // selection starts, only the cursor, so selectionHolds() checks the
+        // text against this instead (2026-12-30).
+        m_selText.clear();
+        if (TextInputV3Interface *ti = textInput()) {
+            m_selText = ti->surroundingText().toUtf8();
+            m_selEnd = ti->surroundingTextCursorPosition();
+            m_selStart = m_selEnd - match.from.toUtf8().size();
+        }
         m_strokes.clear();
         for (qsizetype i = 0, n = match.from.toUcs4().size(); i < n; ++i)
             m_strokes.append(Stroke{KEY_LEFT, true});
@@ -401,6 +414,10 @@ private Q_SLOTS:
             return false;
         const QByteArray text = ti->surroundingText().toUtf8();
         const qint32 cursor = ti->surroundingTextCursorPosition(), anchor = ti->surroundingTextSelectionAnchor();
+        if (anchor == cursor && !m_selText.isEmpty())
+            // The app doesn't report selections: the same text, the cursor
+            // at the keyword's start (or its end), is taken as still selected.
+            return text == m_selText && (cursor == m_selStart || cursor == m_selEnd);
         if (cursor < 0 || anchor <= cursor || anchor > text.size())
             return false;
         const QString before = QString::fromUtf8(text.left(anchor));
@@ -414,6 +431,8 @@ private Q_SLOTS:
         TextInputV3Interface *ti = textInput();
         if (!ti)
             return std::nullopt;
+        if (ti->surroundingTextSelectionAnchor() == ti->surroundingTextCursorPosition() && !m_selText.isEmpty())
+            return QString::fromUtf8(m_selText.left(m_selEnd));   // (an app that doesn't report selections)
         return QString::fromUtf8(ti->surroundingText().toUtf8().left(ti->surroundingTextSelectionAnchor()));
     }
 
@@ -527,7 +546,15 @@ private:
         Window *window = waylandServer()->findWindow(surface->mainSurface());
         if (!window)
             return {};
-        return rect.translated(QRectF(window->bufferGeometry()).topLeft());
+        // Some web pages (their editors, in Firefox or Chrome) report a text
+        // cursor that isn't one: a whole box's height, or outside the window.
+        // Taken as unknown: the bubble goes under the pointer (2026-12-30).
+        if (rect.height() > 80 || rect.width() > 40)
+            return {};
+        const QRectF on = rect.translated(QRectF(window->bufferGeometry()).topLeft());
+        if (!QRectF(window->frameGeometry()).adjusted(-1, -1, 1, 1).contains(on.center()))
+            return {};
+        return on;
     }
 
     void update()
@@ -611,16 +638,35 @@ private:
         return general.readEntry("LookAndFeelPackage", QString()).contains(QLatin1String("dark"), Qt::CaseInsensitive);
     }
 
+    // A list kept in mangoosrc (before 2026-12-30) moves to its own file,
+    // repaired if QSettings had taken its quotes out.
+    void moveOldList()
+    {
+        KConfigGroup group(m_config, QStringLiteral("TextReplacements"));
+        if (group.hasKey("Items"))
+            return;
+        auto old = KSharedConfig::openConfig(QStringLiteral("mangoosrc"), KConfig::SimpleConfig);
+        KConfigGroup oldGroup(old, QStringLiteral("TextReplacements"));
+        if (!oldGroup.exists())
+            return;
+        const QString text = oldGroup.readEntry("Items", QString());
+        MangoTextReplace::Items items = MangoTextReplace::itemsFromJson(text);
+        if (items.isEmpty())
+            items = MangoTextReplace::itemsFromMangled(text);
+        group.writeEntry("Items", MangoTextReplace::itemsToJson(items), KConfig::Notify);
+        group.writeEntry("Enabled", oldGroup.readEntry("Enabled", true), KConfig::Notify);
+        if (!m_config->sync())
+            return;
+        oldGroup.deleteGroup();
+        old->sync();
+    }
+
     void readConfig()
     {
         m_config->reparseConfiguration();
         const KConfigGroup group(m_config, QStringLiteral("TextReplacements"));
         m_enabled = group.readEntry("Enabled", true);
-        QList<std::pair<QString, QString>> items;
-        const QJsonArray list = QJsonDocument::fromJson(group.readEntry("Items", QString()).toUtf8()).array();
-        for (const QJsonValue &v : list)
-            items.append({v[QLatin1String("replace")].toString(), v[QLatin1String("with")].toString()});
-        m_matcher.setItems(items);
+        m_matcher.setItems(MangoTextReplace::itemsFromJson(group.readEntry("Items", QString())));
         m_carets.clear();
         if (!m_enabled)
             cancel();
@@ -700,6 +746,9 @@ private:
     bool m_typing = false;
     bool m_selecting = false;   // selecting the keyword (Shift+Left…)
     bool m_selected = false;    // the keyword is selected in the text box
+    QByteArray m_selText;       // the box's text when the keyword was selected
+    qint32 m_selStart = -1;     // the keyword in it (bytes)
+    qint32 m_selEnd = -1;
     QSet<int> m_swallowed;      // keys taken while it was: their release too
     SelectionFilter m_filter{this};
     QTimer m_ticker;

@@ -14,7 +14,9 @@ import org.kde.kirigami as Kirigami
 
 SettingsPage {
     id: page
-    title: i18n("FingerID & Password")
+    // Without a fingerprint reader it's macOS's "Login Password": the
+    // password alone, nothing about FingerID (2026-12-30).
+    title: readerFound ? i18n("FingerID & Password") : i18n("Login Password")
 
     readonly property color fingerColor: "#e5335f"
     readonly property int maxFingers: 3
@@ -43,11 +45,22 @@ SettingsPage {
         }
     }
 
-    Component.onCompleted: fingerId.refresh()
+    Component.onCompleted: { fingerId.refresh(); markReady(); }
     onVisibleChanged: if (visible) fingerId.refresh()
+
+    // The marker the lock screen and login rules go by: FingerID can be used
+    // (a reader, and a finger saved). Made at login too (mangoos-fingerid-env.sh).
+    readonly property bool fingerReady: readerFound && fingerId.fingers.length > 0
+    onFingerReadyChanged: markReady()
+    function markReady() {
+        host.runAsync("sh", ["-c", fingerReady
+            ? `printf '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\\n' > "$XDG_RUNTIME_DIR/mangoos-fingerid-ready.svg"`
+            : 'rm -f "$XDG_RUNTIME_DIR/mangoos-fingerid-ready.svg"'], () => {});
+    }
 
     // ---- Fingerprints ----------------------------------------------------------------------
     SettingsGroup {
+        visible: page.readerFound
         Item {
             Layout.fillWidth: true
             implicitHeight: page.readerFound ? tiles.implicitHeight + 30 : noReader.implicitHeight + 28
@@ -173,7 +186,7 @@ SettingsPage {
     // ---- Use FingerID for -------------------------------------------------------------------
     SettingsGroup {
         title: i18n("Use FingerID for")
-        enabled: page.readerFound
+        visible: page.readerFound
         SettingsRow {
             label: i18n("Unlocking your computer")
             description: i18n("Unlock from the lock screen and when waking from sleep. Your password is still needed after a restart.")
@@ -195,10 +208,11 @@ SettingsPage {
 
     // ---- Password ---------------------------------------------------------------------------
     SettingsGroup {
-        title: i18n("Password")
+        title: page.readerFound ? i18n("Password") : ""
         SettingsRow {
             label: i18n("Login password")
-            description: i18n("Used to log in, unlock and allow changes when FingerID isn't available.")
+            description: page.readerFound ? i18n("Used to log in, unlock and allow changes when FingerID isn't available.")
+                                          : i18n("Used to log in, unlock and allow changes.")
             separator: false
             QQC2.Button {
                 text: i18n("Change…")

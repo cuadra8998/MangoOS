@@ -65,7 +65,10 @@ Kirigami.AbstractApplicationWindow {
         { header: true, title: "" },
         { id: "lockscreen", title: i18n("Lock Screen"), icon: Qt.resolvedUrl("../images/sidebar/lockscreen.svg"), color: "#1c1c1e", kind: "page", target: "LockScreenPage.qml", fallback: "kcm_screenlocker" },
         { id: "privacy", title: i18n("Privacy & Security"), icon: Qt.resolvedUrl("../images/sidebar/privacy.svg"), color: "#1e88f6", kind: "page", target: "PrivacyPage.qml", fallback: "kcm_app-permissions" },
-        { id: "fingerid", title: i18n("FingerID & Password"), icon: Qt.resolvedUrl("../images/sidebar/fingerid.svg"), color: "#f2385a", kind: "page", target: "FingerIdPage.qml" },
+        // Without a fingerprint reader, macOS's "Login Password" instead (2026-12-30).
+        fingerId.available
+            ? { id: "fingerid", title: i18n("FingerID & Password"), icon: Qt.resolvedUrl("../images/sidebar/fingerid.svg"), color: "#f2385a", kind: "page", target: "FingerIdPage.qml" }
+            : { id: "fingerid", title: i18n("Login Password"), icon: Qt.resolvedUrl("../images/sidebar/password.svg"), color: "#8e8e93", kind: "page", target: "FingerIdPage.qml" },
         { id: "users", title: i18n("Users & Groups"), icon: Qt.resolvedUrl("../images/sidebar/users.svg"), color: "#1e88f6", kind: "page", target: "UsersPage.qml", fallback: "kcm_users" },
         { header: true, title: "" },
         { id: "keyboard", title: i18n("Keyboard"), icon: Qt.resolvedUrl("../images/sidebar/keyboard.svg"), color: "#8e8e93", kind: "page", target: "KeyboardPage.qml", fallback: "kcm_keyboard" },

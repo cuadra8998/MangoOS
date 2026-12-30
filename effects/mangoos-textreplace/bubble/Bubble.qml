@@ -68,7 +68,10 @@ Window {
     Item {
         id: card
         x: Math.max(0, Math.min(win.width - width, Math.round(win.wordX - 7)))
-        y: Math.round(win.wordY + win.caretHeight + 2)
+        // Under the text cursor, or over it where there's no room below
+        // (a box at the bottom of the screen), and always on screen.
+        readonly property real below: win.wordY + win.caretHeight + 2
+        y: Math.round(Math.max(0, below + height <= win.height ? below : win.wordY - height - 2))
         width: frame.width
         height: frame.height
         onXChanged: win.place()
@@ -105,6 +108,7 @@ Window {
                 x: 7
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.text
+                textFormat: Text.PlainText   // shown as typed, "<b>" and all
                 font.pixelSize: 13
                 color: win.dark ? Qt.rgba(1, 1, 1, 0.88) : "#1d1d1f"
                 elide: Text.ElideRight

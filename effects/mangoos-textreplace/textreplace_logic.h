@@ -5,6 +5,10 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QList>
 #include <QSet>
 #include <QString>
@@ -165,5 +169,42 @@ struct Keymap {
         return out;
     }
 };
+
+// The list as saved: JSON, [{"replace": ..., "with": ...}].
+using Items = QList<std::pair<QString, QString>>;
+
+inline Items itemsFromJson(const QString &json)
+{
+    Items items;
+    const QJsonArray list = QJsonDocument::fromJson(json.toUtf8()).array();
+    for (const QJsonValue &v : list)
+        items.append({v[QLatin1String("replace")].toString(), v[QLatin1String("with")].toString()});
+    return items;
+}
+
+inline QString itemsToJson(const Items &items)
+{
+    QJsonArray list;
+    for (const auto &[from, to] : items)
+        list.append(QJsonObject{{QStringLiteral("replace"), from}, {QStringLiteral("with"), to}});
+    return QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
+}
+
+// The list as it was left after the Dock or Pantry (Qt's QSettings) saved
+// mangoosrc, where it used to be kept: the quotes taken out, so no longer
+// JSON - [{replace:brb, with:be right back}, {replace:x, with:y}]. Read back
+// as well as it can be (a replacement holding "}, {replace:" can't be).
+inline Items itemsFromMangled(const QString &text)
+{
+    Items items;
+    static const QRegularExpression item(QStringLiteral(
+        "\\{replace:(.*?), with:(.*?)\\}(?=, \\{replace:|\\]\\s*$)"),
+        QRegularExpression::DotMatchesEverythingOption);
+    for (auto it = item.globalMatch(text.trimmed()); it.hasNext();) {
+        const auto m = it.next();
+        items.append({m.captured(1), m.captured(2)});
+    }
+    return items;
+}
 
 } // namespace MangoTextReplace

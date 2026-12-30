@@ -17,6 +17,9 @@ user=$PAM_USER
 [ -n "$user" ] || exit 1
 uid=$(id -u -- "$user" 2>/dev/null) || exit 1
 run=/run/user/$uid
+# No reader, or none of this person's fingers saved (mangoos-fingerid-env.sh
+# keeps this marker): nothing to wait for.
+[ -e "$run/mangoos-fingerid-ready.svg" ] || exit 1
 
 if [ "$purpose" = admin ]; then
     [ -e "$run/mangoos-fingerid-admin-off" ] && exit 1

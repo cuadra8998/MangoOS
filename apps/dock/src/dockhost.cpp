@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dockhost.h"
 #include "../../common/themesound.h"
+#include <KConfig>
+#include <KConfigGroup>
 #include <QHash>
 
 #include <QDesktopServices>
@@ -88,7 +90,15 @@ DockHost::DockHost(QObject *parent)
     m_trashDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash/info");
     QDir().mkpath(m_trashDir);
     m_trashWatcher.addPath(m_trashDir);
+    // And KIO's own note on every Trash (a USB stick's included: what's
+    // deleted from one goes to its own Trash, not this folder) (2026-12-30).
+    m_trashState = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/trashrc");
+    if (QFile::exists(m_trashState))
+        m_trashWatcher.addPath(m_trashState);
+    else   // until KIO first writes it
+        m_trashWatcher.addPath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
     connect(&m_trashWatcher, &QFileSystemWatcher::directoryChanged, this, &DockHost::updateTrash);
+    connect(&m_trashWatcher, &QFileSystemWatcher::fileChanged, this, &DockHost::updateTrash);
     updateTrash();
 
     m_downloadsWatcher.addPath(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
@@ -259,7 +269,14 @@ void DockHost::emptyTrash() const
 
 void DockHost::updateTrash()
 {
-    const bool full = !QDir(m_trashDir).entryList({QStringLiteral("*.trashinfo")}, QDir::Files).isEmpty();
+    // KIO saves its note by replacing the file, which drops the watch.
+    if (QFile::exists(m_trashState) && !m_trashWatcher.files().contains(m_trashState)) {
+        m_trashWatcher.addPath(m_trashState);
+        m_trashWatcher.removePath(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation));
+    }
+    const KConfig state(m_trashState, KConfig::SimpleConfig);
+    const bool kioFull = !KConfigGroup(&state, QStringLiteral("Status")).readEntry("Empty", true);
+    const bool full = kioFull || !QDir(m_trashDir).entryList({QStringLiteral("*.trashinfo")}, QDir::Files).isEmpty();
     if (full != m_trashFull) {
         m_trashFull = full;
         Q_EMIT trashChanged();

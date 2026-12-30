@@ -7,6 +7,11 @@
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=KDE
 export QT_QPA_PLATFORM=wayland
+# Recovery's menus, buttons and fields in the Tahoe look (dark, as Recovery is): the MacTahoe style draws
+# through Kvantum, which only reads its theme from this account's own
+# settings (none on a fresh account: square buttons) (2026-12-30).
+kv="${XDG_CONFIG_HOME:-$HOME/.config}/Kvantum"
+[ -f "$kv/kvantum.kvconfig" ] || { mkdir -p "$kv" && printf '[General]\ntheme=mac-tahoe-liquid-kdeDark\n' > "$kv/kvantum.kvconfig"; }
 set -- kwin_wayland --no-lockscreen --exit-with-session /usr/libexec/mangoos-recovery
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
     exec dbus-run-session -- "$@"

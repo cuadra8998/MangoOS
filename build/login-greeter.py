@@ -101,7 +101,22 @@ text = text[:end] + '''
         while (column.parent && column.parent !== root && column.parent.parent !== root)
             column = column.parent;
         column.opacity = 0;
+        // Never focused: typing only ever goes into MangoOS's field. After a
+        // wrong password Plasma Login focuses its own (unseen) field, and with
+        // the on-screen keyboard's input method running, keys then went into
+        // it and MangoOS's looked dead (2026-12-30). Logging in still goes
+        // through it: MangoLoginUser.qml sets its text and sends it.
+        field.enabled = false;
+        // Its message line (an italic "Login Failed" over MangoOS's field):
+        // MangoLoginUser.qml shows the messages macOS would, under the field.
+        notificationsLabel.opacity = 0;
         if (root.mangoUser) root.mangoUser.breezeField = field;
+    }
+    // Plasma Login shows its own picture and name again after a wrong
+    // password (and dims them while logging in): kept hidden, under MangoOS's.
+    Connections {
+        target: userListView
+        function onOpacityChanged() { if (root.mangoField && userListView.opacity !== 0) userListView.opacity = 0; }
     }
     property Item mangoUser: null
     function mangoFind(item, test) {

@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "MangoOS" } ],
+        "Category": "Accessibility",
+        "Description": "Shows or hides the on-screen keyboard from the menu bar",
+        "Icon": "input-keyboard-virtual",
+        "Id": "org.mangoos.keyboard",
+        "License": "GPL-3.0",
+        "Name": "On-Screen Keyboard",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

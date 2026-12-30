@@ -465,10 +465,17 @@ Window {
             if (dock.strength < 1) dock.strength = 1;
             hideTimer.stop();
         }
-        onExited: {
-            if (dock.resizing || dock.dragging || menu.open || stack.open) return;
-            dock.strength = 0;
-            if (dock.autohide && !menu.open) hideTimer.restart();
+        onExited: dock.pointerLeft()
+        // A touch that's taken away (a swipe to a gesture, say) never sends a
+        // release.
+        onCanceled: dock.pointerLeft()
+        // A finger on the touchscreen magnifies the Dock as the pointer does,
+        // but never "leaves" it: Qt keeps the pointer where the finger came
+        // off, so there'd be no onExited and the Dock would stay magnified.
+        // The finger lifting counts as leaving (2026-12-30).
+        PointHandler {
+            acceptedDevices: PointerDevice.TouchScreen
+            onActiveChanged: if (!active) Qt.callLater(dock.pointerLeft)
         }
         onPressed: mouse => {
             if (menu.open) { menu.close(); clickValid = false; return; }
@@ -524,6 +531,13 @@ Window {
         cursorShape: !dock.resizing && dock.indexAt(mouseX) === dock.separatorIndex ? Qt.SizeVerCursor : Qt.ArrowCursor
     }
     Timer { id: hideTimer; interval: 600; onTriggered: if (!menu.open) dock.revealed = false }
+    // The pointer (or a finger) left the Dock: magnification ends, unless
+    // a resize, a drag, a menu or a stack holds it.
+    function pointerLeft() {
+        if (dock.resizing || dock.dragging || menu.open || stack.open) return;
+        dock.strength = 0;
+        if (dock.autohide && !menu.open) hideTimer.restart();
+    }
 
     // macOS bounces an app's icon from the click until its window shows.
     // Plasma reports a start only briefly, on a row of its own, and not at

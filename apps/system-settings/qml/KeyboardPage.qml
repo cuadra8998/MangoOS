@@ -56,25 +56,48 @@ SettingsPage {
         loadCatalog();
     }
 
-    // ---- Text Replacements (mangoosrc [TextReplacements], read by the KWin plugin) ---------------------
-    function loadReplacements() {
+    // ---- Text Replacements (mangoos-textreplacementsrc [TextReplacements], read by the KWin plugin) ------
+    // A file of their own: in mangoosrc, where they used to be, the Dock and
+    // Pantry (Qt's QSettings) took the list's quotes out when they saved, and
+    // it read as empty after a restart. The KWin plugin moves an old list
+    // over at login; this does too, in case System Settings is first.
+    readonly property string replaceFile: "mangoos-textreplacementsrc"
+    function parseReplacements(text) {
         try {
-            const list = JSON.parse(host.readConfig("mangoosrc", "TextReplacements", "Items", "[]"));
-            return Array.isArray(list) ? list.filter(r => r && typeof r.replace === "string" && typeof r.with === "string") : [];
-        } catch (e) { return []; }
+            const list = JSON.parse(text);
+            if (Array.isArray(list))
+                return list.filter(r => r && typeof r.replace === "string" && typeof r.with === "string");
+        } catch (e) {}
+        // As QSettings left it: [{replace:brb, with:be right back}, ...]
+        const out = [];
+        const item = /\{replace:([\s\S]*?), with:([\s\S]*?)\}(?=, \{replace:|\]\s*$)/g;
+        let m;
+        while ((m = item.exec(String(text).trim())) !== null)
+            out.push({ replace: m[1], with: m[2] });
+        return out;
+    }
+    function loadReplacements() {
+        const saved = host.readConfig(replaceFile, "TextReplacements", "Items", "");
+        if (saved !== "")
+            return parseReplacements(saved);
+        const old = parseReplacements(host.readConfig("mangoosrc", "TextReplacements", "Items", "[]"));
+        if (old.length)
+            host.writeConfig(replaceFile, "TextReplacements", "Items", JSON.stringify(old));
+        return old;
     }
     property var replacements: loadReplacements()
-    property bool replaceOn: host.readConfig("mangoosrc", "TextReplacements", "Enabled", "true") !== "false"
+    property bool replaceOn: host.readConfig(replaceFile, "TextReplacements", "Enabled",
+                                             host.readConfig("mangoosrc", "TextReplacements", "Enabled", "true")) !== "false"
     // Sorted by Replace, as macOS's table; rows with no keyword aren't kept.
     function saveReplacements(list) {
         const kept = list.filter(r => r.replace.trim() !== "")
                          .sort((x, y) => x.replace.localeCompare(y.replace));
-        host.writeConfig("mangoosrc", "TextReplacements", "Items", JSON.stringify(kept));
+        host.writeConfig(replaceFile, "TextReplacements", "Items", JSON.stringify(kept));
         return kept;
     }
     function setReplaceOn(on) {
         replaceOn = on;
-        host.writeConfig("mangoosrc", "TextReplacements", "Enabled", on ? "true" : "false");
+        host.writeConfig(replaceFile, "TextReplacements", "Enabled", on ? "true" : "false");
     }
 
     // ---- Caps Lock and Num Lock -------------------------------------------------------------------------

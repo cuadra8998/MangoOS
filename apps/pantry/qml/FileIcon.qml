@@ -77,7 +77,9 @@ Item {
         visible: root.preview && root.previewable && status === Image.Ready
         // Large pictures come straight from the file, sharp at any size;
         // everything else uses KIO's (cached) previews.
+        // (Only files on disk: Qt can't read the Trash's trash:/ addresses.)
         readonly property bool direct: root.width > 200 && /^image\/(png|jpeg|webp|gif|bmp)/.test(root.mimeType)
+            && String(root.url).startsWith("file:")
         source: !(root.preview && root.previewable && root.width >= 32) ? ""
             : direct ? root.url : "image://thumb/" + root.url
         sourceSize: direct ? Qt.size(root.width * 2, root.height * 2) : Qt.size(256, 256)

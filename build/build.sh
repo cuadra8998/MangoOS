@@ -182,6 +182,7 @@ done
 test -f /usr/share/plasma/plasmoids/org.mangoos.spotlight/metadata.json
 test -f /usr/share/plasma/plasmoids/org.mangoos.privacy/metadata.json
 test -f /usr/share/plasma/plasmoids/org.mangoos.cellular/metadata.json
+test -f /usr/share/plasma/plasmoids/org.mangoos.keyboard/metadata.json
 # Existing menu bars get the privacy indicators once (Plasma runs each update
 # script once per user); new accounts get them from the layout.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-privacy-indicators.js \
@@ -195,6 +196,9 @@ install -m644 /usr/share/mangoos/layout/updates/mangoos-desktop-widgets.js \
 # And existing menu bars get the cellular bars, just before Wi-Fi.
 install -m644 /usr/share/mangoos/layout/updates/mangoos-cellular.js \
     /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-cellular.js
+# And the on-screen keyboard item, hidden, just before Spotlight.
+install -m644 /usr/share/mangoos/layout/updates/mangoos-keyboard.js \
+    /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mangoos-keyboard.js
 # Spotlight's menu-bar button is Tahoe's PanelButton: give it its own copy
 # (Control Center may be installed elsewhere, per user).
 CC_UI="$SRC/src/offline/plasmoids/org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui"
@@ -277,6 +281,10 @@ install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.desktop /etc/xdg
 install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.path /usr/lib/systemd/user/mangoos-firefox-theme.path
 install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-theme.service /usr/lib/systemd/user/mangoos-firefox-theme.service
 systemctl --global enable mangoos-firefox-theme.path
+# And MangoOS's Firefox defaults (desktop/firefox/02-mangoos.js), put where
+# the Flatpak reads them at every boot.
+install -Dm644 /usr/share/mangoos/firefox/mangoos-firefox-defaults.service /usr/lib/systemd/system/mangoos-firefox-defaults.service
+systemctl enable mangoos-firefox-defaults.service
 
 echo "==> MangoOS first-login setup for new users"
 install -m755 /usr/share/mangoos/mangoos-first-login.sh /usr/libexec/mangoos-first-login

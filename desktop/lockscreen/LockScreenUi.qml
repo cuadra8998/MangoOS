@@ -40,6 +40,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQml
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -82,7 +83,20 @@ Item {
     // Scales off the screen's height, as macOS's lock screen does.
     readonly property real unit: height / 1500
 
+    // FingerID: the fingerprint login rule is on every MangoOS, so
+    // kscreenlocker always offers it; it's only used when this computer has
+    // a reader with one of this person's fingers saved (a marker made at
+    // login, mangoos-fingerid-env.sh; a picture, as that's what this can
+    // load). Otherwise "Enter Password" alone and no fingerprint (2026-12-30).
     readonly property bool fingerprint: (authenticator.authenticatorTypes & ScreenLocker.Authenticator.Fingerprint) !== 0
+        && fingerReady.status === Image.Ready
+    Image {
+        id: fingerReady
+        visible: false
+        asynchronous: false
+        cache: false
+        source: StandardPaths.writableLocation(StandardPaths.RuntimeLocation) + "/mangoos-fingerid-ready.svg"
+    }
     // The wallpaper (kscreenlocker puts it beside this, under it), which
     // the password field blurs.
     readonly property Item wallpaper: {
@@ -273,7 +287,8 @@ Item {
         Timer {
             interval: 2500
             running: !authenticator.unlocked && !lockScreenUi.fingerprintResting && !quitTimer.running
-            repeat: true
+            // (Without FingerID, once: the password needs no retrying.)
+            repeat: lockScreenUi.fingerprint
             triggeredOnStart: true
             onTriggered: authenticator.startAuthenticating()
         }
@@ -355,6 +370,7 @@ Item {
         // ---- The finger on the reader: a small fingerprint at the top middle ------------------
         MangoFingerprint {
             id: fingerGlyph
+            visible: lockScreenUi.fingerprint
             anchors.horizontalCenter: parent.horizontalCenter
             y: Math.round(14 * lockScreenUi.unit)
             size: Math.max(26, Math.round(46 * lockScreenUi.unit))

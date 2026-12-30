@@ -138,6 +138,7 @@ QQC2.ApplicationWindow {
         return viewMode === "column" ? columns.selectedItems() : selection.rows.map(r => folder.get(r));
     }
     function selectedUrls() { return selectedItems().map(i => i.url); }
+    readonly property bool inTrash: String(folder.url).startsWith("trash:")
     function menuAt(row, at) {
         contextMenu.popupFor(row >= 0 ? selectedItems() : [], at);
     }
@@ -319,9 +320,62 @@ QQC2.ApplicationWindow {
             staged: window.localDropItems
             onUnstage: { window.localDropItems = []; window.back(); }
         }
+        // The Trash's floating banner (what emptying does) with the Empty
+        // Trash button beside it (2026-12-30).
+        Row {
+            id: trashBanner
+            z: 2
+            visible: window.inTrash && !window.atLocalDrop
+            anchors.top: tabBar.bottom
+            anchors.topMargin: 8
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: 36
+            spacing: 8
+            property int days: 0
+            onVisibleChanged: if (visible) days = host.trashLifetime()
+            Rectangle {
+                height: parent.height
+                width: Math.min(bannerText.implicitWidth + 32, content.width - emptyButton.width - 40)
+                radius: height / 2
+                color: Ink.tint(0.92)
+                border.width: 1
+                border.color: Ink.wash(0.1)
+                Text {
+                    id: bannerText
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, parent.width - 32)
+                    elide: Text.ElideRight
+                    text: trashBanner.days > 0
+                        ? qsTr("Items are deleted after %1 days. Emptying the Trash erases them all now; you can’t undo it.").arg(trashBanner.days)
+                        : qsTr("Emptying the Trash erases everything in it permanently; you can’t undo it.")
+                    color: Ink.wash(0.75)
+                    font.pixelSize: 12
+                }
+            }
+            Rectangle {
+                id: emptyButton
+                readonly property bool on: folder.count > 0
+                height: parent.height
+                width: emptyLabel.implicitWidth + 32
+                radius: height / 2
+                color: !on ? Ink.tint(0.92) : emptyTap.pressed ? Qt.darker(Ink.accent, 1.2) : Ink.accent
+                border.width: on ? 0 : 1
+                border.color: Ink.wash(0.1)
+                Text {
+                    id: emptyLabel
+                    anchors.centerIn: parent
+                    text: qsTr("Empty Trash")
+                    color: emptyButton.on ? "white" : Ink.wash(0.35)
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                }
+                TapHandler { id: emptyTap; enabled: emptyButton.on; onTapped: window.confirmEmptyTrash() }
+            }
+        }
         Item {
             id: views
             anchors.top: tabBar.bottom
+            anchors.topMargin: trashBanner.visible ? trashBanner.height + 14 : 0
             anchors.bottom: footer.top
             width: parent.width
             visible: !window.atLocalDrop
@@ -497,6 +551,12 @@ QQC2.ApplicationWindow {
         property var apps: []
         function popupFor(list, at) {
             items = list;
+            // The Trash: its own short menu on items; none on the background
+            // (Empty is on the Trash's banner) (2026-12-30).
+            if (window.inTrash) {
+                if (list.length) { if (at) trashItemMenu.popup(at.x, at.y); else trashItemMenu.popup(); }
+                return;
+            }
             const targets = list.length ? list.map(i => i.url) : [folder.url];
             const plugins = host.fileActions(targets, "plugins");
             const services = host.fileActions(targets, "services");
@@ -604,6 +664,15 @@ QQC2.ApplicationWindow {
         PantryMenu { id: itemQuickActions; title: qsTr("Quick Actions"); property var created: [] }
         PantrySeparator {}
         PantryMenu { id: itemServices; title: qsTr("Services"); property var created: [] }
+    }
+
+    PantryMenu {
+        id: trashItemMenu
+        PantryMenuItem { text: qsTr("Put Back"); icon.name: "edit-undo-symbolic"; onTriggered: host.putBack(contextMenu.urls) }
+        PantryMenuItem { text: qsTr("Delete Immediately…"); icon.name: "edit-delete-symbolic"; onTriggered: deleteNowDialog.ask(contextMenu.items) }
+        PantrySeparator {}
+        PantryMenuItem { text: qsTr("Cut"); icon.name: "edit-cut-symbolic"; onTriggered: host.copyToClipboard(contextMenu.urls, true) }
+        PantryMenuItem { text: qsTr("Copy"); icon.name: "edit-copy-symbolic"; onTriggered: host.copyToClipboard(contextMenu.urls, false) }
     }
 
     PantryMenu {
@@ -866,6 +935,24 @@ QQC2.ApplicationWindow {
             QQC2.Button { text: qsTr("Empty Trash"); QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.AcceptRole }
         }
         onAccepted: host.emptyTrash()
+    }
+    QQC2.Dialog {
+        id: deleteNowDialog
+        property var urls: []
+        function ask(items) {
+            urls = items.map(i => i.url);
+            title = items.length === 1 ? qsTr("Are you sure you want to delete “%1”?").arg(items[0].name)
+                                       : qsTr("Are you sure you want to delete these %1 items?").arg(items.length);
+            open();
+        }
+        anchors.centerIn: parent
+        modal: true
+        QQC2.Label { text: qsTr("This item will be deleted immediately. You can’t undo this action."); color: Ink.text }
+        footer: QQC2.DialogButtonBox {
+            QQC2.Button { text: qsTr("Cancel"); QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.RejectRole }
+            QQC2.Button { text: qsTr("Delete"); QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.AcceptRole }
+        }
+        onAccepted: host.deleteImmediately(urls)
     }
     QQC2.Dialog {
         id: goToFolder

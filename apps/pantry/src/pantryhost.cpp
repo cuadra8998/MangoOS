@@ -42,6 +42,8 @@
 #include <KIO/JobUiDelegateFactory>
 #include <KIO/MkdirJob>
 #include <KIO/OpenUrlJob>
+#include <KIO/RestoreJob>
+#include <KIO/DeleteJob>
 #include <KIO/OpenWithHandlerInterface>
 #include <KTerminalLauncherJob>
 #include <KUrlMimeData>
@@ -168,6 +170,25 @@ void PantryHost::newWindow(const QUrl &url) const
     Q_EMIT const_cast<PantryHost *>(this)->windowRequested(url);
 }
 
+void PantryHost::putBack(const QList<QUrl> &urls) const
+{
+    if (urls.isEmpty())
+        return;
+    auto *job = KIO::restoreFromTrash(urls);
+    job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, nullptr));
+    job->start();
+}
+
+void PantryHost::deleteImmediately(const QList<QUrl> &urls) const
+{
+    // Only from the Trash's "Delete Immediately…" confirmation.
+    if (urls.isEmpty())
+        return;
+    auto *job = KIO::del(urls, KIO::HideProgressInfo);
+    job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, nullptr));
+    playSound(QStringLiteral("trash-empty"));
+}
+
 void PantryHost::emptyTrash() const
 {
     // Only from Pantry's "Empty Trash" confirmation; it can't be undone.
@@ -210,9 +231,14 @@ QUrl PantryHost::home() const
 
 void PantryHost::open(const QUrl &url) const
 {
+    // As Dolphin opens files: programs too. An AppImage or a Windows .exe
+    // goes to what opens it (Gear Lever, Protontricks...), a program runs, and
+    // a script asks whether to open or run it. With programs refused, those
+    // didn't open at all (2026-12-30).
     auto *job = new KIO::OpenUrlJob(url);
     job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, nullptr));
-    job->setRunExecutables(false);
+    job->setRunExecutables(true);
+    job->setShowOpenOrExecuteDialog(true);
     job->start();
 }
 

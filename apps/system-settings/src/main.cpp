@@ -54,6 +54,7 @@ int main(int argc, char *argv[])
     engine->rootContext()->setContextProperty(QStringLiteral("startPage"), page);
     engine->rootContext()->setContextProperty(QStringLiteral("settingsBus"), &settingsBus);
     FingerId fingerId;
+    fingerId.refresh();   // (the sidebar: FingerID & Password, or Login Password without a reader)
     WindowButtons windowButtons;
     engine->rootContext()->setContextProperty(QStringLiteral("windowButtons"), &windowButtons);
     engine->rootContext()->setContextProperty(QStringLiteral("fingerId"), &fingerId);

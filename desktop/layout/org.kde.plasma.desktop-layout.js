@@ -99,6 +99,8 @@ for (var screen = 0; screen < screenCount; screen++) {
         battery.currentConfigGroup = ["General"];
         battery.writeConfig("showPercentage", false);  // macOS shows the icon alone
     }
+    // The on-screen keyboard, hidden until System Settings > Menu Bar shows it.
+    add(bar, "org.mangoos.keyboard");
     add(bar, "org.mangoos.spotlight");
     var controls = add(bar, "org.kde.mac-tahoe-liquid-kde.controlcenter");
     if (controls) {

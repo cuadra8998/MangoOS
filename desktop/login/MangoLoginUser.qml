@@ -137,7 +137,7 @@ Item {
             wrapMode: Text.WordWrap
             text: login.flash !== "" ? login.flash
                 : capsLock.locked ? i18nd("plasma_login", "Caps Lock is on")
-                : login.screen && login.screen.notificationMessage ? login.screen.notificationMessage
+                : login.message !== "" ? login.message
                 : i18n("Your password is required to log in")
             color: Qt.rgba(1, 1, 1, 0.9)
             font.family: "Inter"
@@ -150,6 +150,13 @@ Item {
     }
 
     property string flash: ""
+    // Plasma Login's message (a security key's "touch it", say), without
+    // "Login Failed": a wrong password only shakes the field, as on macOS.
+    readonly property string message: {
+        const failed = i18nd("plasma_login", "Login Failed");
+        const text = login.screen && login.screen.notificationMessage ? String(login.screen.notificationMessage) : "";
+        return text.split(" • ").filter(part => part !== failed && part !== "Login Failed").join(" • ");
+    }
     Timer { id: flashTimer; interval: 6000; onTriggered: login.flash = "" }
     KeyboardIndicator.KeyState { id: capsLock; key: Qt.Key_CapsLock }
 

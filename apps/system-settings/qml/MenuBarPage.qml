@@ -38,6 +38,7 @@ SettingsPage {
         { type: "org.kde.mac-tahoe-liquid-kde.bluetooth", name: i18n("Bluetooth") },
         { type: "org.kde.mac-tahoe-liquid-kde.wifi", name: i18n("Wi-Fi") },
         { type: "org.kde.mac-tahoe-liquid-kde.battery", name: i18n("Battery") },
+        { type: "org.mangoos.keyboard", name: i18n("On-Screen Keyboard") },
         { type: "org.mangoos.spotlight", name: i18n("Spotlight") },
     ]
     readonly property string controlCenterType: "org.kde.mac-tahoe-liquid-kde.controlcenter"
@@ -68,7 +69,8 @@ SettingsPage {
             + 'const o = { cc: {}, present: {} };'
             + 'if (p) { o.hiding = p.hiding;'
             + '  p.widgets().forEach(w => { w.currentConfigGroup = ["General"];'
-            + '    o.present[w.type] = String(w.readConfig("mangoosHidden", "false")) !== "true"; });'
+            + '    o.present[w.type] = String(w.readConfig("mangoosHidden", '
+            + '      w.type === "org.mangoos.keyboard" ? "true" : "false")) !== "true"; });'
             + '  const b = p.widgets().find(w => w.type === "org.kde.mac-tahoe-liquid-kde.battery");'
             + '  if (b) { b.currentConfigGroup = ["General"]; o.percent = String(b.readConfig("showPercentage", "false")) === "true"; o.hasBattery = true; }'
             + '  const c = p.widgets().find(w => w.type === "org.kde.plasma.digitalclock");'
